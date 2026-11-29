@@ -106,6 +106,7 @@ export default function MemberPayments() {
             <option value="medal">Medal challenges</option>
             <option value="equipment_hire">Equipment hire</option>
             <option value="wallet">Ticket value</option>
+            <option value="program">Programs</option>
           </select>
         </div>
         <div>

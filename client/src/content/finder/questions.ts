@@ -3,6 +3,14 @@ import type { FinderAnswers, FinderStepId } from './types'
 export interface ChoiceOption<T extends string = string> {
   value: T
   label: string
+  description?: string
+}
+
+export interface StepMeta {
+  chip?: string
+  subtitle?: string
+  /** Phrase in the title to highlight with the yellow mark. */
+  highlight?: string
 }
 
 export const GOAL_OPTIONS: ChoiceOption[] = [
@@ -78,9 +86,21 @@ export const MUSCLE_AREA_OPTIONS: ChoiceOption[] = [
 ]
 
 export const GYM_OPTIONS: ChoiceOption[] = [
-  { value: 'beginner', label: 'Beginner (just getting started, or only recently taking it seriously)' },
-  { value: 'intermediate', label: 'Intermediate (I train consistently and know my way around the gym)' },
-  { value: 'advanced', label: 'Advanced (I have trained for years and can plan my own workouts)' },
+  {
+    value: 'beginner',
+    label: 'Beginner',
+    description: 'Just getting started, or only recently taking it seriously',
+  },
+  {
+    value: 'intermediate',
+    label: 'Intermediate',
+    description: 'I train consistently and know my way around the gym',
+  },
+  {
+    value: 'advanced',
+    label: 'Advanced',
+    description: 'I have trained for years and can plan my own workouts',
+  },
 ]
 
 export const RUN_DISTANCE_OPTIONS: ChoiceOption[] = [
@@ -98,10 +118,10 @@ export const RACE_BEFORE_OPTIONS: ChoiceOption[] = [
 ]
 
 export const RUN_DAYS_OPTIONS: ChoiceOption[] = [
-  { value: '2', label: '2 days' },
-  { value: '3', label: '3 days' },
-  { value: '4', label: '4 days' },
-  { value: '5', label: '5 days' },
+  { value: '2', label: '2' },
+  { value: '3', label: '3' },
+  { value: '4', label: '4' },
+  { value: '5', label: '5' },
 ]
 
 export const HIKE_LEVEL_OPTIONS: ChoiceOption[] = [
@@ -278,7 +298,7 @@ export const ENERGY_DAYS_OPTIONS: ChoiceOption[] = [
   { value: '10_plus', label: '10 days or more' },
 ]
 
-export function stepTitle(stepId: FinderStepId, answers: FinderAnswers, isReturning = false): string {
+export function stepTitle(stepId: FinderStepId, answers: FinderAnswers, _isReturning = false): string {
   const name = answers.name?.trim() || 'there'
   switch (stepId) {
     case 'Main':
@@ -290,7 +310,7 @@ export function stepTitle(stepId: FinderStepId, answers: FinderAnswers, isReturn
     case 'Goal':
       return 'What do you want most right now?'
     case 'Race':
-      return 'Which race?'
+      return 'Which race do you want to run?'
     case 'Version':
       return 'Which version of the program fits you?'
     case 'Age':
@@ -304,11 +324,11 @@ export function stepTitle(stepId: FinderStepId, answers: FinderAnswers, isReturn
     case 'Name':
       return 'What should we call you?'
     case 'NameMsg':
-      return `${name}, the next questions shape your plan.`
+      return `Nice to meet you, ${name}.`
     case 'Photo':
       return 'Which picture looks most like you now?'
     case 'Reply':
-      return 'Got it. That is a strong place to start.'
+      return `Thank you for being honest, ${name}.`
     case 'Target':
       return 'Which picture looks like where you want to be?'
     case 'GoalWeight':
@@ -316,11 +336,12 @@ export function stepTitle(stepId: FinderStepId, answers: FinderAnswers, isReturn
     case 'MuscleGoal':
       return 'How much muscle do you want to add?'
     case 'FatAreas':
-      return 'Where do you want to lose fat? Pick up to 3.'
+      return 'Where do you want to lose fat?'
     case 'MuscleAreas':
-      return 'Which muscles do you want to see most? Pick up to 3.'
+      return 'Which muscles do you want to see most?'
     case 'Testimonial':
-      return 'Members who started where you are.'
+    case 'Testimonial2':
+      return 'Real members, real results'
     case 'Training':
       return 'How would you describe your gym experience?'
     case 'Thanks':
@@ -346,10 +367,11 @@ export function stepTitle(stepId: FinderStepId, answers: FinderAnswers, isReturn
     case 'Email':
       return 'Where should we send your plan?'
     case 'EmailBack':
-      return isReturning ? `Welcome back, ${name}.` : `Thanks, ${name}. Your plan is on the way.`
+      return `Welcome back, ${name}.`
     case 'Chart':
       return 'You can reach your goal between the months ahead.'
     case 'L1':
+
       return 'How many hours do you sleep a night?'
     case 'L2':
       return 'How much water do you drink a day?'
@@ -375,16 +397,14 @@ export function stepTitle(stepId: FinderStepId, answers: FinderAnswers, isReturn
       return 'How comfortable are you with the squat, bench press and deadlift?'
     case 'L15':
       return 'How often do you do cardio?'
-    case 'Testimonial2':
-      return 'You are not doing this alone.'
     case 'L11':
-      return 'Do any of these hurt when you move? Pick up to 2.'
+      return 'Do any of these hurt when you move?'
     case 'MsgGood':
       return "You're in good hands."
     case 'L12':
       return 'Is there food you do not eat?'
     case 'L13':
-      return 'What has stopped you before? Pick up to 2.'
+      return 'What has stopped you before?'
     case 'Children':
       return 'Do you have children?'
     case 'MsgCircle':
@@ -396,18 +416,218 @@ export function stepTitle(stepId: FinderStepId, answers: FinderAnswers, isReturn
     case 'S3':
       return 'Where did you hear about TRFC?'
     case 'Building':
-      return 'How is your energy when you work out?'
     case 'Building2':
-      return 'When do you feel most able to train?'
     case 'Building3':
-      return 'How many days a month do you feel low on energy or slow to recover?'
     case 'Building4':
-      return 'Your plan is almost ready.'
+      return `Building your program, ${name}.`
     case 'Result':
       return `${name}, here is your timeline.`
     case 'Offer':
       return `Your program is ready, ${name}.`
+    case 'Checkout':
+      return `Almost there, ${name}.`
+    case 'MpesaWaiting':
+      return 'Check your phone'
+    case 'Success':
+      return `You're in, ${name}.`
+    case 'Failed':
+      return 'The payment did not go through'
     default:
       return 'Continue'
   }
+}
+
+const PICK_UP_TO_3 = 'Pick up to 3. After 3 picks the rest turn grey.'
+const PICK_UP_TO_2 = 'Pick up to 2.'
+
+/** Section chip, helper subtitle, and title highlight for question screens. */
+export function stepMeta(stepId: FinderStepId): StepMeta {
+  switch (stepId) {
+    case 'Progress':
+      return {
+        chip: 'Foundations',
+        subtitle: 'Pick the shape that feels right.',
+        highlight: 'progress',
+      }
+    case 'Goal':
+      return {
+        chip: 'Foundations',
+        subtitle: 'Your goal decides which questions come next.',
+        highlight: 'most',
+      }
+    case 'Race':
+      return {
+        chip: 'Foundations',
+        subtitle: 'Only shown when you pick a running goal.',
+        highlight: 'race',
+      }
+    case 'Version':
+      return {
+        chip: 'Foundations',
+        subtitle:
+          "Every TRFC program has a women's and a men's version, with its own pictures, wording and pace.",
+        highlight: 'version',
+      }
+    case 'Age':
+      return {
+        chip: 'Foundations',
+        subtitle: 'Your age changes how fast we plan your dates.',
+        highlight: 'old',
+      }
+    case 'Height':
+      return {
+        chip: 'Foundations',
+        subtitle: 'This helps us spot patterns for people like you.',
+        highlight: 'tall',
+      }
+    case 'Weight':
+      return {
+        chip: 'Foundations',
+        subtitle: "We don't ask to judge. It helps us build your dates.",
+        highlight: 'weigh',
+      }
+    case 'Name':
+      return {
+        chip: 'Foundations',
+        subtitle: 'We use your first name on every screen after this.',
+        highlight: 'call',
+      }
+    case 'Photo':
+      return {
+        chip: 'Goal',
+        subtitle: 'Swipe and pick the closest one. This only helps us plan your dates.',
+        highlight: 'you now',
+      }
+    case 'Target':
+      return {
+        chip: 'Goal',
+        subtitle: 'Only pictures leaner than your starting picture show here.',
+        highlight: 'where you want to be',
+      }
+    case 'GoalWeight':
+      return {
+        chip: 'Goal',
+        subtitle: 'Fat loss goals only. Pick a weight you can keep.',
+        highlight: 'weigh',
+      }
+    case 'MuscleGoal':
+      return {
+        chip: 'Goal',
+        subtitle: 'Muscle and strength goals only, shown instead of the goal weight.',
+        highlight: 'muscle',
+      }
+    case 'FatAreas':
+      return { chip: 'Goal', subtitle: PICK_UP_TO_3, highlight: 'fat' }
+    case 'MuscleAreas':
+      return { chip: 'Goal', subtitle: PICK_UP_TO_3, highlight: 'muscles' }
+    case 'Training':
+      return {
+        chip: 'Goal',
+        subtitle: 'Be honest. Your plan adapts to your level.',
+        highlight: 'gym experience',
+      }
+    case 'R1':
+      return { chip: 'Running', subtitle: 'Pick the closest one.', highlight: 'run' }
+    case 'R2':
+      return { chip: 'Running', highlight: 'race' }
+    case 'R3':
+      return {
+        chip: 'Running',
+        subtitle: 'If you have a date, we check it against your finish date.',
+        highlight: 'race day',
+      }
+    case 'R4':
+      return {
+        chip: 'Running',
+        subtitle: 'Fewer than 3 adds 2 weeks to your finish date.',
+        highlight: 'run',
+      }
+    case 'H1':
+      return { chip: 'Hiking', highlight: 'hike' }
+    case 'H2':
+      return { chip: 'Hiking', highlight: 'hike' }
+    case 'H3':
+      return {
+        chip: 'Hiking',
+        subtitle: 'This changes the altitude advice we give you.',
+        highlight: '3,000 m',
+      }
+    case 'H4':
+      return { chip: 'Hiking', highlight: 'trip date' }
+    case 'H5':
+      return {
+        chip: 'Hiking',
+        subtitle: 'We use this only to show a doctor-check line. We do not save it.',
+        highlight: 'heart or lung',
+      }
+    case 'Email':
+      return { chip: 'Your account', highlight: 'plan' }
+    case 'L1':
+    case 'L2':
+    case 'L3':
+    case 'L4':
+    case 'L5':
+    case 'L6':
+    case 'L12':
+      return { chip: 'Habits & behaviors' }
+    case 'L13':
+      return { chip: 'Habits & behaviors', subtitle: PICK_UP_TO_2 }
+    case 'L7':
+    case 'L9':
+    case 'L10':
+    case 'L15':
+      return { chip: 'Training' }
+    case 'L8':
+      return {
+        chip: 'Training',
+        subtitle: 'Only shown if you train at home or a bit of everything.',
+      }
+    case 'L11':
+      return { chip: 'Training', subtitle: PICK_UP_TO_2 }
+    case 'L14':
+      return {
+        chip: 'Training',
+        subtitle: 'This helps us pick the right exercises for you.',
+      }
+    case 'Children':
+      return {
+        chip: 'About you',
+        subtitle: 'Only women see this question.',
+        highlight: 'children',
+      }
+    case 'S1':
+      return { chip: 'Support', highlight: 'someone' }
+    case 'S2':
+      return {
+        chip: 'Support',
+        subtitle: 'Only shown if you said Yes or It depends.',
+        highlight: 'going',
+      }
+    case 'S3':
+      return { chip: 'Support', highlight: 'TRFC' }
+    case 'Building':
+    case 'Building2':
+    case 'Building3':
+    case 'Building4':
+      return { chip: 'Your plan', highlight: 'program' }
+    case 'Chart':
+      return { chip: 'Your goal' }
+    case 'Result':
+      return { chip: 'Your plan' }
+    case 'Offer':
+      return { chip: 'Your plan', highlight: 'ready' }
+    case 'Checkout':
+    case 'MpesaWaiting':
+    case 'Success':
+    case 'Failed':
+      return {}
+    default:
+      return {}
+  }
+}
+
+export const BUILDING_SHEET_QUESTIONS: Record<'Building' | 'Building2' | 'Building3', string> = {
+  Building: 'How is your energy when you work out?',
+  Building2: 'When do you feel most able to train?',
+  Building3: 'How many days a month do you feel low on energy or slow to recover?',
 }

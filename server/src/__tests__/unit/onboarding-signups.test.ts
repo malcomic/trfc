@@ -29,6 +29,10 @@ function mockRes() {
   return { json: vi.fn(), status: vi.fn().mockReturnThis() } as any
 }
 
+function authReq(body: Record<string, unknown>, userId = 'auth-user-1') {
+  return { body, user: { id: userId } } as any
+}
+
 function sqlCalls(): string[] {
   return mockQuery.mock.calls.map((call) => String(call[0]))
 }
@@ -84,17 +88,24 @@ describe('createSignup', () => {
     vi.mocked(getPublishedContent).mockReset()
   })
 
-  it('rejects an invalid phone number', async () => {
+  it('rejects when unauthenticated', async () => {
     const res = mockRes()
     await createSignup(
-      { body: { name: 'A', phone: '123', program: 'foundations', tier: 'free' } } as any,
+      { body: { name: 'A', phone: '0712345678', program: 'foundations', tier: 'free' } } as any,
       res
     )
+    expect(res.status).toHaveBeenCalledWith(401)
+    expect(mockQuery).not.toHaveBeenCalled()
+  })
+
+  it('rejects an invalid phone number', async () => {
+    const res = mockRes()
+    await createSignup(authReq({ name: 'A', phone: '123', program: 'foundations', tier: 'free' }), res)
     expect(res.status).toHaveBeenCalledWith(400)
     expect(mockQuery).not.toHaveBeenCalled()
   })
 
-  it('forces Foundations when Free is chosen for a paid program and creates a new user', async () => {
+  it('forces Foundations when Free is chosen for a paid program and uses the JWT user', async () => {
     vi.mocked(findProgram).mockResolvedValue({
       id: 'hiking',
       slug: 'hiking',
@@ -105,16 +116,14 @@ describe('createSignup', () => {
     } as any)
     vi.mocked(getPublishedContent).mockResolvedValue({ page: { price: 997 } } as any)
     mockQuery
-      .mockResolvedValueOnce({ rows: [] } as any) // user lookup
-      .mockResolvedValueOnce({ rows: [{ id: 'user-1' }] } as any) // user insert
+      .mockResolvedValueOnce({ rows: [{ phone_normalized: null, whatsapp: null }] } as any) // fillEmptyPhone lookup
+      .mockResolvedValueOnce({ rows: [], rowCount: 1 } as any) // fill phone update
       .mockResolvedValueOnce({ rows: [{ id: 'signup-1' }] } as any) // signup insert
       .mockResolvedValue({ rows: [] } as any) // welcome notification lookups
 
     const res = mockRes()
     await createSignup(
-      {
-        body: { name: 'Jane', phone: '0712345678', whatsapp: '', program: 'hiking', tier: 'free' },
-      } as any,
+      authReq({ name: 'Jane', phone: '0712345678', whatsapp: '', program: 'hiking', tier: 'free' }),
       res
     )
 
@@ -125,19 +134,18 @@ describe('createSignup', () => {
         program: 'foundations',
         tier: 'free',
         amount: 0,
-        isReturning: false,
+        isReturning: true,
         phone: '254712345678',
       })
     )
-    const signupInsert = mockQuery.mock.calls[2]
-    expect(String(signupInsert[0])).toContain('INSERT INTO signups')
-    expect(signupInsert[1]).toEqual(
-      expect.arrayContaining(['user-1', 'foundations', 'free', false, 0, 'n/a'])
+    const signupInsert = mockQuery.mock.calls.find((call) => String(call[0]).includes('INSERT INTO signups'))
+    expect(signupInsert?.[1]).toEqual(
+      expect.arrayContaining(['auth-user-1', 'foundations', 'free', true, 0, 'n/a'])
     )
-    expect(String(mockQuery.mock.calls[1][0])).toContain("'onboarding'")
+    expect(sqlCalls().some((sql) => sql.includes('INSERT INTO users'))).toBe(false)
   })
 
-  it('charges the catalog price when the phone exists in users', async () => {
+  it('charges the catalog price for the authenticated user without creating a soft account', async () => {
     vi.mocked(findProgram).mockResolvedValue({
       id: 'fat_loss',
       slug: 'fat-loss',
@@ -148,22 +156,37 @@ describe('createSignup', () => {
     } as any)
     vi.mocked(getPublishedContent).mockResolvedValue({ page: { price: 3497 } } as any)
     mockQuery
-      .mockResolvedValueOnce({ rows: [{ id: 'user-9', whatsapp: '254700000000' }] } as any)
+      .mockResolvedValueOnce({
+        rows: [{ phone_normalized: '254700000000', whatsapp: '254700000000' }],
+      } as any)
       .mockResolvedValueOnce({ rows: [{ id: 'signup-2' }] } as any)
 
     const res = mockRes()
     await createSignup(
-      { body: { name: 'Old', phone: '+254712345678', program: 'fat_loss', tier: 'plus' } } as any,
+      authReq(
+        { name: 'Old', phone: '+254712345678', program: 'fat_loss', tier: 'plus' },
+        'real-member'
+      ),
       res
     )
 
     expect(res.json).toHaveBeenCalledWith(
-      expect.objectContaining({ amount: 3497, isReturning: true, program: 'fat_loss', tier: 'plus' })
+      expect.objectContaining({
+        amount: 3497,
+        isReturning: true,
+        program: 'fat_loss',
+        tier: 'plus',
+      })
     )
+    const signupInsert = mockQuery.mock.calls.find((call) => String(call[0]).includes('INSERT INTO signups'))
+    expect(signupInsert?.[1]?.[0]).toBe('real-member')
     expect(sqlCalls().some((sql) => sql.includes('INSERT INTO users'))).toBe(false)
+    expect(sqlCalls().some((sql) => sql.includes('UPDATE users') && sql.includes('phone_normalized'))).toBe(
+      false
+    )
   })
 
-  it('charges the catalog price for an unknown phone', async () => {
+  it('fills an empty account phone from the checkout MSISDN', async () => {
     vi.mocked(findProgram).mockResolvedValue({
       id: 'endurance',
       slug: 'endurance',
@@ -174,17 +197,21 @@ describe('createSignup', () => {
     } as any)
     vi.mocked(getPublishedContent).mockResolvedValue({ page: { price: 1697 } } as any)
     mockQuery
-      .mockResolvedValueOnce({ rows: [] } as any)
-      .mockResolvedValueOnce({ rows: [{ id: 'user-2' }] } as any)
+      .mockResolvedValueOnce({ rows: [{ phone_normalized: null, whatsapp: null }] } as any)
+      .mockResolvedValueOnce({ rows: [], rowCount: 1 } as any)
       .mockResolvedValueOnce({ rows: [{ id: 'signup-3' }] } as any)
 
     const res = mockRes()
     await createSignup(
-      { body: { name: 'New', phone: '0722000111', program: 'endurance', tier: 'plus' } } as any,
+      authReq({ name: 'New', phone: '0722000111', program: 'endurance', tier: 'plus' }),
       res
     )
 
-    expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ amount: 1697, isReturning: false }))
+    expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ amount: 1697, isReturning: true }))
+    const phoneUpdate = mockQuery.mock.calls.find(
+      (call) => String(call[0]).includes('UPDATE users') && String(call[0]).includes('phone_normalized')
+    )
+    expect(phoneUpdate?.[1]).toEqual(['254722000111', '254722000111', 'auth-user-1'])
   })
 })
 
@@ -199,16 +226,37 @@ describe('validatePaymentReference for signups', () => {
         amount: 497,
         tier: 'plus',
         payment_status: 'pending',
-        phone_normalized: '254712345678',
         ...overrides,
       },
     ],
   })
 
-  it('accepts a matching phone and amount', async () => {
+  it('accepts a matching amount regardless of STK phone', async () => {
     mockQuery.mockResolvedValueOnce(signupRow() as any)
     const result = await validatePaymentReference(
-      undefined, undefined, undefined, undefined, '254712345678', 497, undefined, 'signup-1'
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      '254712345678',
+      497,
+      undefined,
+      'signup-1'
+    )
+    expect(result).toEqual({ ok: true })
+  })
+
+  it('accepts when STK phone differs from the account phone', async () => {
+    mockQuery.mockResolvedValueOnce(signupRow() as any)
+    const result = await validatePaymentReference(
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      '254799999999',
+      497,
+      undefined,
+      'signup-1'
     )
     expect(result).toEqual({ ok: true })
   })
@@ -216,23 +264,29 @@ describe('validatePaymentReference for signups', () => {
   it('rejects an amount that differs from the stored signup price', async () => {
     mockQuery.mockResolvedValueOnce(signupRow() as any)
     const result = await validatePaymentReference(
-      undefined, undefined, undefined, undefined, '254712345678', 197, undefined, 'signup-1'
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      '254712345678',
+      197,
+      undefined,
+      'signup-1'
     )
     expect(result).toMatchObject({ ok: false, status: 400 })
-  })
-
-  it('rejects a phone that does not belong to the signup', async () => {
-    mockQuery.mockResolvedValueOnce(signupRow() as any)
-    const result = await validatePaymentReference(
-      undefined, undefined, undefined, undefined, '254799999999', 497, undefined, 'signup-1'
-    )
-    expect(result).toMatchObject({ ok: false, status: 403 })
   })
 
   it('rejects free signups', async () => {
     mockQuery.mockResolvedValueOnce(signupRow({ tier: 'free', amount: 0 }) as any)
     const result = await validatePaymentReference(
-      undefined, undefined, undefined, undefined, '254712345678', 1, undefined, 'signup-1'
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      '254712345678',
+      1,
+      undefined,
+      'signup-1'
     )
     expect(result).toMatchObject({ ok: false, status: 400 })
   })
@@ -240,7 +294,14 @@ describe('validatePaymentReference for signups', () => {
   it('rejects already-paid signups', async () => {
     mockQuery.mockResolvedValueOnce(signupRow({ payment_status: 'paid' }) as any)
     const result = await validatePaymentReference(
-      undefined, undefined, undefined, undefined, '254712345678', 497, undefined, 'signup-1'
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      '254712345678',
+      497,
+      undefined,
+      'signup-1'
     )
     expect(result).toMatchObject({ ok: false, status: 409 })
   })

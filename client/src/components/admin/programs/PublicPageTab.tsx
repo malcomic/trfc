@@ -38,7 +38,7 @@ export default function PublicPageTab({
         <TextArea label="Note under the join button" value={value.heroNote} rows={2} onChange={(heroNote) => set({ heroNote })} />
       </Section>
 
-      <Section title="Price and dates" hint="Set the price to 0 for a free program. Free programs can be joined straight away; paid ones show “Coming soon” until M-Pesa joining opens.">
+      <Section title="Price and dates" hint="Prices stay in admin and drive Find my program checkout. Public program pages hide price and send join CTAs to Find my program. Set price to 0 for a free program at checkout.">
         <div className="grid sm:grid-cols-2 gap-4">
           <NumberField label="Price (KSh)" value={value.price} max={1000000} onChange={(price) => set({ price: price ?? 0 })} />
           <NumberField

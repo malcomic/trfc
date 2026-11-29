@@ -1,37 +1,62 @@
 import type { ReactNode } from 'react'
-import { Link } from 'react-router-dom'
-import { PHASE_LABELS, PROMO_LINE, phaseFor, phaseProgress } from '../../content/finder/schema'
+import { HOME_COPY, HOME_OFFER } from '../../content/home'
+import { resolveOfferSchedule } from '../../content/finder/offerSchedule'
+import { PHASE_LABELS, phaseFor, phaseProgress } from '../../content/finder/schema'
 import type { FinderStepId } from '../../content/finder/types'
+import { useOfferCountdown } from '../../hooks/useOfferCountdown'
 import CtaButton from '../programs/CtaButton'
+import OfferCountdownCells from '../home/OfferCountdownCells'
+
+const CHECKOUT_STEPS = new Set<FinderStepId>(['Checkout', 'MpesaWaiting', 'Success', 'Failed'])
 
 export default function FinderShell({
   stepId,
   title,
   subtitle,
+  chip,
   children,
   onBack,
   onContinue,
   continueLabel = 'Continue',
   continueDisabled,
   hideContinue,
+  hideTitle,
+  dark,
+  highlightWord,
+  continueHint,
 }: {
   stepId: FinderStepId
   title: string
   subtitle?: string
+  chip?: string
   children?: ReactNode
   onBack?: () => void
   onContinue?: () => void
   continueLabel?: string
   continueDisabled?: boolean
   hideContinue?: boolean
+  /** When true, title/subtitle render outside the shell (Main owns layout). */
+  hideTitle?: boolean
+  dark?: boolean
+  /** Phrase in the title to mark with the yellow highlight. */
+  highlightWord?: string
+  /** Optional lock/secure line under the primary CTA (checkout). */
+  continueHint?: string
 }) {
   const phase = phaseFor(stepId)
   const progress = phaseProgress(stepId)
+  const countdown = useOfferCountdown(HOME_OFFER.schedule.endsAt)
+  const schedule = resolveOfferSchedule(HOME_OFFER.schedule)
+  const offerBar = HOME_COPY.offerBar
+  const isMain = stepId === 'Main'
+  const isCheckout = CHECKOUT_STEPS.has(stepId)
+  const isSuccess = stepId === 'Success'
   const highlight = (text: string) => {
-    const words = ['progress', 'your path', 'ready']
+    const words = [highlightWord, 'progress', 'your path', 'ready'].filter(Boolean) as string[]
     let out: ReactNode = text
     for (const word of words) {
-      const re = new RegExp(`(${word})`, 'i')
+      const escaped = word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+      const re = new RegExp(`(${escaped})`, 'i')
       if (typeof out === 'string' && re.test(out)) {
         const parts = out.split(re)
         out = parts.map((part, i) =>
@@ -50,13 +75,37 @@ export default function FinderShell({
   }
 
   return (
-    <div className="min-h-[100dvh] bg-white text-night light:text-night-light flex flex-col font-barlow">
-      <div className="h-9 bg-night text-chalk flex items-center justify-center text-xs font-medium px-3 text-center">
-        First 200 members get <span className="text-cta font-bold ml-1">Couch to 5K free</span>
-        <span className="sr-only">{PROMO_LINE}</span>
+    <div
+      className={`min-h-[100dvh] flex flex-col font-barlow ${
+        dark ? 'bg-night text-white' : 'bg-white text-night light:text-night-light'
+      }`}
+    >
+      <div className="h-9 bg-night text-white flex items-center justify-center gap-2 text-[11px] font-semibold px-3 text-center whitespace-nowrap overflow-x-auto">
+        {isSuccess ? (
+          <span className="font-semibold">Payment received</span>
+        ) : isCheckout ? (
+          <span className="font-medium">
+            December offer:{' '}
+            <span className="text-cta font-bold">
+              all {schedule.ended ? 0 : schedule.openCount} bonuses are open
+            </span>
+          </span>
+        ) : (
+          <>
+            <span className="bg-cta text-cta-ink font-bold text-[10px] tracking-[1px] uppercase px-1.5 py-0.5 rounded shrink-0">
+              {offerBar.badge}
+            </span>
+            {!countdown.ended && (
+              <>
+                <span className="text-fog font-medium shrink-0">Ends in</span>
+                <OfferCountdownCells countdown={countdown} />
+              </>
+            )}
+          </>
+        )}
       </div>
 
-      {stepId !== 'Main' && (
+      {!isMain && !isCheckout && (
         <div className="px-5 pt-3.5">
           <div className="relative h-[18px]">
             <div className="absolute left-0 right-0 top-2 h-[3px] rounded bg-black/10" />
@@ -87,7 +136,7 @@ export default function FinderShell({
         </div>
       )}
 
-      {onBack && stepId !== 'Main' && (
+      {onBack && (
         <div className="px-5 pt-2">
           <button
             type="button"
@@ -99,25 +148,80 @@ export default function FinderShell({
         </div>
       )}
 
-      <div className="flex-1 px-5 py-4 flex flex-col items-center gap-3.5 text-center max-w-lg mx-auto w-full">
-        {stepId === 'Main' && (
-          <div className="w-full flex items-center justify-between pt-2">
-            <Link to="/" className="font-bebas text-lg tracking-[0.12em] text-night no-underline">
-              TRFC
-            </Link>
-            <span className="text-[11px] text-fog">Thika Road Fitness Community</span>
-          </div>
+      <div
+        className={`flex-1 flex flex-col ${
+          isMain
+            ? 'px-0 py-0'
+            : 'px-5 py-4 items-center gap-3.5 text-center max-w-lg mx-auto w-full'
+        }`}
+      >
+        {!hideTitle && (
+          <>
+            {chip && (
+              <span className="text-[10px] tracking-[1.5px] font-bold text-[#7a5a10] bg-[#f3ead0] px-2.5 py-1 rounded-[10px] uppercase">
+                {chip}
+              </span>
+            )}
+            <h1
+              className={`m-0 font-barlow-condensed font-bold leading-[1.2] ${
+                dark ? 'text-[30px] text-white' : 'text-[26px] text-night'
+              }`}
+            >
+              {highlight(title)}
+            </h1>
+            {subtitle && (
+              <p className={`m-0 text-[13px] leading-snug ${dark ? 'text-[#cfcfcf]' : 'text-fog'}`}>
+                {subtitle}
+              </p>
+            )}
+          </>
         )}
-        <h1 className="m-0 font-barlow-condensed font-bold text-[26px] leading-[1.2] text-night">{highlight(title)}</h1>
-        {subtitle && <p className="m-0 text-[13px] leading-snug text-fog">{subtitle}</p>}
-        <div className="w-full flex flex-col gap-2.5 mt-1 text-left">{children}</div>
+        <div
+          className={`w-full flex flex-col gap-2.5 ${
+            isMain ? 'flex-1 min-h-0' : 'mt-1 text-left'
+          }`}
+        >
+          {children}
+        </div>
       </div>
 
       {!hideContinue && onContinue && (
-        <div className="px-5 pb-7 max-w-lg mx-auto w-full">
+        <div className={`px-5 pb-7 w-full space-y-2 ${isMain ? 'max-w-none' : 'max-w-lg mx-auto'}`}>
           <CtaButton onClick={onContinue} disabled={continueDisabled} className="w-full !rounded-full">
             {continueLabel}
+            <svg
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="3"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M9 5l7 7-7 7" />
+            </svg>
           </CtaButton>
+          {continueHint && (
+            <div className="flex items-center justify-center gap-1.5 text-[11px] text-fog">
+              <svg
+                width="14"
+                height="14"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <rect x="5" y="11" width="14" height="9" rx="2" />
+                <path d="M8 11V8a4 4 0 018 0v3" />
+              </svg>
+              {continueHint}
+            </div>
+          )}
         </div>
       )}
     </div>

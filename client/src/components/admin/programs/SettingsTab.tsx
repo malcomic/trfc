@@ -52,7 +52,7 @@ export default function SettingsTab({
           value={value.name}
           maxLength={80}
           onChange={(name) => setValue({ ...value, name })}
-          hint="Used in the dashboard, the ticker and the home page."
+          hint="Used in the dashboard and the home page."
         />
         <TextField
           label="Web address"

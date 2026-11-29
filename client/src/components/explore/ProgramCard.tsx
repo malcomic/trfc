@@ -1,5 +1,5 @@
 import { EXPLORE_COPY } from '../../content/explore'
-import { formatKsh, programPath, type Program } from '../../content/programs'
+import { programPath, type Program } from '../../content/programs'
 import CtaButton from '../programs/CtaButton'
 
 export default function ProgramCard({
@@ -12,7 +12,6 @@ export default function ProgramCard({
   photoAlt?: string
 }) {
   const copy = EXPLORE_COPY.programs
-  const isFree = program.price === 0
 
   return (
     <article className="flex flex-col min-w-0 rounded-2xl overflow-hidden border border-white/10 light:border-black/10 bg-ink light:bg-white">
@@ -41,15 +40,7 @@ export default function ProgramCard({
           <strong className="text-chalk light:text-chalk-light">{program.lengthWeeks} weeks</strong> · {copy.startsPrefix}{' '}
           {program.starts}
         </div>
-        <div className="flex flex-wrap items-center justify-between gap-3 mt-auto pt-2">
-          <div>
-            <div className="font-barlow-condensed font-bold text-[34px] leading-none text-chalk light:text-chalk-light">
-              {formatKsh(program.price)}
-            </div>
-            <div className="text-[15px] text-fog light:text-[#444444]">
-              {isFree ? copy.freeForAll : `${copy.memberPrefix} ${formatKsh(program.memberPrice)}`}
-            </div>
-          </div>
+        <div className="mt-auto pt-2">
           <CtaButton to={programPath(program.slug)} className="!min-h-[52px] !px-7 max-sm:w-full">
             {program.card.button}
           </CtaButton>

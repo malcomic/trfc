@@ -36,7 +36,7 @@ export type WalletTxType =
 
 export interface PaymentHistoryItem {
   id: string
-  type: 'order' | 'ticket' | 'equipment_hire' | 'medal' | 'wallet'
+  type: 'order' | 'ticket' | 'equipment_hire' | 'medal' | 'wallet' | 'program'
   amount: number | null
   payment_status: string
   mpesa_receipt: string | null
@@ -46,6 +46,9 @@ export interface PaymentHistoryItem {
   wallet_type?: WalletTxType
   wallet_amount?: number
   note?: string | null
+  /** Program signup rows only */
+  program?: string
+  program_name?: string | null
 }
 
 export const WALLET_TX_LABELS: Record<WalletTxType, string> = {
@@ -75,6 +78,8 @@ export function paymentTypeLabel(item: Pick<PaymentHistoryItem, 'type' | 'wallet
       return 'Equipment Hire'
     case 'medal':
       return 'Medal Challenge'
+    case 'program':
+      return 'Program'
     default:
       return item.type
   }

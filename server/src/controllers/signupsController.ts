@@ -14,30 +14,31 @@ import { notifySignupWelcome } from '../utils/signupActivation.js'
 import { applyReferral } from '../utils/referrals.js'
 import { sanitizeQuizAnswers } from '../utils/sanitizeFinderAnswers.js'
 
-async function findOrCreateUser(name: string, phone: string, whatsapp: string) {
+async function fillEmptyPhone(userId: string, phone: string, whatsapp: string) {
   const existing = await query(
-    `SELECT id, whatsapp FROM users WHERE phone_normalized = $1 ORDER BY created_at ASC LIMIT 1`,
-    [phone]
+    `SELECT phone_normalized, whatsapp FROM users WHERE id = $1`,
+    [userId]
   )
-  if (existing.rows.length > 0) {
-    const user = existing.rows[0]
-    if (!user.whatsapp) {
-      await query('UPDATE users SET whatsapp = $1 WHERE id = $2', [whatsapp, user.id])
-    }
-    return { userId: user.id as string, isReturning: true }
-  }
-
-  const created = await query(
-    `INSERT INTO users (name, phone, phone_normalized, whatsapp, source, role)
-     VALUES ($1, $2, $2, $3, 'onboarding', 'member')
-     RETURNING id`,
-    [name, phone, whatsapp]
+  if (existing.rows.length === 0) return
+  const user = existing.rows[0]
+  if (user.phone_normalized) return
+  await query(
+    `UPDATE users
+     SET phone = $1,
+         phone_normalized = $1,
+         whatsapp = COALESCE(whatsapp, $2)
+     WHERE id = $3`,
+    [phone, whatsapp, userId]
   )
-  return { userId: created.rows[0].id as string, isReturning: false }
 }
 
 export async function createSignup(req: Request, res: Response) {
   try {
+    const userId = req.user?.id
+    if (!userId) {
+      return res.status(401).json({ error: 'Unauthorized' })
+    }
+
     const { name, phone, whatsapp, program, tier, quizAnswers, referralCode } = req.body ?? {}
 
     const trimmedName = typeof name === 'string' ? name.trim() : ''
@@ -86,7 +87,8 @@ export async function createSignup(req: Request, res: Response) {
       }
     }
 
-    const { userId, isReturning } = await findOrCreateUser(trimmedName, msisdn, whatsappMsisdn)
+    const isReturning = true
+    await fillEmptyPhone(userId, msisdn, whatsappMsisdn)
     if (referralCode) {
       await applyReferral(userId, referralCode)
     }

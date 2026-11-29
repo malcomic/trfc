@@ -5,6 +5,7 @@ import { usePageVideos } from '../hooks/usePageVideos'
 import FindPromoBar from '../components/findProgram/FindPromoBar'
 import FindHero from '../components/findProgram/FindHero'
 import OfferSection from '../components/findProgram/OfferSection'
+import FindStickyBar from '../components/findProgram/FindStickyBar'
 import {
   FindTestimonials,
   MyStory,
@@ -45,6 +46,7 @@ export default function FindMyProgram() {
       </section>
       <FaqList faqs={FIND_COPY.faqs} />
       <Disclaimer />
+      <FindStickyBar />
     </div>
   )
 }

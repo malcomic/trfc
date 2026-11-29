@@ -36,44 +36,60 @@ export default function PhotoCarousel({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- seed once when carousel mounts
   }, [])
 
+  const label = current?.label || current?.alt_text || `Type ${index}`
+
   return (
     <div className="w-full flex flex-col items-center gap-3">
-      <div className="relative w-full max-w-[280px] aspect-[3/4] rounded-xl bg-black/[0.06] overflow-hidden flex items-center justify-center">
-        {current?.image_url ? (
-          <img src={current.image_url} alt={current.alt_text || current.label || `Body type ${index}`} className="absolute inset-0 w-full h-full object-cover" />
-        ) : (
-          <span className="text-sm text-fog px-4 text-center">Body photo {index} — upload in Admin › Site Images</span>
-        )}
+      <div className="relative w-full flex justify-center">
+        <div className="w-[78%] max-w-[300px] box-border rounded-[14px] border-[1.5px] border-cta bg-[#fff8e3] p-2.5 flex flex-col gap-2">
+          <div className="relative h-[290px] max-h-[50vh] rounded-[10px] bg-black/[0.06] overflow-hidden flex items-center justify-center">
+            {current?.image_url ? (
+              <img
+                src={current.image_url}
+                alt={current.alt_text || current.label || `Body type ${index}`}
+                className="absolute inset-0 w-full h-full object-cover"
+              />
+            ) : (
+              <span className="text-sm text-fog px-4 text-center">
+                Body photo {index} — upload in Admin › Site Images
+              </span>
+            )}
+          </div>
+          <div className="text-center px-1 pb-1">
+            <div className="text-sm font-semibold text-night">{label}</div>
+          </div>
+        </div>
+
         <button
           type="button"
           aria-label="Previous photo"
           disabled={cursor === 0}
           onClick={() => pick(Math.max(0, cursor - 1))}
-          className="absolute left-2 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-white/90 border-0 shadow flex items-center justify-center disabled:opacity-30 cursor-pointer"
+          className="absolute left-1.5 top-[140px] w-[34px] h-[34px] rounded-full bg-white border-0 shadow-[0_1px_6px_rgba(0,0,0,0.2)] flex items-center justify-center disabled:opacity-30 cursor-pointer"
         >
-          <ChevronLeft size={20} />
+          <ChevronLeft size={16} strokeWidth={3} />
         </button>
         <button
           type="button"
           aria-label="Next photo"
           disabled={cursor >= slots.length - 1}
           onClick={() => pick(Math.min(slots.length - 1, cursor + 1))}
-          className="absolute right-2 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-white/90 border-0 shadow flex items-center justify-center disabled:opacity-30 cursor-pointer"
+          className="absolute right-1.5 top-[140px] w-[34px] h-[34px] rounded-full bg-white border-0 shadow-[0_1px_6px_rgba(0,0,0,0.2)] flex items-center justify-center disabled:opacity-30 cursor-pointer"
         >
-          <ChevronRight size={20} />
+          <ChevronRight size={16} strokeWidth={3} />
         </button>
       </div>
-      <p className="m-0 text-sm font-medium text-night">
-        {current?.label || current?.alt_text || `Type ${index}`}
-      </p>
-      <div className="flex gap-1.5">
+
+      <div className="flex gap-1.5 items-center">
         {slots.map((_, i) => (
           <button
             key={slots[i]}
             type="button"
             aria-label={`Photo ${minIndex + i}`}
             onClick={() => pick(i)}
-            className={`w-2 h-2 rounded-full border-0 cursor-pointer ${i === cursor ? 'bg-cta' : 'bg-black/20'}`}
+            className={`h-1.5 rounded-full border-0 cursor-pointer transition-all ${
+              i === cursor ? 'w-4 bg-cta' : 'w-1.5 bg-black/15'
+            }`}
           />
         ))}
       </div>

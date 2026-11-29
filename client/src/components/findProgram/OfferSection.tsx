@@ -1,13 +1,16 @@
 import { ArrowRight } from 'lucide-react'
 import { FIND_COPY } from '../../content/quiz'
 import { resolveOfferSchedule } from '../../content/finder/offerSchedule'
+import { useOfferCountdown } from '../../hooks/useOfferCountdown'
 import { cardSurface } from '../../utils/themeClasses'
 import CtaButton from '../programs/CtaButton'
 import SectionHeading from '../programs/SectionHeading'
+import OfferCountdownCells from '../home/OfferCountdownCells'
 
 export default function OfferSection() {
   const copy = FIND_COPY.offer
   const schedule = resolveOfferSchedule(copy.schedule)
+  const countdown = useOfferCountdown(copy.schedule.endsAt)
 
   return (
     <section id="offer" className="scroll-mt-24 px-4 md:px-6 py-12 md:py-20 bg-ash light:bg-ash-light">
@@ -74,9 +77,12 @@ export default function OfferSection() {
           ))}
         </div>
 
-        <CtaButton to="/find-my-program/start" className="max-sm:w-full">
-          {copy.button} <ArrowRight size={20} aria-hidden="true" />
-        </CtaButton>
+        <div className="flex flex-wrap items-center justify-center gap-4 md:gap-6">
+          <CtaButton to="/find-my-program/start" className="max-sm:w-full">
+            {copy.button} <ArrowRight size={20} aria-hidden="true" />
+          </CtaButton>
+          {!countdown.ended && <OfferCountdownCells countdown={countdown} size="md" />}
+        </div>
         <div className="text-[15px] text-fog light:text-fog-light text-center max-w-[720px]">{copy.footnote}</div>
       </div>
     </section>

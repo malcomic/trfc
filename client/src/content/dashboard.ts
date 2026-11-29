@@ -190,6 +190,7 @@ export const DASHBOARD_COPY = {
     nextUp: (name: string) => `Next up: ${name}`,
     others: 'Other programs',
     comingSoon: 'Coming soon',
+    available: 'Available',
     free: 'Free',
     noneHeading: 'You have not joined a program yet',
     noneBody: 'Couch to 5K is free and opens in your dashboard right away.',

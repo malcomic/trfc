@@ -1,6 +1,6 @@
 import type { Program } from './programs'
 
-/** 'all', 'free', or a category id such as 'fat-loss'. */
+/** 'all', or a category id such as 'fat-loss'. */
 export type ExploreFilter = string
 
 export interface ExploreFilterOption {
@@ -16,7 +16,7 @@ export function categoryId(category: string): string {
     .replace(/^-|-$/g, '')
 }
 
-/** All and Free first, then one chip per card category in A to Z order. */
+/** All first, then one chip per card category in A to Z order. */
 export function exploreFilters(programs: Program[]): ExploreFilterOption[] {
   const categories = new Map<string, string>()
   for (const p of programs) {
@@ -24,14 +24,11 @@ export function exploreFilters(programs: Program[]): ExploreFilterOption[] {
     if (id && id !== 'all' && id !== 'free' && !categories.has(id)) categories.set(id, p.card.category.trim())
   }
   const sorted = [...categories].sort((a, b) => a[1].localeCompare(b[1]))
-  const filters: ExploreFilterOption[] = [{ id: 'all', label: 'All' }]
-  if (programs.some((p) => p.price === 0)) filters.push({ id: 'free', label: 'Free' })
-  return [...filters, ...sorted.map(([id, label]) => ({ id, label }))]
+  return [{ id: 'all', label: 'All' }, ...sorted.map(([id, label]) => ({ id, label }))]
 }
 
 export function filterPrograms(programs: Program[], filter: ExploreFilter): Program[] {
   if (filter === 'all') return programs
-  if (filter === 'free') return programs.filter((p) => p.price === 0)
   return programs.filter((p) => categoryId(p.card.category) === filter)
 }
 
@@ -49,8 +46,6 @@ export const EXPLORE_COPY = {
     label: 'Programs',
     filterLabel: 'Filter programs',
     startsPrefix: 'Starts',
-    memberPrefix: 'Members pay',
-    freeForAll: 'Free for everyone',
     empty: 'No programs match this filter yet.',
   },
   how: {
@@ -60,7 +55,7 @@ export const EXPLORE_COPY = {
       { title: 'Make a free account', body: 'It takes 2 minutes. You pick your zone captain.' },
       {
         title: 'Pick your program',
-        body: 'Take the quiz, or choose one from this page. Paid programs are paid by M-Pesa.',
+        body: 'Take the quiz, or choose one from this page. We match you in Find my program.',
       },
       {
         title: 'Start Week 1',

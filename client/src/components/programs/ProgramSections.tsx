@@ -1,11 +1,12 @@
 import type { ReactNode } from 'react'
-import { Link } from 'react-router-dom'
-import { FREE_PROGRAM_SLUG, programPath, type Program } from '../../content/programs'
+import type { Program } from '../../content/programs'
 import { cardSurface } from '../../utils/themeClasses'
 import CtaButton from './CtaButton'
 import PlaceholderBox from './PlaceholderBox'
 import SectionHeading from './SectionHeading'
 import { JOIN_ANCHOR } from './useProgramJoin'
+
+const JOIN_CTA = 'See which program fits you'
 
 function Bullet({ children }: { children: ReactNode }) {
   return (
@@ -64,19 +65,7 @@ export function HowItWorks({ program }: { program: Program }) {
   )
 }
 
-export function JoinBox({
-  program,
-  onJoin,
-  comingSoon,
-  joining = false,
-  joinError = '',
-}: {
-  program: Program
-  onJoin: () => void
-  comingSoon: boolean
-  joining?: boolean
-  joinError?: string
-}) {
+export function JoinBox({ program, onJoin }: { program: Program; onJoin: () => void }) {
   return (
     <section id={JOIN_ANCHOR} className="scroll-mt-32 px-4 md:px-6 py-14 md:py-20 bg-ink light:bg-ink-light">
       <div className="max-w-[760px] mx-auto flex flex-col items-center gap-5 text-center">
@@ -84,31 +73,9 @@ export function JoinBox({
           {program.join.heading}
         </h2>
         <p className="m-0 text-chalk/85 light:text-chalk-light/80">{program.join.body}</p>
-        {comingSoon ? (
-          <div role="status" className={`${cardSurface} w-full rounded-xl p-5 md:p-6 text-left flex flex-col gap-2`}>
-            <div className="font-barlow-condensed font-bold text-2xl text-chalk light:text-chalk-light">Coming soon</div>
-            <p className="m-0 text-fog light:text-fog-light">
-              Joining {program.name} online opens soon. Start the free Couch to 5K while you wait.
-            </p>
-            <Link
-              to={programPath(FREE_PROGRAM_SLUG)}
-              className="self-start inline-flex items-center min-h-[44px] font-semibold text-chalk light:text-chalk-light underline"
-            >
-              See Couch to 5K
-            </Link>
-          </div>
-        ) : (
-          <>
-            <CtaButton onClick={onJoin} disabled={joining} className="max-sm:w-full">
-              {joining ? 'Adding you to the program…' : program.cta}
-            </CtaButton>
-            {joinError && (
-              <p role="alert" className="m-0 text-red-500 light:text-red-600">
-                {joinError}
-              </p>
-            )}
-          </>
-        )}
+        <CtaButton onClick={onJoin} className="max-sm:w-full">
+          {JOIN_CTA}
+        </CtaButton>
         <div className="text-[15px] text-fog light:text-fog-light">{program.join.footnote}</div>
       </div>
     </section>

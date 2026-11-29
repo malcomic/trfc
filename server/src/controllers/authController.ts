@@ -95,10 +95,18 @@ export function validateProfileFields(body: Record<string, unknown>): { error: s
 const LINK_REQUIRED_MESSAGE =
   'An account with this email already exists. Sign in with your password, then connect Google from My Profile.';
 
+interface SoftOwner {
+  id: string
+  password_hash: string | null
+}
+
 interface SignupOwners {
   /** Account already holding this phone; phone-only onboarding accounts (no password) get claimed. */
-  phoneOwner: { id: string; password_hash: string | null } | undefined;
-  emailTaken: boolean;
+  phoneOwner: SoftOwner | undefined
+  /** Account already holding this email; finder soft accounts (no password) get claimed. */
+  emailOwner: SoftOwner | undefined
+  /** True when another account (with a password, or a different soft row) blocks email signup. */
+  emailTaken: boolean
 }
 
 async function findSignupOwners(phoneMsisdn: string, email: string): Promise<SignupOwners> {
@@ -106,10 +114,33 @@ async function findSignupOwners(phoneMsisdn: string, email: string): Promise<Sig
     'SELECT id, password_hash FROM users WHERE phone_normalized = $1 ORDER BY created_at ASC LIMIT 1',
     [phoneMsisdn]
   );
-  const existingByPhone = phoneOwner.rows[0];
-  const emailOwner = await query('SELECT id FROM users WHERE LOWER(email) = $1 LIMIT 1', [email]);
-  const emailTaken = emailOwner.rows.length > 0 && emailOwner.rows[0].id !== existingByPhone?.id;
-  return { phoneOwner: existingByPhone, emailTaken };
+  const existingByPhone = phoneOwner.rows[0] as SoftOwner | undefined;
+  const emailResult = await query(
+    'SELECT id, password_hash FROM users WHERE LOWER(email) = $1 ORDER BY created_at ASC LIMIT 1',
+    [email]
+  );
+  const emailOwner = emailResult.rows[0] as SoftOwner | undefined;
+  const emailTaken =
+    !!emailOwner &&
+    emailOwner.id !== existingByPhone?.id &&
+    !!emailOwner.password_hash;
+  return { phoneOwner: existingByPhone, emailOwner, emailTaken };
+}
+
+/** Prefer a single claimable soft account; reject conflicting soft rows. */
+function resolveClaimId(
+  phoneOwner: SoftOwner | undefined,
+  emailOwner: SoftOwner | undefined
+): { existingId?: string; conflict?: string } {
+  const phoneSoft = phoneOwner && !phoneOwner.password_hash ? phoneOwner : undefined;
+  const emailSoft = emailOwner && !emailOwner.password_hash ? emailOwner : undefined;
+  if (phoneSoft && emailSoft && phoneSoft.id !== emailSoft.id) {
+    return {
+      conflict:
+        'This email and phone belong to different accounts. Sign in or use matching contact details.',
+    };
+  }
+  return { existingId: phoneSoft?.id ?? emailSoft?.id ?? phoneOwner?.id };
 }
 
 interface CreateMemberInput {
@@ -228,7 +259,10 @@ export const register = async (req: Request, res: Response) => {
 
     const policyVersion = await checkSignupConsent(req.body ?? {});
 
-    const { phoneOwner, emailTaken } = await findSignupOwners(fieldsResult.phoneMsisdn, fieldsResult.email);
+    const { phoneOwner, emailOwner, emailTaken } = await findSignupOwners(
+      fieldsResult.phoneMsisdn,
+      fieldsResult.email
+    );
     if (phoneOwner?.password_hash) {
       return res
         .status(400)
@@ -238,11 +272,16 @@ export const register = async (req: Request, res: Response) => {
       return res.status(400).json({ error: 'Email already registered' });
     }
 
+    const claim = resolveClaimId(phoneOwner, emailOwner);
+    if (claim.conflict) {
+      return res.status(400).json({ error: claim.conflict });
+    }
+
     const passwordHash = await bcrypt.hash(password, 10);
     const payload = await createOrClaimMember({
       fields: fieldsResult,
       passwordHash,
-      existingId: phoneOwner?.id,
+      existingId: claim.existingId,
       body: req.body,
       policyVersion,
       ipHash: hashIp(req.ip),
@@ -633,8 +672,16 @@ export const completeGoogleSignup = async (req: Request, res: Response) => {
       return res.status(409).json({ error: 'This Google account already has a TRFC account. Sign in with Google.' });
     }
 
-    const { phoneOwner, emailTaken } = await findSignupOwners(fieldsResult.phoneMsisdn, fieldsResult.email);
+    const { phoneOwner, emailOwner, emailTaken } = await findSignupOwners(
+      fieldsResult.phoneMsisdn,
+      fieldsResult.email
+    );
     if (emailTaken || phoneOwner?.password_hash) {
+      return res.status(409).json({ error: LINK_REQUIRED_MESSAGE, code: 'GOOGLE_LINK_REQUIRED' });
+    }
+
+    const claim = resolveClaimId(phoneOwner, emailOwner);
+    if (claim.conflict) {
       return res.status(409).json({ error: LINK_REQUIRED_MESSAGE, code: 'GOOGLE_LINK_REQUIRED' });
     }
 
@@ -642,7 +689,7 @@ export const completeGoogleSignup = async (req: Request, res: Response) => {
       fields: fieldsResult,
       passwordHash: null,
       google: { id: profile.sub, avatarUrl: profile.picture },
-      existingId: phoneOwner?.id,
+      existingId: claim.existingId,
       body,
       policyVersion,
       ipHash: hashIp(req.ip),

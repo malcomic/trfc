@@ -189,7 +189,19 @@ export default function Login() {
         </div>
 
         <p className="text-center text-sm text-fog light:text-fog-light">
-          <Link to="/register" className="font-barlow-condensed font-black text-base tracking-widest uppercase text-accent light:text-accent-light no-underline border-b border-accent/30 light:border-accent-light/30 pb-0.25 transition-all duration-200 hover:text-accent light:hover:text-accent-light hover:border-accent light:hover:border-accent-light">
+          <Link
+            to={
+              redirectParam || searchParams.get('email')
+                ? `/register?${new URLSearchParams({
+                    ...(redirectParam ? { redirect: redirectParam } : {}),
+                    ...(searchParams.get('email')?.trim()
+                      ? { email: searchParams.get('email')!.trim() }
+                      : {}),
+                  }).toString()}`
+                : '/register'
+            }
+            className="font-barlow-condensed font-black text-base tracking-widest uppercase text-accent light:text-accent-light no-underline border-b border-accent/30 light:border-accent-light/30 pb-0.25 transition-all duration-200 hover:text-accent light:hover:text-accent-light hover:border-accent light:hover:border-accent-light"
+          >
             Create a free account →
           </Link>
         </p>

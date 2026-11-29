@@ -86,7 +86,7 @@ export default function MemberPrograms() {
                         p.price === 0 ? 'bg-cta text-cta-ink' : 'bg-smoke light:bg-smoke-light text-fog light:text-fog-light'
                       }`}
                     >
-                      {p.price === 0 ? copy.free : copy.comingSoon}
+                      {p.price === 0 ? copy.free : copy.available}
                     </span>
                   </div>
                   <p className={`${dashMuted} mt-2`}>{p.tagline}</p>

@@ -29,7 +29,7 @@ const CREATED = { id: 'new-user', name: 'Jane Wanjiku', email: 'jane@example.com
 interface DbState {
   googleOwner?: boolean
   phoneOwner?: { id: string; password_hash: string | null }
-  emailOwner?: { id: string }
+  emailOwner?: { id: string; password_hash: string | null }
 }
 
 function mockDb(state: DbState = {}) {
@@ -98,11 +98,21 @@ describe('completeGoogleSignup', () => {
     expect(callsMatching('INSERT INTO users')).toHaveLength(0)
   })
 
-  it('refuses when the email was registered in the meantime', async () => {
-    mockDb({ emailOwner: { id: 'someone-else' } })
+  it('refuses when the email was registered with a password in the meantime', async () => {
+    mockDb({ emailOwner: { id: 'someone-else', password_hash: 'hash' } })
     const res = await call(validBody())
 
     expect(res.status).toHaveBeenCalledWith(409)
+  })
+
+  it('claims a passwordless finder email account for Google signup', async () => {
+    mockDb({ emailOwner: { id: 'finder-soft', password_hash: null } })
+    const res = await call(validBody())
+
+    expect(res.status).toHaveBeenCalledWith(201)
+    expect(callsMatching('INSERT INTO users')).toHaveLength(0)
+    const update = vi.mocked(query).mock.calls.find(([sql]) => String(sql).trim().startsWith('UPDATE users\n'))!
+    expect(update[1]).toEqual(expect.arrayContaining(['finder-soft', 'google-sub-1']))
   })
 
   it('refuses when the Google account already has a TRFC account', async () => {

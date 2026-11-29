@@ -2,6 +2,8 @@ import { Link } from 'react-router-dom'
 import type { Program } from '../../content/programs'
 import CtaButton from './CtaButton'
 
+const JOIN_CTA = 'See which program fits you'
+
 export default function ProgramStickyBar({ program, onJoin }: { program: Program; onJoin: () => void }) {
   return (
     <div className="sticky top-[66px] z-40 bg-ink/95 light:bg-ink-light/95 backdrop-blur border-b border-white/10 light:border-black/10 px-4 md:px-6 py-2.5">
@@ -17,7 +19,7 @@ export default function ProgramStickyBar({ program, onJoin }: { program: Program
             All programs
           </Link>
           <CtaButton onClick={onJoin} size="sm">
-            {program.barCta}
+            {JOIN_CTA}
           </CtaButton>
         </div>
       </div>

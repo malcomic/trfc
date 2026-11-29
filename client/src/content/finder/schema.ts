@@ -202,6 +202,11 @@ export function nextStep(stepId: FinderStepId, answers: FinderAnswers): FinderSt
     case 'Result':
       return 'Offer'
     case 'Offer':
+      return 'Checkout'
+    case 'Checkout':
+    case 'MpesaWaiting':
+    case 'Success':
+    case 'Failed':
       return null
     default:
       return null

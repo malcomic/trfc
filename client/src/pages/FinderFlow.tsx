@@ -5,14 +5,36 @@ import { createFinderAccount, createFinderCheckout } from '../api/finder'
 import { initiateSTKPush } from '../api/payments'
 import { enrollProgram } from '../api/programs'
 import { ChoiceList, MultiChoiceList } from '../components/finder/ChoiceList'
+import DateOrSkip from '../components/finder/DateOrSkip'
+import FinderBuildingProgress from '../components/finder/FinderBuildingProgress'
 import FinderChart from '../components/finder/FinderChart'
+import FinderCheckout, { type FinderPayMethod } from '../components/finder/FinderCheckout'
+import FinderEnergySheet from '../components/finder/FinderEnergySheet'
+import FinderMessage from '../components/finder/FinderMessage'
+import { FinderLengthField, FinderMassField } from '../components/finder/FinderNumberField'
+import FinderMpesaWaiting from '../components/finder/FinderMpesaWaiting'
+import FinderOffer from '../components/finder/FinderOffer'
+import FinderPayFailed from '../components/finder/FinderPayFailed'
+import FinderPaySuccess from '../components/finder/FinderPaySuccess'
+import FinderResultTimeline from '../components/finder/FinderResultTimeline'
 import FinderShell from '../components/finder/FinderShell'
+import FinderTestimonial from '../components/finder/FinderTestimonial'
+import MainStart from '../components/finder/MainStart'
 import PhotoCarousel from '../components/finder/PhotoCarousel'
-import PaymentStatusModal from '../components/PaymentStatusModal'
+import ProgressShapeChoices from '../components/finder/ProgressShapeChoices'
+import TruthReply from '../components/finder/TruthReply'
+import {
+  getMessageInterstitial,
+  getTestimonialInterstitial,
+  interstitialCta,
+  isMessageStep,
+} from '../content/finder/interstitials'
+import { computeGoalWindow } from '../content/finder/goalWindow'
 import { replyBody } from '../content/finder/replies'
 import {
   ACTIVITY_OPTIONS,
   AGE_OPTIONS,
+  BUILDING_SHEET_QUESTIONS,
   CARDIO_OPTIONS,
   EATING_OUT_OPTIONS,
   ENERGY_DAYS_OPTIONS,
@@ -33,7 +55,6 @@ import {
   MUSCLE_ADD_OPTIONS,
   MUSCLE_AREA_OPTIONS,
   PAIN_OPTIONS,
-  PROGRESS_OPTIONS,
   RACE_BEFORE_OPTIONS,
   RACE_OPTIONS,
   RUN_DAYS_OPTIONS,
@@ -49,6 +70,7 @@ import {
   WATER_OPTIONS,
   WITH_SOMEONE_OPTIONS,
   YES_NO,
+  stepMeta,
   stepTitle,
 } from '../content/finder/questions'
 import { matchFinder } from '../content/finder/match'
@@ -63,14 +85,13 @@ import type { FinderAnswers, FinderDraft, FinderStepId } from '../content/finder
 import { formatKsh, type CatalogProgram } from '../content/programs'
 import { getProgramCatalog } from '../api/programCatalog'
 import { useAuth } from '../context/AuthContext'
-import CtaButton from '../components/programs/CtaButton'
 
 const inputClass =
-  'w-full min-h-[52px] px-4 rounded-lg border-[1.5px] border-black/15 bg-white text-night font-barlow text-base outline-none focus:border-cta'
+  'w-full min-h-[52px] px-3.5 rounded-[10px] border-[1.5px] border-cta bg-[#fff8e3] text-night font-barlow text-[15px] outline-none'
 
 export default function FinderFlow() {
   const navigate = useNavigate()
-  const { user } = useAuth()
+  const { user, isLoading: authLoading } = useAuth()
   const [draft, setDraft] = useState<FinderDraft>(() => loadFinderDraft() ?? emptyDraft())
   const [, setHistory] = useState<FinderStepId[]>(() => {
     const d = loadFinderDraft()
@@ -81,13 +102,16 @@ export default function FinderFlow() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [pendingH5, setPendingH5] = useState<string | undefined>()
-  const [payOpen, setPayOpen] = useState(false)
-  const [checkoutRequestId, setCheckoutRequestId] = useState('')
-  const [payPhone, setPayPhone] = useState('')
+  const [payMethod, setPayMethod] = useState<FinderPayMethod>('mpesa')
+  const [checkoutSession, setCheckoutSession] = useState<{
+    signupId: string
+    amount: number
+    phone: string
+    checkoutRequestId: string
+  } | null>(null)
 
   const stepId = draft.stepId
   const answers = draft.answers
-  const title = stepTitle(stepId, answers, draft.identity?.isReturning)
   const interstitial = replyBody(stepId, answers)
 
   useEffect(() => {
@@ -107,6 +131,16 @@ export default function FinderFlow() {
       return null
     }
   }, [answers, catalog])
+
+  const goalWindow = useMemo(
+    () => computeGoalWindow(answers, match?.program ?? null),
+    [answers, match]
+  )
+
+  const title =
+    stepId === 'Chart' || stepId === 'Result'
+      ? goalWindow.headline
+      : stepTitle(stepId, answers, draft.identity?.isReturning)
 
   useEffect(() => {
     if (!match) return
@@ -134,6 +168,16 @@ export default function FinderFlow() {
     setDraft((prev) => ({ ...prev, stepId: next }))
   }
 
+  /** Jump back to Checkout without stacking duplicate history entries. */
+  const returnToCheckout = () => {
+    setError('')
+    setHistory((h) => {
+      const idx = h.lastIndexOf('Checkout')
+      return idx >= 0 ? h.slice(0, idx + 1) : [...h, 'Checkout']
+    })
+    setDraft((prev) => ({ ...prev, stepId: 'Checkout' }))
+  }
+
   const back = () => {
     setError('')
     setHistory((h) => {
@@ -155,6 +199,14 @@ export default function FinderFlow() {
     }
     if (stepId === 'Offer') {
       await submitOffer()
+      return
+    }
+    if (stepId === 'Checkout') {
+      await startMpesaCheckout()
+      return
+    }
+    if (stepId === 'Success') {
+      openProgram()
       return
     }
     const next = nextStep(stepId, answers)
@@ -190,68 +242,165 @@ export default function FinderFlow() {
 
   const quizPayload = () => ({ version: 2 as const, answers, derived: draft.derived })
 
-  const onPaid = useCallback(() => {
+  const openProgram = useCallback(() => {
     const program = match?.program
     clearFinderDraft()
-    setPayOpen(false)
+    setCheckoutSession(null)
     navigate('/dashboard', {
       state: program ? { joined: program.id, joinedName: program.name } : undefined,
     })
   }, [match, navigate])
 
+  const openInviteFromSuccess = useCallback(() => {
+    clearFinderDraft()
+    setCheckoutSession(null)
+    navigate('/dashboard', {
+      state: {
+        openInvite: true,
+        deferWelcomeAutoOpen: true,
+        source: 'finder_success',
+      },
+    })
+  }, [navigate])
+
+  /** Persist draft and send logged-out users to login (returning) or register (new). */
+  const requireAuthForFinder = useCallback(
+    (resumeStep: FinderStepId) => {
+      if (authLoading) return false
+      if (user) return true
+
+      const nextDraft: FinderDraft = {
+        ...draft,
+        stepId: resumeStep,
+        updatedAt: new Date().toISOString(),
+      }
+      setDraft(nextDraft)
+      saveFinderDraft(nextDraft)
+      setHistory((h) => (h[h.length - 1] === resumeStep ? h : [...h, resumeStep]))
+
+      const email = (answers.email || draft.identity?.email || '').trim()
+      const phone = (answers.phone || draft.identity?.phone || '').trim()
+      const name = (answers.name || '').trim()
+      const params = new URLSearchParams({ redirect: '/find-my-program/start' })
+      if (email) params.set('email', email)
+      if (phone) params.set('phone', phone)
+      if (name) params.set('name', name)
+
+      navigate(draft.identity?.isReturning ? `/login?${params}` : `/register?${params}`)
+      return false
+    },
+    [user, authLoading, draft, answers, navigate]
+  )
+
+  // Stale session / resume: Checkout requires a logged-in member.
+  useEffect(() => {
+    if (authLoading) return
+    if (stepId === 'Checkout' && !user) {
+      requireAuthForFinder('Checkout')
+    }
+  }, [stepId, user, authLoading, requireAuthForFinder])
+
   const submitOffer = async () => {
     if (!match) return
+    const program = match.program
+    const isFree = Number(program.page.price ?? 0) === 0
+    if (!isFree) {
+      if (!requireAuthForFinder('Checkout')) return
+      go('Checkout')
+      return
+    }
+    setBusy(true)
+    setError('')
+    try {
+      if (!requireAuthForFinder('Offer')) return
+      await enrollProgram(program.id, quizPayload())
+      clearFinderDraft()
+      navigate('/dashboard', { state: { joined: program.id, joinedName: program.name } })
+    } catch (err: any) {
+      setError(err?.response?.data?.error || 'Could not enroll')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const startMpesaCheckout = async () => {
+    if (!match) return
+    if (!requireAuthForFinder('Checkout')) return
     setBusy(true)
     setError('')
     try {
       const program = match.program
-      const isFree = Number(program.page.price ?? 0) === 0
-      if (isFree) {
-        if (!user) {
-          navigate(`/register?redirect=${encodeURIComponent('/find-my-program/start')}`)
-          return
-        }
-        await enrollProgram(program.id, quizPayload())
-        clearFinderDraft()
-        navigate('/dashboard', { state: { joined: program.id, joinedName: program.name } })
-        return
-      }
-      const phone = answers.phone || draft.identity?.phone
+      const phone = (answers.phone || draft.identity?.phone || '').trim()
       if (!phone) {
         setError('Add a phone number so we can send the M-Pesa prompt')
-        go('Email')
         return
       }
-      const checkout = await createFinderCheckout({
-        name: answers.name || 'Member',
-        phone,
-        email: answers.email,
-        program: program.id,
-        tier: 'plus',
-        quizAnswers: quizPayload(),
+      if (!(answers.name || '').trim()) {
+        setError('Add your name to continue')
+        return
+      }
+
+      let signupId = checkoutSession?.signupId || ''
+      let amount = checkoutSession?.amount ?? 0
+      let payPhone = checkoutSession?.phone || phone
+
+      if (!signupId) {
+        const checkout = await createFinderCheckout({
+          name: answers.name || 'Member',
+          phone,
+          email: answers.email,
+          program: program.id,
+          tier: 'plus',
+          quizAnswers: quizPayload(),
+        })
+        if (!checkout.amount || checkout.amount <= 0) {
+          clearFinderDraft()
+          navigate('/dashboard', { state: { joined: program.id, joinedName: program.name } })
+          return
+        }
+        signupId = checkout.signupId
+        amount = checkout.amount
+        payPhone = checkout.phone || phone
+      }
+
+      setCheckoutSession({
+        signupId,
+        amount,
+        phone: payPhone,
+        checkoutRequestId: checkoutSession?.checkoutRequestId || '',
       })
-      if (!checkout.amount || checkout.amount <= 0) {
-        clearFinderDraft()
-        navigate('/dashboard', { state: { joined: program.id, joinedName: program.name } })
-        return
-      }
+
       const stk = await initiateSTKPush({
-        phone: checkout.phone || phone,
-        amount: checkout.amount,
-        signupId: checkout.signupId,
+        phone: payPhone,
+        amount,
+        signupId,
       })
       if (!stk.checkoutRequestId) {
         setError('Could not start M-Pesa. Please try again.')
+        go('Failed')
         return
       }
-      setPayPhone(checkout.phone || phone)
-      setCheckoutRequestId(stk.checkoutRequestId)
-      setPayOpen(true)
+      setCheckoutSession({
+        signupId,
+        amount,
+        phone: payPhone,
+        checkoutRequestId: stk.checkoutRequestId,
+      })
+      go('MpesaWaiting')
     } catch (err: any) {
-      setError(err?.response?.data?.error || err?.response?.data?.customerMessage || 'Could not start checkout')
+      setError(
+        err?.response?.data?.error ||
+          err?.response?.data?.customerMessage ||
+          'Could not start checkout'
+      )
+      go('Failed')
     } finally {
       setBusy(false)
     }
+  }
+
+  const retryMpesa = () => {
+    void startMpesaCheckout()
   }
 
   const canContinue = (): boolean => {
@@ -348,6 +497,15 @@ export default function FinderFlow() {
       case 'R3':
       case 'H4':
         return true
+      case 'Checkout':
+        return !!(answers.name?.trim() && (answers.phone || draft.identity?.phone || '').trim())
+      case 'Offer':
+        return !!match
+      case 'Success':
+        return true
+      case 'MpesaWaiting':
+      case 'Failed':
+        return false
       default:
         return true
     }
@@ -359,14 +517,31 @@ export default function FinderFlow() {
     switch (stepId) {
       case 'Main':
         return (
-          <div className="w-full aspect-[4/3] rounded-xl bg-night/90 text-chalk/70 flex items-center justify-center text-sm text-center px-4">
-            Photo of TRFC members training
-          </div>
+          <MainStart
+            title={title}
+            subtitle="Answer a few questions and we show you the program, and the dates you can reach your goal. It takes about four minutes."
+          />
         )
       case 'Progress':
-        return <ChoiceList options={PROGRESS_OPTIONS} value={answers.progressShape} onPick={(v) => setAnswers({ progressShape: v as FinderAnswers['progressShape'] })} />
+        return (
+          <ProgressShapeChoices
+            value={answers.progressShape}
+            onPick={(v) => setAnswers({ progressShape: v })}
+          />
+        )
       case 'Truth':
-        return <p className="m-0 text-sm text-fog leading-relaxed">{interstitial}</p>
+        return <TruthReply title={title} />
+      case 'PathShape':
+      case 'NameMsg':
+      case 'Reply':
+      case 'MsgFlex':
+      case 'MsgGood':
+      case 'MsgCircle':
+      case 'EmailBack':
+        return <FinderMessage content={getMessageInterstitial(stepId, answers)} />
+      case 'Testimonial':
+      case 'Testimonial2':
+        return <FinderTestimonial content={getTestimonialInterstitial(stepId, answers)} />
       case 'Goal':
         return <ChoiceList options={GOAL_OPTIONS} value={answers.goal} onPick={(v) => setAnswers({ goal: v as FinderAnswers['goal'] })} />
       case 'Race':
@@ -377,46 +552,34 @@ export default function FinderFlow() {
         return <ChoiceList options={AGE_OPTIONS} value={answers.age} onPick={(v) => setAnswers({ age: v as FinderAnswers['age'] })} />
       case 'Height':
         return (
-          <label className="block w-full">
-            <span className="sr-only">Height in cm</span>
-            <input
-              type="number"
-              inputMode="numeric"
-              min={120}
-              max={230}
-              placeholder="Height in cm"
-              value={answers.heightCm ?? ''}
-              onChange={(e) => setAnswers({ heightCm: e.target.value ? Number(e.target.value) : undefined })}
-              className={inputClass}
-            />
-          </label>
+          <FinderLengthField
+            valueCm={answers.heightCm}
+            onChangeCm={(heightCm) => setAnswers({ heightCm })}
+          />
         )
       case 'Weight':
         return (
-          <label className="block w-full">
-            <span className="sr-only">Weight in kg</span>
-            <input
-              type="number"
-              inputMode="decimal"
-              min={35}
-              max={250}
-              placeholder="Weight in kg"
-              value={answers.weightKg ?? ''}
-              onChange={(e) => setAnswers({ weightKg: e.target.value ? Number(e.target.value) : undefined })}
-              className={inputClass}
-            />
-          </label>
+          <FinderMassField
+            valueKg={answers.weightKg}
+            onChangeKg={(weightKg) => setAnswers({ weightKg })}
+          />
         )
       case 'Name':
         return (
-          <input
-            type="text"
-            maxLength={40}
-            placeholder="First name"
-            value={answers.name ?? ''}
-            onChange={(e) => setAnswers({ name: e.target.value })}
-            className={inputClass}
-          />
+          <div className="w-full text-left flex flex-col gap-2">
+            <label className="text-xs text-fog" htmlFor="finder-name">
+              First name
+            </label>
+            <input
+              id="finder-name"
+              type="text"
+              maxLength={40}
+              placeholder="Amina"
+              value={answers.name ?? ''}
+              onChange={(e) => setAnswers({ name: e.target.value })}
+              className={inputClass}
+            />
+          </div>
         )
       case 'Photo':
         return (
@@ -439,14 +602,10 @@ export default function FinderFlow() {
         )
       case 'GoalWeight':
         return (
-          <input
-            type="number"
-            min={35}
-            max={250}
-            placeholder="Goal weight in kg"
-            value={answers.goalWeightKg ?? ''}
-            onChange={(e) => setAnswers({ goalWeightKg: e.target.value ? Number(e.target.value) : undefined })}
-            className={inputClass}
+          <FinderMassField
+            label="Goal weight"
+            valueKg={answers.goalWeightKg}
+            onChangeKg={(goalWeightKg) => setAnswers({ goalWeightKg })}
           />
         )
       case 'MuscleGoal':
@@ -454,6 +613,7 @@ export default function FinderFlow() {
       case 'FatAreas':
         return (
           <MultiChoiceList
+            variant="grid"
             options={sex === 'men' ? FAT_AREA_OPTIONS_MEN : FAT_AREA_OPTIONS_WOMEN}
             values={answers.fatAreas ?? []}
             max={3}
@@ -463,6 +623,7 @@ export default function FinderFlow() {
       case 'MuscleAreas':
         return (
           <MultiChoiceList
+            variant="grid"
             options={MUSCLE_AREA_OPTIONS}
             values={answers.muscleAreas ?? []}
             max={3}
@@ -476,21 +637,7 @@ export default function FinderFlow() {
       case 'R2':
         return <ChoiceList options={RACE_BEFORE_OPTIONS} value={answers.raceBefore} onPick={(v) => setAnswers({ raceBefore: v as FinderAnswers['raceBefore'] })} />
       case 'R3':
-        return (
-          <div className="space-y-3 w-full">
-            <ChoiceList
-              options={[
-                { value: 'yes', label: 'Yes' },
-                { value: 'not_yet', label: 'Not yet' },
-              ]}
-              value={answers.raceDay === null ? 'not_yet' : answers.raceDay ? 'yes' : undefined}
-              onPick={(v) => setAnswers({ raceDay: v === 'not_yet' ? null : answers.raceDay || new Date().toISOString().slice(0, 10) })}
-            />
-            {answers.raceDay !== null && answers.raceDay !== undefined && (
-              <input type="date" value={answers.raceDay || ''} onChange={(e) => setAnswers({ raceDay: e.target.value || null })} className={inputClass} />
-            )}
-          </div>
-        )
+        return <DateOrSkip value={answers.raceDay} onChange={(raceDay) => setAnswers({ raceDay })} />
       case 'R4':
         return <ChoiceList options={RUN_DAYS_OPTIONS} value={answers.runDays} onPick={(v) => setAnswers({ runDays: v as FinderAnswers['runDays'] })} />
       case 'H1':
@@ -500,40 +647,38 @@ export default function FinderFlow() {
       case 'H3':
         return <ChoiceList options={YES_NO} value={answers.altitudeBefore} onPick={(v) => setAnswers({ altitudeBefore: v as FinderAnswers['altitudeBefore'] })} />
       case 'H4':
-        return (
-          <div className="space-y-3 w-full">
-            <ChoiceList
-              options={[
-                { value: 'yes', label: 'Yes' },
-                { value: 'not_yet', label: 'Not yet' },
-              ]}
-              value={answers.tripDate === null ? 'not_yet' : answers.tripDate ? 'yes' : undefined}
-              onPick={(v) => setAnswers({ tripDate: v === 'not_yet' ? null : answers.tripDate || new Date().toISOString().slice(0, 10) })}
-            />
-            {answers.tripDate !== null && answers.tripDate !== undefined && (
-              <input type="date" value={answers.tripDate || ''} onChange={(e) => setAnswers({ tripDate: e.target.value || null })} className={inputClass} />
-            )}
-          </div>
-        )
+        return <DateOrSkip value={answers.tripDate} onChange={(tripDate) => setAnswers({ tripDate })} />
       case 'H5':
         return <ChoiceList options={H5_OPTIONS} value={pendingH5} onPick={setPendingH5} />
       case 'Email':
         return (
-          <div className="space-y-3 w-full">
-            <input
-              type="email"
-              placeholder="Email"
-              value={answers.email ?? ''}
-              onChange={(e) => setAnswers({ email: e.target.value })}
-              className={inputClass}
-            />
-            <input
-              type="tel"
-              placeholder="Phone (07XX XXX XXX)"
-              value={answers.phone ?? ''}
-              onChange={(e) => setAnswers({ phone: e.target.value })}
-              className={inputClass}
-            />
+          <div className="space-y-3 w-full text-left">
+            <div className="flex flex-col gap-2">
+              <label className="text-xs text-fog" htmlFor="finder-email">
+                Email
+              </label>
+              <input
+                id="finder-email"
+                type="email"
+                placeholder="Enter your email"
+                value={answers.email ?? ''}
+                onChange={(e) => setAnswers({ email: e.target.value })}
+                className={inputClass}
+              />
+            </div>
+            <div className="flex flex-col gap-2">
+              <label className="text-xs text-fog" htmlFor="finder-phone">
+                Phone
+              </label>
+              <input
+                id="finder-phone"
+                type="tel"
+                placeholder="07XX XXX XXX"
+                value={answers.phone ?? ''}
+                onChange={(e) => setAnswers({ phone: e.target.value })}
+                className={inputClass}
+              />
+            </div>
           </div>
         )
       case 'L1':
@@ -563,6 +708,7 @@ export default function FinderFlow() {
       case 'L11':
         return (
           <MultiChoiceList
+            variant="checklist"
             options={PAIN_OPTIONS}
             values={answers.painAreas ?? []}
             max={2}
@@ -574,6 +720,7 @@ export default function FinderFlow() {
       case 'L13':
         return (
           <MultiChoiceList
+            variant="checklist"
             options={STOPPED_OPTIONS}
             values={answers.stoppedBefore ?? []}
             max={2}
@@ -589,15 +736,50 @@ export default function FinderFlow() {
       case 'S3':
         return <ChoiceList options={HEARD_OPTIONS} value={answers.heardAbout} onPick={(v) => setAnswers({ heardAbout: v })} />
       case 'Building':
-        return <ChoiceList options={ENERGY_WORKOUT_OPTIONS} value={answers.energyWorkout} onPick={(v) => setAnswers({ energyWorkout: v })} />
+        return (
+          <div className="relative w-full min-h-[520px] pb-64">
+            <FinderBuildingProgress stepId="Building" programName={match?.program.name} />
+            <FinderEnergySheet
+              question={BUILDING_SHEET_QUESTIONS.Building}
+              options={ENERGY_WORKOUT_OPTIONS}
+              value={answers.energyWorkout}
+              onPick={(v) => setAnswers({ energyWorkout: v })}
+            />
+          </div>
+        )
       case 'Building2':
-        return <ChoiceList options={ENERGY_WHEN_OPTIONS} value={answers.energyWhen} onPick={(v) => setAnswers({ energyWhen: v })} />
+        return (
+          <div className="relative w-full min-h-[520px] pb-64">
+            <FinderBuildingProgress stepId="Building2" programName={match?.program.name} />
+            <FinderEnergySheet
+              question={BUILDING_SHEET_QUESTIONS.Building2}
+              options={ENERGY_WHEN_OPTIONS}
+              value={answers.energyWhen}
+              onPick={(v) => setAnswers({ energyWhen: v })}
+            />
+          </div>
+        )
       case 'Building3':
-        return <ChoiceList options={ENERGY_DAYS_OPTIONS} value={answers.energyDays} onPick={(v) => setAnswers({ energyDays: v })} />
-      case 'Chart':
-        return <FinderChart label={match?.program.page.startsLabel ? `Toward ${match.program.page.startsLabel}` : 'Your goal window'} />
-      case 'Thanks':
+        return (
+          <div className="relative w-full min-h-[520px] pb-64">
+            <FinderBuildingProgress stepId="Building3" programName={match?.program.name} />
+            <FinderEnergySheet
+              question={BUILDING_SHEET_QUESTIONS.Building3}
+              options={ENERGY_DAYS_OPTIONS}
+              value={answers.energyDays}
+              onPick={(v) => setAnswers({ energyDays: v })}
+            />
+          </div>
+        )
       case 'Building4':
+        return (
+          <div className="w-full">
+            <FinderBuildingProgress stepId="Building4" programName={match?.program.name} />
+          </div>
+        )
+      case 'Chart':
+        return <FinderChart goalWindow={goalWindow} />
+      case 'Thanks':
         return (
           <div className="w-full space-y-3">
             {interstitial && <p className="m-0 text-sm text-fog leading-relaxed">{interstitial}</p>}
@@ -607,36 +789,60 @@ export default function FinderFlow() {
           </div>
         )
       case 'Result':
-        return match ? (
-          <div className="w-full rounded-xl border border-black/10 p-4 space-y-2">
-            <div className="font-semibold text-lg">{match.program.name}</div>
-            <div className="text-sm text-fog">{match.program.page.startsLabel} · {match.program.weekCount} weeks</div>
-          </div>
-        ) : (
-          <p className="text-sm text-fog">Loading your match…</p>
-        )
+        return <FinderResultTimeline sex={sex} goalWindow={goalWindow} />
       case 'Offer':
+        return match ? <FinderOffer program={match.program} elite={match.elite} /> : null
+      case 'Checkout':
         return match ? (
-          <div className="w-full space-y-3">
-            <div className="rounded-xl border-[1.5px] border-cta bg-cta/10 p-4 space-y-2">
-              <div className="font-bold text-lg">{match.program.name}</div>
-              <div className="text-sm text-fog">
-                {match.program.weekCount} weeks
-                {match.program.page.startsLabel ? `, starts ${match.program.page.startsLabel}` : ''}
-              </div>
-              <div className="text-2xl font-bold">{formatKsh(match.program.page.price)}</div>
-              {match.program.page.memberPrice > 0 && match.program.page.memberPrice < match.program.page.price && (
-                <div className="text-xs text-fog">Members pay {formatKsh(match.program.page.memberPrice)}</div>
-              )}
-            </div>
-            {match.elite && (
-              <p className="m-0 text-xs text-fog bg-black/[0.04] rounded-lg p-3">
-                You told us you have children. {match.elite.name} is available as a one-to-one option
-                {match.elite.page.price ? ` (${formatKsh(match.elite.page.price)})` : ''}.
-              </p>
-            )}
-          </div>
+          <FinderCheckout
+            program={match.program}
+            name={answers.name || ''}
+            phone={answers.phone || draft.identity?.phone || ''}
+            email={answers.email || draft.identity?.email || ''}
+            onNameChange={(value) => {
+              setCheckoutSession(null)
+              setAnswers({ name: value })
+            }}
+            onPhoneChange={(value) => {
+              setCheckoutSession(null)
+              setAnswers({ phone: value })
+            }}
+            onEmailChange={(value) => {
+              setAnswers({ email: value })
+            }}
+            method={payMethod}
+            onMethodChange={setPayMethod}
+          />
         ) : null
+      case 'MpesaWaiting':
+        return checkoutSession ? (
+          <FinderMpesaWaiting
+            amount={checkoutSession.amount}
+            phone={checkoutSession.phone}
+            checkoutRequestId={checkoutSession.checkoutRequestId}
+            onSuccess={() => go('Success')}
+            onFailed={() => go('Failed')}
+            onPromptMissing={() => go('Failed')}
+          />
+        ) : null
+      case 'Success':
+        return match && checkoutSession ? (
+          <FinderPaySuccess
+            program={match.program}
+            amount={checkoutSession.amount}
+            onInvite={openInviteFromSuccess}
+          />
+        ) : match ? (
+          <FinderPaySuccess
+            program={match.program}
+            amount={Number(match.program.page.price ?? 0)}
+            onInvite={openInviteFromSuccess}
+          />
+        ) : null
+      case 'Failed':
+        return (
+          <FinderPayFailed onRetryMpesa={retryMpesa} onChooseAnother={returnToCheckout} />
+        )
       default:
         return interstitial ? (
           <p className="m-0 text-sm text-fog leading-relaxed">{interstitial}</p>
@@ -644,52 +850,83 @@ export default function FinderFlow() {
     }
   })()
 
+  const meta = stepMeta(stepId)
+  const chartChip = answers.name?.trim()
+    ? `${answers.name.trim().toUpperCase()}'S GOAL`
+    : meta.chip
+
+  const payAmount = checkoutSession?.amount ?? Number(match?.program.page.price ?? 0)
+  const messageCta = interstitialCta(stepId)
   const continueLabel =
     stepId === 'Main'
-      ? 'Find my program'
+      ? 'See which program fits you'
       : stepId === 'Truth'
         ? 'Find my path'
-        : stepId === 'Offer'
-          ? match
-            ? `Join ${match.program.name}`
-            : 'Join'
-          : stepId === 'Email'
-            ? busy
-              ? 'Saving…'
-              : 'Continue'
-            : 'Continue'
+        : messageCta
+          ? messageCta
+          : stepId === 'Building4'
+            ? 'See my results'
+            : stepId === 'Result'
+              ? 'See my program'
+              : stepId === 'Offer'
+                ? match
+                  ? `Join ${match.program.name}`
+                  : 'Join'
+                : stepId === 'Checkout'
+                  ? busy
+                    ? 'Sending…'
+                    : `Pay ${payAmount ? formatKsh(payAmount) : ''}`.trim() || 'Pay'
+                  : stepId === 'Success'
+                    ? 'Open my program'
+                    : stepId === 'Email'
+                      ? busy
+                        ? 'Saving…'
+                        : 'See my results'
+                      : 'Continue'
+
+  const hideShellTitle =
+    stepId === 'Main' ||
+    stepId === 'Truth' ||
+    isMessageStep(stepId) ||
+    stepId === 'Testimonial' ||
+    stepId === 'Testimonial2'
+  const hideContinue = stepId === 'MpesaWaiting' || stepId === 'Failed'
+  const highlightWord =
+    stepId === 'Chart' || stepId === 'Result'
+      ? goalWindow.earliestMonth
+      : stepId === 'Checkout' || stepId === 'Success'
+        ? answers.name?.trim() || undefined
+        : meta.highlight
+
+  const onBack =
+    stepId === 'Main'
+      ? () => navigate('/find-my-program')
+      : stepId === 'Success'
+        ? undefined
+        : stepId === 'MpesaWaiting' || stepId === 'Failed'
+          ? returnToCheckout
+          : back
 
   return (
     <FinderShell
       stepId={stepId}
       title={title}
-      subtitle={
-        stepId === 'Main'
-          ? 'Answer a few questions and we show you the program, and the dates you can reach your goal. It takes about four minutes.'
-          : stepId === 'Progress'
-            ? 'Pick the shape that feels right.'
-            : undefined
-      }
-      onBack={stepId === 'Main' ? () => navigate('/find-my-program') : back}
+      subtitle={meta.subtitle}
+      chip={stepId === 'Chart' ? chartChip : meta.chip}
+      highlightWord={highlightWord}
+      hideTitle={hideShellTitle}
+      dark={stepId === 'Main'}
+      onBack={onBack}
       onContinue={() => void continueFrom()}
       continueLabel={continueLabel}
       continueDisabled={!canContinue() || busy}
+      hideContinue={hideContinue}
+      continueHint={
+        stepId === 'Checkout' ? 'Secure payment. Your card details never reach TRFC.' : undefined
+      }
     >
       {body}
-      {error && <p className="m-0 text-sm text-red-600">{error}</p>}
-      {stepId === 'Main' && (
-        <CtaButton to="/find-my-program" className="!bg-transparent !text-fog !min-h-10 !text-sm underline !shadow-none">
-          Back to Find my program
-        </CtaButton>
-      )}
-      <PaymentStatusModal
-        isOpen={payOpen}
-        checkoutRequestId={checkoutRequestId}
-        phone={payPhone}
-        successBody="Your program is unlocked. Week 1 is waiting on your dashboard."
-        onClose={() => setPayOpen(false)}
-        onSuccess={onPaid}
-      />
+      {error && stepId !== 'Failed' && <p className="m-0 text-sm text-red-600">{error}</p>}
     </FinderShell>
   )
 }

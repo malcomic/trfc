@@ -1,7 +1,14 @@
 import { useEffect, useState } from 'react'
+import type { GoalWindow } from '../../content/finder/goalWindow'
 
 /** Animated goal timeline; respects prefers-reduced-motion. */
-export default function FinderChart({ label = 'Your goal window' }: { label?: string }) {
+export default function FinderChart({
+  goalWindow,
+  label,
+}: {
+  goalWindow?: GoalWindow | null
+  label?: string
+}) {
   const [reduceMotion, setReduceMotion] = useState(false)
   const [drawn, setDrawn] = useState(false)
 
@@ -17,16 +24,55 @@ export default function FinderChart({ label = 'Your goal window' }: { label?: st
     }
   }, [reduceMotion])
 
-  const path = 'M 8 72 C 40 68, 70 40, 110 36 S 180 20, 220 18'
-  const dash = drawn || reduceMotion ? '0' : '280'
-  const offset = drawn || reduceMotion ? '0' : '280'
+  const hasKg =
+    typeof goalWindow?.startKg === 'number' &&
+    typeof goalWindow?.goalKg === 'number' &&
+    goalWindow.startKg !== goalWindow.goalKg
+
+  const topKg = hasKg ? Math.max(goalWindow!.startKg!, goalWindow!.goalKg!) : 100
+  const bottomKg = hasKg ? Math.min(goalWindow!.startKg!, goalWindow!.goalKg!) : 60
+  const midKg = hasKg ? (topKg + bottomKg) / 2 : 80
+
+  const yFor = (kg: number) => {
+    if (!hasKg) return 40
+    const t = (kg - bottomKg) / (topKg - bottomKg || 1)
+    return 72 - t * 54
+  }
+
+  const startY = hasKg ? yFor(goalWindow!.startKg!) : 72
+  const endY = hasKg ? yFor(goalWindow!.goalKg!) : 18
+  const path = `M 28 ${startY} C 70 ${startY - 8}, 120 ${(startY + endY) / 2}, 160 ${(startY + endY) / 2 - 4} S 200 ${endY + 4}, 220 ${endY}`
+  const area = `${path} L 220 78 L 28 78 Z`
+
+  const title = goalWindow?.headline || label || 'Your goal window'
+  const footnote =
+    goalWindow?.footnote || 'Dates firm up from your start photo, goal, and training days.'
 
   return (
-    <div className="w-full rounded-xl border border-cta/35 bg-gradient-to-b from-cta/15 to-transparent p-4 text-cta">
-      <p className="m-0 mb-3 text-sm text-night font-semibold">{label}</p>
-      <svg viewBox="0 0 240 90" className="w-full h-auto" role="img" aria-label={label}>
-        <line x1="8" y1="78" x2="232" y2="78" stroke="currentColor" strokeOpacity="0.15" className="text-night" />
-        <line x1="8" y1="12" x2="8" y2="78" stroke="currentColor" strokeOpacity="0.15" className="text-night" />
+    <div className="w-full rounded-xl border border-cta/35 bg-gradient-to-b from-cta/15 to-transparent p-4">
+      <p className="m-0 mb-3 text-sm text-night font-semibold sr-only">{title}</p>
+      <svg viewBox="0 0 240 90" className="w-full h-auto" role="img" aria-label={title}>
+        <line x1="28" y1="78" x2="232" y2="78" stroke="#0b0b0b" strokeOpacity="0.12" />
+        <line x1="28" y1="12" x2="28" y2="78" stroke="#0b0b0b" strokeOpacity="0.12" />
+        {hasKg && (
+          <>
+            <text x="4" y={yFor(topKg) + 4} className="fill-fog" fontSize="8">
+              {Math.round(topKg)}
+            </text>
+            <text x="4" y={yFor(midKg) + 4} className="fill-fog" fontSize="8">
+              {Math.round(midKg)}
+            </text>
+            <text x="4" y={yFor(bottomKg) + 4} className="fill-fog" fontSize="8">
+              {Math.round(bottomKg)}
+            </text>
+          </>
+        )}
+        <path
+          d={area}
+          fill="#FFC83D"
+          fillOpacity={drawn || reduceMotion ? 0.18 : 0}
+          style={{ transition: reduceMotion ? undefined : 'fill-opacity 0.8s ease 0.3s' }}
+        />
         <path
           d={path}
           fill="none"
@@ -35,24 +81,21 @@ export default function FinderChart({ label = 'Your goal window' }: { label?: st
           strokeLinecap="round"
           style={{
             strokeDasharray: reduceMotion ? undefined : 280,
-            strokeDashoffset: reduceMotion ? 0 : Number(offset),
+            strokeDashoffset: drawn || reduceMotion ? 0 : 280,
             transition: reduceMotion ? undefined : `stroke-dashoffset ${drawn ? '1.1s' : '0s'} ease-out`,
           }}
         />
-        {!reduceMotion && (
-          <circle
-            cx="220"
-            cy="18"
-            r="5"
-            fill="#FFC83D"
-            className={drawn ? 'opacity-100' : 'opacity-0'}
-            style={{ transition: 'opacity 0.4s ease 0.9s' }}
-          />
-        )}
-        {reduceMotion && <circle cx="220" cy="18" r="5" fill="#FFC83D" />}
+        <circle
+          cx="220"
+          cy={endY}
+          r="5"
+          fill="#FFC83D"
+          className={drawn || reduceMotion ? 'opacity-100' : 'opacity-0'}
+          style={{ transition: reduceMotion ? undefined : 'opacity 0.4s ease 0.9s' }}
+        />
       </svg>
-      <p className="m-0 mt-2 text-xs text-fog">Dates firm up from your start photo, goal, and training days.</p>
-      <span className="sr-only">{dash}</span>
+      <p className="m-0 mt-2 text-xs text-fog leading-relaxed">{footnote}</p>
+      <p className="m-0 mt-2 text-xs text-fog">Next, we look at your training week and habits.</p>
     </div>
   )
 }

@@ -16,10 +16,10 @@ export async function validatePaymentReference(
   signupId?: string
 ): Promise<{ ok: true } | { ok: false; status: number; error: string }> {
   if (signupId) {
+    // Identity is the authenticated signup.user_id; STK phone is only the pay instrument.
     const result = await query(
-      `SELECT s.amount, s.tier, s.payment_status, u.phone_normalized
+      `SELECT s.amount, s.tier, s.payment_status
        FROM signups s
-       LEFT JOIN users u ON s.user_id = u.id
        WHERE s.id = $1`,
       [signupId]
     )
@@ -32,9 +32,6 @@ export async function validatePaymentReference(
     }
     if (signup.payment_status === 'paid') {
       return { ok: false, status: 409, error: 'This signup has already been paid' }
-    }
-    if (phone && signup.phone_normalized && !phonesMatch(phone, signup.phone_normalized)) {
-      return { ok: false, status: 403, error: 'Phone number does not match signup' }
     }
     if (amount != null && Math.round(Number(signup.amount)) !== Math.round(amount)) {
       return { ok: false, status: 400, error: 'Amount does not match signup price' }

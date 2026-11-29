@@ -31,7 +31,7 @@ const CREATED = { id: USER_ID, name: 'Jane Wanjiku', email: 'jane@example.com', 
 
 interface DbState {
   phoneOwner?: { id: string; password_hash: string | null }
-  emailOwner?: { id: string }
+  emailOwner?: { id: string; password_hash: string | null }
   referralMatches?: boolean
   captainActive?: boolean
   welcomeUser?: Record<string, unknown> | null
@@ -163,13 +163,38 @@ describe('register: accounts and validation', () => {
     expect(callsMatching('INSERT INTO users')).toHaveLength(0)
   })
 
-  it('rejects an email used by another account', async () => {
-    mockDb({ emailOwner: { id: 'someone-else' } })
+  it('rejects an email used by another account with a password', async () => {
+    mockDb({ emailOwner: { id: 'someone-else', password_hash: 'hash' } })
     const res = makeRes()
     await register({ body: BODY } as any, res)
 
     expect(res.status).toHaveBeenCalledWith(400)
     expect(res.json.mock.calls[0][0].error).toBe('Email already registered')
+  })
+
+  it('claims a passwordless finder email account instead of rejecting', async () => {
+    const existingId = '55555555-5555-4555-8555-555555555555'
+    mockDb({ emailOwner: { id: existingId, password_hash: null } })
+    const res = makeRes()
+    await register({ body: BODY } as any, res)
+
+    expect(res.status).toHaveBeenCalledWith(201)
+    expect(callsMatching('INSERT INTO users')).toHaveLength(0)
+    const update = vi.mocked(query).mock.calls.find(([sql]) => String(sql).trim().startsWith('UPDATE users\n'))!
+    expect(update[1]).toContain(existingId)
+  })
+
+  it('rejects when soft phone and soft email belong to different accounts', async () => {
+    mockDb({
+      phoneOwner: { id: 'phone-soft', password_hash: null },
+      emailOwner: { id: 'email-soft', password_hash: null },
+    })
+    const res = makeRes()
+    await register({ body: BODY } as any, res)
+
+    expect(res.status).toHaveBeenCalledWith(400)
+    expect(res.json.mock.calls[0][0].error).toMatch(/different accounts/)
+    expect(callsMatching('INSERT INTO users')).toHaveLength(0)
   })
 
   it('rejects an invalid phone number', async () => {

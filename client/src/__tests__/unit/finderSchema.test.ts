@@ -28,4 +28,13 @@ describe('finder nextStep', () => {
     expect(nextStep('Building', answers)).toBe('Building2')
     expect(nextStep('Building', { sex: 'men' })).toBe('Building4')
   })
+
+  it('routes Result to Offer to Checkout, then terminal pay steps', () => {
+    expect(nextStep('Result', {})).toBe('Offer')
+    expect(nextStep('Offer', {})).toBe('Checkout')
+    expect(nextStep('Checkout', {})).toBeNull()
+    expect(nextStep('MpesaWaiting', {})).toBeNull()
+    expect(nextStep('Success', {})).toBeNull()
+    expect(nextStep('Failed', {})).toBeNull()
+  })
 })

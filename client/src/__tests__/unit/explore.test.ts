@@ -41,10 +41,9 @@ const PROGRAMS = [
 ]
 
 describe('exploreFilters', () => {
-  it('puts All and Free first, then categories from A to Z', () => {
+  it('puts All first, then categories from A to Z, with no Free chip', () => {
     expect(exploreFilters(PROGRAMS)).toEqual([
       { id: 'all', label: 'All' },
-      { id: 'free', label: 'Free' },
       { id: 'endurance', label: 'Endurance' },
       { id: 'fat-loss', label: 'Fat Loss' },
       { id: 'hiking', label: 'Hiking' },
@@ -56,7 +55,8 @@ describe('exploreFilters', () => {
     expect(filters.filter((f) => f.id === 'hiking')).toHaveLength(1)
   })
 
-  it('hides Free when nothing is free', () => {
+  it('never includes Free', () => {
+    expect(exploreFilters(PROGRAMS).map((f) => f.id)).not.toContain('free')
     expect(exploreFilters(PROGRAMS.slice(1)).map((f) => f.id)).not.toContain('free')
   })
 })
@@ -67,7 +67,6 @@ describe('filterPrograms', () => {
   })
 
   it.each([
-    ['free', 'foundations'],
     ['fat-loss', 'fat_loss'],
     ['endurance', 'endurance'],
     ['hiking', 'hiking'],

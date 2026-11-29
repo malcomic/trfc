@@ -123,6 +123,10 @@ export type FinderStepId =
   | 'Building4'
   | 'Result'
   | 'Offer'
+  | 'Checkout'
+  | 'MpesaWaiting'
+  | 'Success'
+  | 'Failed'
 
 export type FinderPhase = 'getting_started' | 'your_goal' | 'your_plan'
 

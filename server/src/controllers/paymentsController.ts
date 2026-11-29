@@ -653,12 +653,27 @@ export async function getPaymentHistory(req: Request, res: Response) {
       [userId]
     )
 
+    const programPayments = await query(
+      `SELECT
+        s.id, 'program' as type, s.amount, s.payment_status,
+        s.mpesa_receipt, s.checkout_request_id, s.created_at,
+        s.program, p.name as program_name
+       FROM signups s
+       LEFT JOIN programs p ON p.id = s.program
+       WHERE s.user_id = $1
+         AND s.payment_status IN ('pending', 'paid', 'failed')
+         AND s.amount > 0
+       ORDER BY s.created_at DESC`,
+      [userId]
+    )
+
     const allPayments = [
       ...orderPayments.rows,
       ...ticketPayments.rows,
       ...equipmentPayments.rows,
       ...medalPayments.rows,
       ...walletPayments.rows,
+      ...programPayments.rows,
     ].sort(
       (a, b) =>
         new Date(b.created_at).getTime() - new Date(a.created_at).getTime()

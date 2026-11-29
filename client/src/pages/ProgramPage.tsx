@@ -14,7 +14,7 @@ import Disclaimer from '../components/programs/Disclaimer'
 import { useProgramJoin } from '../components/programs/useProgramJoin'
 
 function ProgramView({ program }: { program: Program }) {
-  const { join, comingSoon, joining, joinError } = useProgramJoin(program)
+  const { join } = useProgramJoin(program)
 
   return (
     <div className={`${pageRoot} text-lg leading-[1.55]`}>
@@ -24,7 +24,7 @@ function ProgramView({ program }: { program: Program }) {
       <HowItWorks program={program} />
       <CoachSection line={program.coachLine} story={program.story} />
       <FaqList faqs={program.faqs} className="bg-ash light:bg-ash-light" />
-      <JoinBox program={program} onJoin={join} comingSoon={comingSoon} joining={joining} joinError={joinError} />
+      <JoinBox program={program} onJoin={join} />
       <Disclaimer />
     </div>
   )

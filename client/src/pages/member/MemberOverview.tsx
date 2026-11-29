@@ -31,6 +31,15 @@ import ImportantAnnouncementBanner from '../../components/member/dashboard/Impor
 import { legacyTabPath } from '../../utils/legacyTabs'
 import { getPageVideos, type PageVideo } from '../../api/pageVideos'
 import { markWelcomeVideoWatched, recordWelcomeVideoShown } from '../../api/welcomeVideo'
+import { getMyPoints } from '../../api/points'
+import { buildReferralLink } from '../../utils/referral'
+import InviteFriendSheet from '../../components/member/dashboard/InviteFriendSheet'
+import {
+  markInvitePromptDismissed,
+  markInvitePromptShown,
+  markInviteShared,
+  shouldAutoOpenInvitePrompt,
+} from '../../utils/invitePrompt'
 
 export default function MemberOverview() {
   const [searchParams] = useSearchParams()
@@ -41,8 +50,20 @@ export default function MemberOverview() {
   const [events, setEvents] = useState<Event[] | null>(null)
   const [welcomeVideo, setWelcomeVideo] = useState<PageVideo | null>(null)
   const [openVideo, setOpenVideo] = useState<PageVideo | null>(null)
+  const [inviteOpen, setInviteOpen] = useState(false)
+  const [inviteLink, setInviteLink] = useState('')
+  const [inviteLoading, setInviteLoading] = useState(false)
   const membershipPrice = usePublicMembershipPrice()
   const welcomeRequested = useRef(false)
+  const welcomeDeferred = useRef(
+    Boolean((location.state as { deferWelcomeAutoOpen?: boolean } | null)?.deferWelcomeAutoOpen)
+  )
+  const openInviteFromSuccess = useRef(
+    Boolean((location.state as { openInvite?: boolean } | null)?.openInvite)
+  )
+  const inviteOpenHandled = useRef(false)
+  const inviteTimerMs = useRef(0)
+  const inviteLastTick = useRef<number | null>(null)
   // The dashboard provider clears location.state right after mount, so read it on the first render.
   const arrivedWithNotice = useRef(
     Boolean(
@@ -59,7 +80,7 @@ export default function MemberOverview() {
   }, [])
 
   useEffect(() => {
-    if (!data || welcomeRequested.current || arrivedWithNotice.current) return
+    if (!data || welcomeRequested.current || arrivedWithNotice.current || welcomeDeferred.current) return
     welcomeRequested.current = true
     recordWelcomeVideoShown()
       .then((result) => {
@@ -72,6 +93,81 @@ export default function MemberOverview() {
   const welcomeWatched = useCallback(() => {
     markWelcomeVideoWatched().catch(() => undefined)
   }, [])
+
+  const ensureInviteLink = useCallback(async () => {
+    if (inviteLink) return inviteLink
+    setInviteLoading(true)
+    try {
+      const points = await getMyPoints()
+      const code = points.rewards.referralCode
+      const built = buildReferralLink(code)
+      setInviteLink(built)
+      return built
+    } catch {
+      return ''
+    } finally {
+      setInviteLoading(false)
+    }
+  }, [inviteLink])
+
+  const openInviteSheet = useCallback(async () => {
+    const built = await ensureInviteLink()
+    if (!built) return
+    setInviteOpen(true)
+  }, [ensureInviteLink])
+
+  const closeInviteSheet = useCallback(() => {
+    setInviteOpen(false)
+    markInvitePromptDismissed()
+  }, [])
+
+  useEffect(() => {
+    if (!data || inviteOpenHandled.current || !openInviteFromSuccess.current || Boolean(openVideo)) return
+    inviteOpenHandled.current = true
+    markInvitePromptShown()
+    void openInviteSheet()
+  }, [data, openVideo, openInviteSheet])
+
+  useEffect(() => {
+    if (!data || inviteOpen || Boolean(openVideo) || !shouldAutoOpenInvitePrompt()) {
+      inviteLastTick.current = null
+      return
+    }
+
+    const tick = () => {
+      if (document.visibilityState !== 'visible') {
+        inviteLastTick.current = null
+        return
+      }
+      const now = Date.now()
+      const last = inviteLastTick.current
+      inviteLastTick.current = now
+      if (last == null) return
+      inviteTimerMs.current += now - last
+      if (inviteTimerMs.current >= 60_000) {
+        inviteTimerMs.current = 0
+        inviteLastTick.current = null
+        markInvitePromptShown(now)
+        void openInviteSheet()
+      }
+    }
+
+    const handleVisibility = () => {
+      if (document.visibilityState !== 'visible') inviteLastTick.current = null
+    }
+
+    const interval = window.setInterval(tick, 500)
+    document.addEventListener('visibilitychange', handleVisibility)
+    return () => {
+      window.clearInterval(interval)
+      document.removeEventListener('visibilitychange', handleVisibility)
+    }
+  }, [data, inviteOpen, openVideo, openInviteSheet])
+
+  useEffect(() => {
+    if (!inviteOpen || !openVideo) return
+    setInviteOpen(false)
+  }, [inviteOpen, openVideo])
 
   useEffect(() => {
     const tab = searchParams.get('tab')
@@ -130,9 +226,39 @@ export default function MemberOverview() {
         onWatchWelcome={welcomeVideo ? () => setOpenVideo(welcomeVideo) : undefined}
       />
       <WelcomeVideoModal video={openVideo} onClose={closeWelcomeVideo} onWatched={welcomeWatched} />
+      <InviteFriendSheet
+        open={inviteOpen}
+        link={inviteLink}
+        loading={inviteLoading}
+        onClose={closeInviteSheet}
+        onShared={() => {
+          markInviteShared()
+          setInviteOpen(false)
+        }}
+      />
 
       <div className="space-y-6">
         <ImportantAnnouncementBanner />
+        <div className="bg-ash light:bg-ash-light border border-mist light:border-mist-light rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <p className="m-0 font-barlow-condensed font-bold tracking-widest uppercase text-fog light:text-fog-light">
+              Invite a friend
+            </p>
+            <p className="m-0 mt-1 text-sm text-fog light:text-fog-light">
+              Share your link. You get 10% wallet credit and your friend gets 2 extra weeks.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              markInvitePromptShown()
+              void openInviteSheet()
+            }}
+            className="min-h-[44px] px-4 rounded-full border border-gold/70 bg-[#fff4d8] text-[#6b4f13] font-semibold"
+          >
+            Invite
+          </button>
+        </div>
         <RenewBanner
           state={renewalState(data.membership)}
           until={data.membership.until}
