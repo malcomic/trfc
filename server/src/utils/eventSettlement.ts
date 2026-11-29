@@ -83,7 +83,7 @@ async function loadEvent(eventId: string) {
   return result.rows[0] as { id: string; title: string; cancelled_at: Date | null; starts_at: Date }
 }
 
-/** Works out the share from scanned tickets and recorded costs. Nothing is saved. */
+/** Works out the share from used tickets (scanned or marked present) and recorded costs. Nothing is saved. */
 export async function computeSettlement(eventId: string): Promise<SettlementBreakdown> {
   const rules = await getTicketRules()
   const usage = await query(
@@ -92,7 +92,8 @@ export async function computeSettlement(eventId: string): Promise<SettlementBrea
      FROM tickets t
      JOIN events e ON e.id = t.event_id
      LEFT JOIN event_ticket_types ett ON ett.id = t.ticket_type_id
-     WHERE t.event_id = $1 AND t.payment_status = 'paid' AND t.checked_in_at IS NOT NULL`,
+     WHERE t.event_id = $1 AND t.payment_status = 'paid'
+       AND (t.checked_in_at IS NOT NULL OR t.attendance_status = 'attended')`,
     [eventId]
   )
   const costs = await query(`SELECT COALESCE(SUM(amount), 0)::float AS total FROM event_costs WHERE event_id = $1`, [
@@ -108,7 +109,8 @@ export async function computeSettlement(eventId: string): Promise<SettlementBrea
        t.referral_region_id,
        CASE WHEN t.created_at >= COALESCE(u.referred_at, '-infinity'::timestamptz) THEN u.referred_by_region_id END
      )
-     WHERE t.event_id = $1 AND t.payment_status = 'paid' AND t.checked_in_at IS NOT NULL
+     WHERE t.event_id = $1 AND t.payment_status = 'paid'
+       AND (t.checked_in_at IS NOT NULL OR t.attendance_status = 'attended')
        AND NOT EXISTS (
          SELECT 1 FROM captains own
          WHERE own.user_id = t.user_id AND own.region_id = r.id AND own.status = 'active'

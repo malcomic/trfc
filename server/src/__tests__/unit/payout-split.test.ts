@@ -180,6 +180,7 @@ describe('loadZoneTicketAttribution', () => {
     expect(String(sql)).toContain('referral_region_id')
     expect(String(sql)).toContain('u.captain_id')
     expect(String(sql)).toContain("zc.status = 'active'")
+    expect(String(sql)).toContain("t.checked_in_at IS NOT NULL OR t.attendance_status = 'attended'")
     expect(params).toEqual(['event-1', 'zone-1'])
     expect(rows).toEqual([
       { captain_id: 'a', tickets: 2 },

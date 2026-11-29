@@ -38,10 +38,14 @@ function settlementDb(opts: { alreadySettled?: boolean } = {}) {
     if (sql.includes('FROM events WHERE id = $1')) {
       return { rows: [{ id: 'ev-1', title: 'Thika Hike', cancelled_at: null, starts_at: EVENT_START }] }
     }
-    if (sql.includes('AS used_count')) return { rows: [{ used_count: 10, revenue: 10000 }] }
+    if (sql.includes('AS used_count')) {
+      expect(sql).toContain("t.checked_in_at IS NOT NULL OR t.attendance_status = 'attended'")
+      return { rows: [{ used_count: 10, revenue: 10000 }] }
+    }
     if (sql.includes('FROM event_costs WHERE event_id')) return { rows: [{ total: 5000 }] }
     if (sql.includes('AS used_tickets') && sql.includes('GROUP BY r.id')) {
       expect(sql).toContain('own.user_id = t.user_id AND own.region_id = r.id')
+      expect(sql).toContain("t.checked_in_at IS NOT NULL OR t.attendance_status = 'attended'")
       return {
         rows: [
           { region_id: 'zone-thika', region_name: 'Thika', captain_count: 2, used_tickets: 3 },

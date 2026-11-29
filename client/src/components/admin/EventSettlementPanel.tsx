@@ -254,7 +254,7 @@ export default function EventSettlementPanel({ eventId, onClose }: { eventId: st
             ) : (
               <>
                 <p className="text-xs text-gray-500 mb-3">
-                  Only scanned tickets count. Record every cost before approving; the figures are locked once approved.
+                  Scanned and marked-present tickets count. Record every cost before approving; the figures are locked once approved.
                 </p>
                 <button
                   onClick={approve}

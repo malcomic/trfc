@@ -167,7 +167,8 @@ export async function loadZoneTicketAttribution(
        COUNT(*)::int AS tickets
      FROM tickets t
      LEFT JOIN users u ON u.id = t.user_id
-     WHERE t.event_id = $1 AND t.payment_status = 'paid' AND t.checked_in_at IS NOT NULL
+     WHERE t.event_id = $1 AND t.payment_status = 'paid'
+       AND (t.checked_in_at IS NOT NULL OR t.attendance_status = 'attended')
        AND COALESCE(
          t.referral_region_id,
          CASE WHEN t.created_at >= COALESCE(u.referred_at, '-infinity'::timestamptz) THEN u.referred_by_region_id END
