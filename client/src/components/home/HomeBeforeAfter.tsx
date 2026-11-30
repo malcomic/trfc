@@ -1,4 +1,5 @@
 import { HOME_COPY } from '../../content/home'
+import HomeScrollRow, { HOME_SCROLL_ITEM } from './HomeScrollRow'
 
 export default function HomeBeforeAfter() {
   const copy = HOME_COPY.beforeAfter
@@ -11,11 +12,11 @@ export default function HomeBeforeAfter() {
           {copy.heading}
         </h3>
       </div>
-      <div className="flex md:flex-wrap gap-3.5 overflow-x-auto md:overflow-visible pb-2 -mr-[6%] pr-[6%] md:mr-0 md:pr-0 scrollbar-none">
+      <HomeScrollRow className="md:flex-wrap">
         {copy.items.map((item) => (
           <div
             key={item.src + item.title}
-            className="flex-none w-[62%] md:flex-1 md:basis-[250px] md:max-w-[282px] md:min-w-0 box-border bg-ink light:bg-white border border-white/10 light:border-black/10 rounded-xl overflow-hidden flex flex-col"
+            className={`${HOME_SCROLL_ITEM} md:flex-1 md:basis-[250px] md:max-w-[282px] box-border bg-ink light:bg-white border border-white/10 light:border-black/10 rounded-xl overflow-hidden flex flex-col`}
           >
             <img src={item.src} alt={item.title} className="w-full aspect-square object-cover" />
             <div className="px-3 py-2.5">
@@ -26,7 +27,7 @@ export default function HomeBeforeAfter() {
             </div>
           </div>
         ))}
-      </div>
+      </HomeScrollRow>
       <p className="m-0 text-xs text-fog light:text-fog-light">{copy.disclaimer}</p>
     </div>
   )

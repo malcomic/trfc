@@ -1,5 +1,6 @@
 import { HOME_COPY, HOME_OFFER } from '../../content/home'
 import { resolveOfferSchedule } from '../../content/finder/offerSchedule'
+import HomeScrollRow, { HOME_SCROLL_ITEM } from './HomeScrollRow'
 
 export default function HomeDecemberOffer() {
   const copy = HOME_COPY.offerSection
@@ -43,11 +44,11 @@ export default function HomeDecemberOffer() {
               {copy.darkBadge}
             </span>
           </div>
-          <div className="flex flex-wrap gap-3.5">
+          <HomeScrollRow className="md:flex-wrap">
             {schedule.bonuses.map((bonus, i) => (
               <div
                 key={bonus.number}
-                className={`flex-1 basis-[170px] max-w-[260px] min-w-0 box-border aspect-[3/4] relative overflow-hidden bg-black border border-white/15 rounded-md ${
+                className={`${HOME_SCROLL_ITEM} md:flex-1 md:basis-[170px] md:max-w-[260px] box-border aspect-[3/4] relative overflow-hidden bg-black border border-white/15 rounded-md ${
                   bonus.open ? '' : 'opacity-50'
                 }`}
               >
@@ -84,40 +85,42 @@ export default function HomeDecemberOffer() {
                 </div>
               </div>
             ))}
-          </div>
+          </HomeScrollRow>
           <div className="text-sm leading-relaxed text-white/60">{copy.darkFootnote}</div>
         </div>
       </div>
 
-      <div className="max-w-[1200px] mx-auto px-[6%] pt-4 pb-16 md:pb-20 flex flex-wrap gap-5">
-        {schedule.bonuses.map((bonus) => (
-          <div
-            key={`detail-${bonus.number}`}
-            className={`flex-1 basis-[340px] min-w-0 box-border border border-white/10 light:border-black/10 rounded-[14px] p-5 flex flex-col gap-2.5 bg-ash light:bg-white ${
-              bonus.open ? '' : 'opacity-55'
-            }`}
-          >
-            <div className="flex items-center justify-between gap-2">
-              <span className="w-[30px] h-[30px] rounded-full bg-cta text-cta-ink font-bold text-sm inline-flex items-center justify-center">
-                {bonus.number}
-              </span>
-              <span
-                className={`text-xs font-bold px-2.5 py-1 rounded-xl whitespace-nowrap ${
-                  bonus.pillKind === 'open'
-                    ? 'bg-cta/25 text-cta-ink'
-                    : 'bg-night text-cta'
-                }`}
-              >
-                {bonus.pillLabel}
-              </span>
+      <div className="max-w-[1200px] mx-auto px-[6%] pt-4 pb-16 md:pb-20">
+        <HomeScrollRow className="md:flex-wrap">
+          {schedule.bonuses.map((bonus) => (
+            <div
+              key={`detail-${bonus.number}`}
+              className={`flex-none w-[85%] md:min-w-0 md:flex-1 md:basis-[340px] box-border border border-white/10 light:border-black/10 rounded-[14px] p-5 flex flex-col gap-2.5 bg-ash light:bg-white ${
+                bonus.open ? '' : 'opacity-55'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="w-[30px] h-[30px] rounded-full bg-cta text-cta-ink font-bold text-sm inline-flex items-center justify-center">
+                  {bonus.number}
+                </span>
+                <span
+                  className={`text-xs font-bold px-2.5 py-1 rounded-xl whitespace-nowrap ${
+                    bonus.pillKind === 'open'
+                      ? 'bg-cta/25 text-cta-ink'
+                      : 'bg-night text-cta'
+                  }`}
+                >
+                  {bonus.pillLabel}
+                </span>
+              </div>
+              <div className="text-[19px] font-bold leading-snug text-chalk light:text-chalk-light">
+                {bonus.title}
+              </div>
+              <div className="text-[15px] leading-relaxed text-fog light:text-fog-light">{bonus.body}</div>
+              <div className="text-xs text-fog light:text-fog-light">{bonus.arrives}</div>
             </div>
-            <div className="text-[19px] font-bold leading-snug text-chalk light:text-chalk-light">
-              {bonus.title}
-            </div>
-            <div className="text-[15px] leading-relaxed text-fog light:text-fog-light">{bonus.body}</div>
-            <div className="text-xs text-fog light:text-fog-light">{bonus.arrives}</div>
-          </div>
-        ))}
+          ))}
+        </HomeScrollRow>
       </div>
     </section>
   )

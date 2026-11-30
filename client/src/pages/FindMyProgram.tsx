@@ -10,7 +10,6 @@ import {
   FindTestimonials,
   MyStory,
   PatternCards,
-  RealResults,
   WhatYouGet,
 } from '../components/findProgram/FindSections'
 import CoachSection from '../components/programs/CoachSection'
@@ -32,7 +31,6 @@ export default function FindMyProgram() {
       <PatternCards />
       <CoachSection line={FIND_COPY.coachLine} className="bg-ash light:bg-ash-light" />
       <MyStory />
-      <RealResults video={videos.find_results} loading={loading} />
       <FindTestimonials />
       <section className="px-4 md:px-6 py-12 md:py-20 bg-ink light:bg-ink-light">
         <div className="max-w-[760px] mx-auto flex flex-col gap-5 items-center text-center">

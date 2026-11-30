@@ -3,6 +3,7 @@ import { ArrowRight } from 'lucide-react'
 import { HOME_COPY } from '../../content/home'
 import type { Program } from '../../content/programs'
 import CtaButton from '../programs/CtaButton'
+import HomeScrollRow, { HOME_SCROLL_ITEM } from './HomeScrollRow'
 
 interface HomeProgramsProps {
   programs: Program[]
@@ -10,7 +11,6 @@ interface HomeProgramsProps {
 
 export default function HomePrograms({ programs }: HomeProgramsProps) {
   const copy = HOME_COPY.programs
-  const featured = programs.slice(0, 4)
 
   return (
     <section className="bg-ash light:bg-ash-light py-16 md:py-20 px-[6%]">
@@ -23,12 +23,12 @@ export default function HomePrograms({ programs }: HomeProgramsProps) {
           <p className="m-0 text-[17px] leading-relaxed text-fog light:text-fog-light">{copy.body}</p>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          {featured.map((program) => (
+        <HomeScrollRow className="md:grid md:grid-cols-2 lg:grid-cols-4 md:gap-4">
+          {programs.map((program, index) => (
             <Link
               key={program.id}
               to="/find-my-program"
-              className="bg-ink light:bg-white border border-white/10 light:border-black/10 rounded-[14px] overflow-hidden flex flex-col no-underline text-chalk light:text-chalk-light transition-transform duration-200 hover:-translate-y-1"
+              className={`${HOME_SCROLL_ITEM} md:w-auto ${index >= 4 ? 'md:hidden' : ''} bg-ink light:bg-white border border-white/10 light:border-black/10 rounded-[14px] overflow-hidden flex flex-col no-underline text-chalk light:text-chalk-light transition-transform duration-200 hover:-translate-y-1`}
             >
               <div className="aspect-[4/3] bg-smoke light:bg-smoke-light overflow-hidden">
                 {program.card.image ? (
@@ -60,7 +60,7 @@ export default function HomePrograms({ programs }: HomeProgramsProps) {
               </div>
             </Link>
           ))}
-        </div>
+        </HomeScrollRow>
 
         <div className="flex flex-wrap items-center gap-x-6 gap-y-3 pt-4">
           <CtaButton to="/find-my-program">

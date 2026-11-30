@@ -1,4 +1,5 @@
 import { HOME_COPY } from '../../content/home'
+import HomeScrollRow, { HOME_SCROLL_ITEM } from './HomeScrollRow'
 
 export default function HomeClientMessages() {
   const copy = HOME_COPY.messages
@@ -11,11 +12,11 @@ export default function HomeClientMessages() {
           {copy.heading}
         </h3>
       </div>
-      <div className="flex flex-wrap gap-3.5 items-start">
+      <HomeScrollRow className="md:flex-wrap items-start">
         {copy.items.map((item) => (
           <div
             key={item.src}
-            className="flex-1 basis-[220px] max-w-[280px] min-w-0 box-border bg-ink light:bg-white border border-white/10 light:border-black/10 rounded-xl overflow-hidden"
+            className={`${HOME_SCROLL_ITEM} md:flex-1 md:basis-[220px] md:max-w-[280px] box-border bg-ink light:bg-white border border-white/10 light:border-black/10 rounded-xl overflow-hidden`}
           >
             <img src={item.src} alt={item.caption} className="w-full block" />
             <div className="px-3 py-2 text-[13px] font-semibold text-chalk light:text-chalk-light">
@@ -23,7 +24,7 @@ export default function HomeClientMessages() {
             </div>
           </div>
         ))}
-      </div>
+      </HomeScrollRow>
     </div>
   )
 }
