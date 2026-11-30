@@ -53,11 +53,109 @@ export function phaseFor(stepId: FinderStepId): FinderPhase {
   return 'your_plan'
 }
 
+/** Ordered steps used for the top status bar. Result is the end (100%). */
+const GETTING_STARTED_PROGRESS: FinderStepId[] = [
+  'Progress',
+  'Truth',
+  'Goal',
+  'Race',
+  'Version',
+  'Age',
+  'Height',
+  'Weight',
+  'PathShape',
+  'Name',
+  'NameMsg',
+]
+
+const YOUR_GOAL_PROGRESS: FinderStepId[] = [
+  'Photo',
+  'Reply',
+  'Target',
+  'GoalWeight',
+  'MuscleGoal',
+  'FatAreas',
+  'MuscleAreas',
+  'Testimonial',
+  'Training',
+  'Thanks',
+  'R1',
+  'R2',
+  'R3',
+  'R4',
+  'H1',
+  'H2',
+  'H3',
+  'H4',
+  'H5',
+  'Email',
+  'EmailBack',
+  'Chart',
+]
+
+const YOUR_PLAN_PROGRESS: FinderStepId[] = [
+  'L1',
+  'L2',
+  'L3',
+  'L4',
+  'L5',
+  'L6',
+  'MsgFlex',
+  'L7',
+  'L8',
+  'L9',
+  'L10',
+  'L14',
+  'L15',
+  'Testimonial2',
+  'L11',
+  'MsgGood',
+  'L12',
+  'L13',
+  'Children',
+  'MsgCircle',
+  'S1',
+  'S2',
+  'S3',
+  'Building',
+  'Building2',
+  'Building3',
+  'Building4',
+  'Result',
+]
+
+const CHECKOUT_PROGRESS_COMPLETE = new Set<FinderStepId>([
+  'Offer',
+  'Checkout',
+  'MpesaWaiting',
+  'Success',
+  'Failed',
+])
+
+function segmentProgress(steps: FinderStepId[], stepId: FinderStepId): number {
+  const index = steps.indexOf(stepId)
+  if (index < 0) return 0
+  return (index + 1) / steps.length
+}
+
+/** 0–1 for the top status bar. Completes at Result (matched program). */
 export function phaseProgress(stepId: FinderStepId): number {
+  if (stepId === 'Main') return 0
+  if (CHECKOUT_PROGRESS_COMPLETE.has(stepId) || stepId === 'Result') return 1
+
+  const start = GETTING_STARTED_PROGRESS.indexOf(stepId)
+  if (start >= 0) return segmentProgress(GETTING_STARTED_PROGRESS, stepId) * (1 / 3)
+
+  const goal = YOUR_GOAL_PROGRESS.indexOf(stepId)
+  if (goal >= 0) return 1 / 3 + segmentProgress(YOUR_GOAL_PROGRESS, stepId) * (1 / 3)
+
+  const plan = YOUR_PLAN_PROGRESS.indexOf(stepId)
+  if (plan >= 0) return 2 / 3 + segmentProgress(YOUR_PLAN_PROGRESS, stepId) * (1 / 3)
+
   const phase = phaseFor(stepId)
-  if (phase === 'getting_started') return 0.2
-  if (phase === 'your_goal') return 0.55
-  return 1
+  if (phase === 'getting_started') return 0.1
+  if (phase === 'your_goal') return 0.45
+  return 0.85
 }
 
 function afterBasics(answers: FinderAnswers): FinderStepId {

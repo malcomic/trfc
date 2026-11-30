@@ -80,7 +80,7 @@ export default function FinderShell({
         dark ? 'bg-night text-white' : 'bg-white text-night light:text-night-light'
       }`}
     >
-      <div className="h-9 bg-night text-white flex items-center justify-center gap-2 text-[11px] font-semibold px-3 text-center whitespace-nowrap overflow-x-auto">
+      <div className="h-9 bg-night text-white flex items-center justify-center gap-2 text-[12px] font-semibold px-3 text-center whitespace-nowrap overflow-x-auto">
         {isSuccess ? (
           <span className="font-semibold">Payment received</span>
         ) : isCheckout ? (
@@ -92,7 +92,7 @@ export default function FinderShell({
           </span>
         ) : (
           <>
-            <span className="bg-cta text-cta-ink font-bold text-[10px] tracking-[1px] uppercase px-1.5 py-0.5 rounded shrink-0">
+            <span className="bg-cta text-cta-ink font-bold text-[11px] tracking-[1px] uppercase px-1.5 py-0.5 rounded shrink-0">
               {offerBar.badge}
             </span>
             {!countdown.ended && (
@@ -114,7 +114,13 @@ export default function FinderShell({
               style={{ width: `${Math.round(progress * 100)}%` }}
             />
             {(['getting_started', 'your_goal', 'your_plan'] as const).map((p, i) => {
-              const done = phase === p || (phase === 'your_goal' && i === 0) || (phase === 'your_plan' && i < 2)
+              // Your Plan lights only when progress is complete (Result), not during Building.
+              const done =
+                i === 0
+                  ? true
+                  : i === 1
+                    ? phase === 'your_goal' || phase === 'your_plan'
+                    : progress >= 1
               const left = i === 0 ? '0' : i === 1 ? 'calc(50% - 7px)' : 'auto'
               const right = i === 2 ? '0' : undefined
               return (
@@ -126,7 +132,7 @@ export default function FinderShell({
               )
             })}
           </div>
-          <div className="flex justify-between text-[11px] text-fog mt-1.5">
+          <div className="flex justify-between text-[12px] text-fog mt-1.5">
             {(['getting_started', 'your_goal', 'your_plan'] as const).map((p) => (
               <span key={p} className={phase === p ? 'font-semibold text-night' : ''}>
                 {PHASE_LABELS[p]}
@@ -141,7 +147,7 @@ export default function FinderShell({
           <button
             type="button"
             onClick={onBack}
-            className="text-[13px] text-fog min-h-8 inline-flex items-center bg-transparent border-0 cursor-pointer p-0"
+            className="text-[14px] text-fog min-h-8 inline-flex items-center bg-transparent border-0 cursor-pointer p-0"
           >
             ‹ Back
           </button>
@@ -158,19 +164,19 @@ export default function FinderShell({
         {!hideTitle && (
           <>
             {chip && (
-              <span className="text-[10px] tracking-[1.5px] font-bold text-[#7a5a10] bg-[#f3ead0] px-2.5 py-1 rounded-[10px] uppercase">
+              <span className="text-[11px] tracking-[1.5px] font-bold text-[#7a5a10] bg-[#f3ead0] px-2.5 py-1 rounded-[10px] uppercase">
                 {chip}
               </span>
             )}
             <h1
               className={`m-0 font-barlow-condensed font-bold leading-[1.2] ${
-                dark ? 'text-[30px] text-white' : 'text-[26px] text-night'
+                dark ? 'text-[32px] text-white' : 'text-[28px] text-night'
               }`}
             >
               {highlight(title)}
             </h1>
             {subtitle && (
-              <p className={`m-0 text-[13px] leading-snug ${dark ? 'text-[#cfcfcf]' : 'text-fog'}`}>
+              <p className={`m-0 text-[15px] leading-snug ${dark ? 'text-[#cfcfcf]' : 'text-fog'}`}>
                 {subtitle}
               </p>
             )}
@@ -204,7 +210,7 @@ export default function FinderShell({
             </svg>
           </CtaButton>
           {continueHint && (
-            <div className="flex items-center justify-center gap-1.5 text-[11px] text-fog">
+            <div className="flex items-center justify-center gap-1.5 text-[12px] text-fog">
               <svg
                 width="14"
                 height="14"

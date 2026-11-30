@@ -42,11 +42,11 @@ export default function FinderPaySuccess({
           <path d="M5 13l4 4L19 7" />
         </svg>
       </div>
-      <p className="m-0 text-sm leading-relaxed text-fog">
+      <p className="m-0 text-[15px] leading-relaxed text-fog">
         {program.name} starts {startLine(program)}. Your {openCount || 6} December bonuses are saved
         to your account.
       </p>
-      <div className="w-full bg-black/[0.06] rounded-xl p-3.5 text-left text-[13px] space-y-1.5">
+      <div className="w-full bg-black/[0.06] rounded-xl p-3.5 text-left text-[14px] space-y-1.5">
         <div className="flex justify-between gap-2">
           <span className="text-fog">Paid</span>
           <b className="text-night">{formatKsh(amount)}</b>
@@ -60,12 +60,12 @@ export default function FinderPaySuccess({
           <b className="text-night">Sent to your email</b>
         </div>
       </div>
-      <p className="m-0 text-xs text-fog">Next: your First-Week Guide arrives before week 1.</p>
+      <p className="m-0 text-[13px] text-fog">Next: your First-Week Guide arrives before week 1.</p>
       {onInvite && (
         <button
           type="button"
           onClick={onInvite}
-          className="mt-1 min-h-[44px] px-4 rounded-full border border-[#d4a64a] bg-[#fff8e3] text-[#6b4f13] font-barlow font-semibold text-sm hover:bg-[#ffefbf] transition-colors"
+          className="mt-1 min-h-[44px] px-4 rounded-full border border-[#d4a64a] bg-[#fff8e3] text-[#6b4f13] font-barlow font-semibold text-[15px] hover:bg-[#ffefbf] transition-colors"
         >
           Invite a friend
         </button>

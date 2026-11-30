@@ -2,8 +2,10 @@ import { Request, Response } from 'express'
 import {
   SettlementError,
   addEventCost,
+  addEventOtherRevenue,
   approveSettlement,
   deleteEventCost,
+  deleteEventOtherRevenue,
   getSettlement,
 } from '../utils/eventSettlement.js'
 
@@ -35,6 +37,25 @@ export async function removeEventCost(req: Request, res: Response) {
     res.json({ message: 'Cost removed' })
   } catch (error) {
     sendSettlementError(res, error, 'Failed to remove the cost')
+  }
+}
+
+export async function createEventOtherRevenue(req: Request, res: Response) {
+  try {
+    res
+      .status(201)
+      .json(await addEventOtherRevenue(String(req.params.id), req.body?.label, req.body?.amount, req.user!.id))
+  } catch (error) {
+    sendSettlementError(res, error, 'Failed to add the other revenue')
+  }
+}
+
+export async function removeEventOtherRevenue(req: Request, res: Response) {
+  try {
+    await deleteEventOtherRevenue(String(req.params.id), String(req.params.revenueId))
+    res.json({ message: 'Other revenue removed' })
+  } catch (error) {
+    sendSettlementError(res, error, 'Failed to remove the other revenue')
   }
 }
 

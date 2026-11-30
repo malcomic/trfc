@@ -2254,6 +2254,21 @@ const MIGRATIONS: { name: string; sql: string }[] = [
       );
     `,
   },
+  {
+    name: '080_event_other_revenues',
+    sql: `
+      CREATE TABLE IF NOT EXISTS event_other_revenues (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        event_id UUID NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+        label VARCHAR(150) NOT NULL,
+        amount NUMERIC(12,2) NOT NULL CHECK (amount >= 0),
+        created_by UUID REFERENCES users(id),
+        created_at TIMESTAMPTZ DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS idx_event_other_revenues_event ON event_other_revenues(event_id);
+      ALTER TABLE event_settlements ADD COLUMN IF NOT EXISTS other_revenue NUMERIC(12,2) NOT NULL DEFAULT 0;
+    `,
+  },
 ]
 
 export async function runMigrations() {

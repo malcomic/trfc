@@ -7,6 +7,7 @@ import { enrollProgram } from '../api/programs'
 import { ChoiceList, MultiChoiceList } from '../components/finder/ChoiceList'
 import DateOrSkip from '../components/finder/DateOrSkip'
 import FinderBuildingProgress from '../components/finder/FinderBuildingProgress'
+import FinderThanksProgress from '../components/finder/FinderThanksProgress'
 import FinderChart from '../components/finder/FinderChart'
 import FinderCheckout, { type FinderPayMethod } from '../components/finder/FinderCheckout'
 import FinderEnergySheet from '../components/finder/FinderEnergySheet'
@@ -87,7 +88,7 @@ import { getProgramCatalog } from '../api/programCatalog'
 import { useAuth } from '../context/AuthContext'
 
 const inputClass =
-  'w-full min-h-[52px] px-3.5 rounded-[10px] border-[1.5px] border-cta bg-[#fff8e3] text-night font-barlow text-[15px] outline-none'
+  'w-full min-h-[52px] px-3.5 rounded-[10px] border-[1.5px] border-cta bg-[#fff8e3] text-night font-barlow text-[16px] outline-none'
 
 export default function FinderFlow() {
   const navigate = useNavigate()
@@ -567,7 +568,7 @@ export default function FinderFlow() {
       case 'Name':
         return (
           <div className="w-full text-left flex flex-col gap-2">
-            <label className="text-xs text-fog" htmlFor="finder-name">
+            <label className="text-[13px] text-fog" htmlFor="finder-name">
               First name
             </label>
             <input
@@ -654,7 +655,7 @@ export default function FinderFlow() {
         return (
           <div className="space-y-3 w-full text-left">
             <div className="flex flex-col gap-2">
-              <label className="text-xs text-fog" htmlFor="finder-email">
+              <label className="text-[13px] text-fog" htmlFor="finder-email">
                 Email
               </label>
               <input
@@ -667,7 +668,7 @@ export default function FinderFlow() {
               />
             </div>
             <div className="flex flex-col gap-2">
-              <label className="text-xs text-fog" htmlFor="finder-phone">
+              <label className="text-[13px] text-fog" htmlFor="finder-phone">
                 Phone
               </label>
               <input
@@ -782,10 +783,8 @@ export default function FinderFlow() {
       case 'Thanks':
         return (
           <div className="w-full space-y-3">
-            {interstitial && <p className="m-0 text-sm text-fog leading-relaxed">{interstitial}</p>}
-            <div className="w-full h-2 rounded-full bg-black/10 overflow-hidden">
-              <div className="h-full bg-cta motion-safe:animate-pulse" style={{ width: '70%' }} />
-            </div>
+            {interstitial && <p className="m-0 text-[15px] text-fog leading-relaxed">{interstitial}</p>}
+            <FinderThanksProgress />
           </div>
         )
       case 'Result':
@@ -845,7 +844,7 @@ export default function FinderFlow() {
         )
       default:
         return interstitial ? (
-          <p className="m-0 text-sm text-fog leading-relaxed">{interstitial}</p>
+          <p className="m-0 text-[15px] text-fog leading-relaxed">{interstitial}</p>
         ) : null
     }
   })()
@@ -926,7 +925,7 @@ export default function FinderFlow() {
       }
     >
       {body}
-      {error && stepId !== 'Failed' && <p className="m-0 text-sm text-red-600">{error}</p>}
+      {error && stepId !== 'Failed' && <p className="m-0 text-[15px] text-red-600">{error}</p>}
     </FinderShell>
   )
 }

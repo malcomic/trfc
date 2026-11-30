@@ -94,8 +94,8 @@ export default function FinderChart({
           style={{ transition: reduceMotion ? undefined : 'opacity 0.4s ease 0.9s' }}
         />
       </svg>
-      <p className="m-0 mt-2 text-xs text-fog leading-relaxed">{footnote}</p>
-      <p className="m-0 mt-2 text-xs text-fog">Next, we look at your training week and habits.</p>
+      <p className="m-0 mt-2 text-[13px] text-fog leading-relaxed">{footnote}</p>
+      <p className="m-0 mt-2 text-[13px] text-fog">Next, we look at your training week and habits.</p>
     </div>
   )
 }

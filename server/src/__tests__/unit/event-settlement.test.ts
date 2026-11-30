@@ -33,7 +33,8 @@ const ZONE_CAPTAINS: Record<string, { user_id: string; name: string; email: stri
   'zone-ruiru': [],
 }
 
-function settlementDb(opts: { alreadySettled?: boolean } = {}) {
+function settlementDb(opts: { alreadySettled?: boolean; otherRevenue?: number } = {}) {
+  const otherRevenue = opts.otherRevenue ?? 0
   vi.mocked(query).mockImplementation((async (sql: string, params: any[] = []) => {
     if (sql.includes('FROM events WHERE id = $1')) {
       return { rows: [{ id: 'ev-1', title: 'Thika Hike', cancelled_at: null, starts_at: EVENT_START }] }
@@ -43,6 +44,7 @@ function settlementDb(opts: { alreadySettled?: boolean } = {}) {
       return { rows: [{ used_count: 10, revenue: 10000 }] }
     }
     if (sql.includes('FROM event_costs WHERE event_id')) return { rows: [{ total: 5000 }] }
+    if (sql.includes('FROM event_other_revenues WHERE event_id')) return { rows: [{ total: otherRevenue }] }
     if (sql.includes('AS used_tickets') && sql.includes('GROUP BY r.id')) {
       expect(sql).toContain('own.user_id = t.user_id AND own.region_id = r.id')
       expect(sql).toContain("t.checked_in_at IS NOT NULL OR t.attendance_status = 'attended'")
@@ -77,7 +79,27 @@ describe('approveSettlement', () => {
     const breakdown = await approveSettlement('ev-1', 'admin-1')
 
     // 20% of 5,000 profit = 1,000 over 10 used tickets = 100 per ticket.
-    expect(breakdown).toMatchObject({ grossProfit: 5000, perTicketValue: 100, captainPool: 600 })
+    expect(breakdown).toMatchObject({
+      ticketRevenue: 10000,
+      otherRevenue: 0,
+      revenue: 10000,
+      grossProfit: 5000,
+      perTicketValue: 100,
+      captainPool: 600,
+    })
+    const settlementInsert = calls.find(([sql]) => sql.includes('INSERT INTO event_settlements'))
+    expect(settlementInsert?.[1]).toEqual([
+      'ev-1',
+      10000,
+      0,
+      5000,
+      5000,
+      20,
+      10,
+      100,
+      600,
+      'admin-1',
+    ])
     const lines = calls.filter(([sql]) => sql.includes('INSERT INTO event_settlement_lines'))
     expect(lines.map(([, p]) => p)).toEqual([
       ['ev-1', 'zone-thika', 3, 300],
@@ -108,6 +130,7 @@ describe('approveSettlement', () => {
       }
       if (sql.includes('AS used_count')) return { rows: [{ used_count: 10, revenue: 10000 }] }
       if (sql.includes('FROM event_costs WHERE event_id')) return { rows: [{ total: 5000 }] }
+      if (sql.includes('FROM event_other_revenues WHERE event_id')) return { rows: [{ total: 0 }] }
       if (sql.includes('AS used_tickets') && sql.includes('GROUP BY r.id')) {
         return {
           rows: [{ region_id: 'zone-thika', region_name: 'Thika', captain_count: 2, used_tickets: 3 }],
@@ -131,6 +154,40 @@ describe('approveSettlement', () => {
     expect(mails).toHaveLength(2)
     expect(mails[0].text).toContain('Your members used 2 of those tickets, so your share is about KSh 200')
     expect(mails[1].text).toContain('Your members used 1 of those tickets, so your share is about KSh 100')
+  })
+
+  it('adds other revenue into gross profit and persists it on approve', async () => {
+    const { calls } = settlementDb({ otherRevenue: 2000 })
+
+    const breakdown = await approveSettlement('ev-1', 'admin-1')
+
+    // Ticket 10,000 + other 2,000 = revenue 12,000 − costs 5,000 = 7,000; 20% = 1,400 over 10 tickets = 140 each.
+    expect(breakdown).toMatchObject({
+      ticketRevenue: 10000,
+      otherRevenue: 2000,
+      revenue: 12000,
+      grossProfit: 7000,
+      perTicketValue: 140,
+      captainPool: 840,
+    })
+    const settlementInsert = calls.find(([sql]) => sql.includes('INSERT INTO event_settlements'))
+    expect(settlementInsert?.[1]).toEqual([
+      'ev-1',
+      12000,
+      2000,
+      5000,
+      7000,
+      20,
+      10,
+      140,
+      840,
+      'admin-1',
+    ])
+    expect(calls.filter(([sql]) => sql.includes('INSERT INTO event_settlement_lines')).map(([, p]) => p)).toEqual([
+      ['ev-1', 'zone-thika', 3, 420],
+      ['ev-1', 'zone-juja', 2, 280],
+      ['ev-1', 'zone-ruiru', 1, 140],
+    ])
   })
 
   it('refuses an event that is already settled and saves nothing', async () => {

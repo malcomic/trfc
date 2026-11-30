@@ -95,7 +95,7 @@ export default function FinderResultTimeline({
               }`}
             />
           </div>
-          <div className="flex justify-between text-[11px] text-fog mt-1.5">
+          <div className="flex justify-between text-[12px] text-fog mt-1.5">
             <span className="font-semibold text-night text-left">
               Today
               <br />
@@ -129,17 +129,17 @@ export default function FinderResultTimeline({
                 alt={slide.badge}
                 className="absolute inset-0 w-full h-full object-cover object-top"
               />
-              <span className="absolute bottom-3 left-1/2 -translate-x-1/2 whitespace-nowrap bg-night text-white font-bold text-[13px] px-3 py-1 rounded-[14px]">
+              <span className="absolute bottom-3 left-1/2 -translate-x-1/2 whitespace-nowrap bg-night text-white font-bold text-[14px] px-3 py-1 rounded-[14px]">
                 {slide.badge}
               </span>
             </div>
-            <p className="m-0 text-[13px] text-fog">{slide.caption}</p>
+            <p className="m-0 text-[14px] text-fog">{slide.caption}</p>
           </div>
         ))}
       </div>
 
       {goalWindow?.footnote && (
-        <p className="m-0 text-[11px] leading-relaxed text-fog">{goalWindow.footnote}</p>
+        <p className="m-0 text-[13px] leading-relaxed text-fog">{goalWindow.footnote}</p>
       )}
     </div>
   )

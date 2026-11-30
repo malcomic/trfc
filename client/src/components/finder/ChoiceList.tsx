@@ -1,7 +1,7 @@
 import type { ChoiceOption } from '../../content/finder/questions'
 
 const base =
-  'w-full px-4 py-3 text-left rounded-[10px] font-barlow text-[15px] border-[1.5px] transition-colors cursor-pointer'
+  'w-full px-4 py-3 text-left rounded-[10px] font-barlow text-[16px] border-[1.5px] transition-colors cursor-pointer'
 const off = 'bg-black/[0.04] text-night border-transparent hover:border-black/20'
 const on = 'bg-cta/20 border-cta font-medium text-night'
 const simple = `${base} min-h-[56px] flex items-center justify-center text-center`
@@ -32,7 +32,7 @@ export function ChoiceList({
           >
             <span className={hasDesc ? 'font-semibold' : undefined}>{option.label}</span>
             {option.description && (
-              <span className="text-xs leading-snug text-fog font-normal">{option.description}</span>
+              <span className="text-[13px] leading-snug text-fog font-normal">{option.description}</span>
             )}
           </button>
         )

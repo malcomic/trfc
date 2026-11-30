@@ -42,9 +42,9 @@ function parseMass(raw: string, unit: MassUnit): number | undefined {
 }
 
 const fieldClass =
-  'w-full min-h-[52px] px-3.5 rounded-[10px] border-[1.5px] border-cta bg-[#fff8e3] text-night font-barlow text-[15px] outline-none'
+  'w-full min-h-[52px] px-3.5 rounded-[10px] border-[1.5px] border-cta bg-[#fff8e3] text-night font-barlow text-[16px] outline-none'
 const toggleTrack = 'inline-flex gap-0 rounded-[14px] bg-black/[0.06] p-0.5 self-center'
-const toggleBtn = 'px-3 py-1 rounded-[12px] text-xs border-0 cursor-pointer bg-transparent text-fog'
+const toggleBtn = 'px-3 py-1 rounded-[12px] text-[13px] border-0 cursor-pointer bg-transparent text-fog'
 const toggleOn = 'bg-white font-semibold text-night shadow-sm'
 
 export function FinderLengthField({
@@ -66,9 +66,9 @@ export function FinderLengthField({
 
   return (
     <div className="w-full text-left flex flex-col gap-3">
-      <label className="text-xs text-fog">{label}</label>
+      <label className="text-[13px] text-fog">{label}</label>
       <div className="flex items-center gap-2.5">
-        <span className="text-[15px] text-fog w-8 shrink-0">{unit}</span>
+        <span className="text-[16px] text-fog w-8 shrink-0">{unit}</span>
         <input
           type="text"
           inputMode={unit === 'cm' ? 'numeric' : 'text'}
@@ -120,9 +120,9 @@ export function FinderMassField({
 
   return (
     <div className="w-full text-left flex flex-col gap-3">
-      <label className="text-xs text-fog">{label}</label>
+      <label className="text-[13px] text-fog">{label}</label>
       <div className="flex items-center gap-2.5">
-        <span className="text-[15px] text-fog w-8 shrink-0">{unit}</span>
+        <span className="text-[16px] text-fog w-8 shrink-0">{unit}</span>
         <input
           type="number"
           inputMode="decimal"

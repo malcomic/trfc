@@ -15,6 +15,8 @@ export interface AnalyticsSummary {
   ticketRevenue: number
   equipmentRevenue: number
   medalRevenue: number
+  /** Off-site event revenue recorded on captain profit share. */
+  otherRevenue: number
   totalOrders: number
   paidOrders: number
   paymentSuccessRate: number
@@ -33,7 +35,7 @@ export interface RevenueTimelinePoint {
   date: string
   revenue: number
   transactions: number
-  bySource?: { shop: number; tickets: number; hire: number; medals: number }
+  bySource?: { shop: number; tickets: number; hire: number; medals: number; other: number }
 }
 
 export interface PaymentStats {

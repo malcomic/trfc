@@ -2,14 +2,17 @@ import { FormEvent, useCallback, useEffect, useState } from 'react'
 import { AlertCircle, Loader, Trash2, X } from 'lucide-react'
 import {
   addEventCost,
+  addEventOtherRevenue,
   approveEventSettlement,
   getEventSettlement,
   removeEventCost,
+  removeEventOtherRevenue,
   type EventSettlementView,
   type SettlementLine,
 } from '../../api/admin/events'
 
 const kes = (value: number) => `KES ${Number(value).toLocaleString(undefined, { maximumFractionDigits: 2 })}`
+const round2 = (n: number) => Math.round(n * 100) / 100
 const inputClass =
   'w-full px-3 py-2 min-h-[44px] border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white'
 
@@ -20,15 +23,17 @@ const lineName = (l: SettlementLine) => {
 const lineUsed = (l: SettlementLine) => l.usedTickets ?? l.used_tickets ?? 0
 
 /**
- * Captains' share of an event's profit: pct% of (used-ticket revenue − costs), divided by every used ticket,
- * times each zone's used referral tickets. Approving adds the shares as approved zone commissions for payout,
- * paid to each zone's captains by their members' used tickets.
+ * Captains' share of an event's profit: pct% of (revenue − costs), where revenue is used-ticket
+ * earnings plus other revenue, divided by every used ticket, times each zone's used referral tickets.
+ * Approving adds the shares as approved zone commissions for payout.
  */
 export default function EventSettlementPanel({ eventId, onClose }: { eventId: string; onClose: () => void }) {
   const [view, setView] = useState<EventSettlementView | null>(null)
   const [error, setError] = useState('')
-  const [label, setLabel] = useState('')
-  const [amount, setAmount] = useState('')
+  const [costLabel, setCostLabel] = useState('')
+  const [costAmount, setCostAmount] = useState('')
+  const [revenueLabel, setRevenueLabel] = useState('')
+  const [revenueAmount, setRevenueAmount] = useState('')
   const [busy, setBusy] = useState(false)
 
   const load = useCallback(() => {
@@ -55,10 +60,19 @@ export default function EventSettlementPanel({ eventId, onClose }: { eventId: st
   const addCost = (e: FormEvent) => {
     e.preventDefault()
     run(async () => {
-      await addEventCost(eventId, { label, amount: Number(amount) })
-      setLabel('')
-      setAmount('')
+      await addEventCost(eventId, { label: costLabel, amount: Number(costAmount) })
+      setCostLabel('')
+      setCostAmount('')
     }, 'Could not add the cost')
+  }
+
+  const addOtherRevenue = (e: FormEvent) => {
+    e.preventDefault()
+    run(async () => {
+      await addEventOtherRevenue(eventId, { label: revenueLabel, amount: Number(revenueAmount) })
+      setRevenueLabel('')
+      setRevenueAmount('')
+    }, 'Could not add the other revenue')
   }
 
   const approve = () => {
@@ -66,7 +80,7 @@ export default function EventSettlementPanel({ eventId, onClose }: { eventId: st
       view &&
       view.costs.length === 0 &&
       !window.confirm(
-        `No costs recorded. Gross profit will equal all ticket earnings (${kes(view.preview?.revenue ?? 0)}) and captains will be paid on that. Approve anyway?`
+        `No costs recorded. Gross profit will equal all revenue (${kes(view.preview?.revenue ?? 0)}) and captains will be paid on that. Approve anyway?`
       )
     ) {
       return
@@ -84,6 +98,8 @@ export default function EventSettlementPanel({ eventId, onClose }: { eventId: st
   const saved = view?.settlement
   const figures = saved
     ? {
+        ticketRevenue: round2(saved.revenue - (saved.other_revenue ?? 0)),
+        otherRevenue: saved.other_revenue ?? 0,
         revenue: saved.revenue,
         costs: saved.costs,
         grossProfit: saved.gross_profit,
@@ -94,6 +110,8 @@ export default function EventSettlementPanel({ eventId, onClose }: { eventId: st
         lines: saved.lines,
       }
     : view?.preview
+
+  const otherRevenues = view?.otherRevenues ?? []
 
   return (
     <div className="fixed inset-0 z-50 flex justify-end bg-black/40" onClick={onClose}>
@@ -121,6 +139,62 @@ export default function EventSettlementPanel({ eventId, onClose }: { eventId: st
           <>
             {!view.enabled && (
               <p className="text-sm text-amber-600 mb-4">The captains' profit share is turned off in the ticket rules.</p>
+            )}
+
+            <h3 className="font-semibold mb-2">Other revenue</h3>
+            {otherRevenues.length === 0 ? (
+              <p className="text-sm text-gray-500 mb-3">No other revenue recorded yet.</p>
+            ) : (
+              <ul className="divide-y divide-gray-200 dark:divide-gray-700 mb-3">
+                {otherRevenues.map((item) => (
+                  <li key={item.id} className="py-2 flex justify-between gap-3 text-sm">
+                    <span>{item.label}</span>
+                    <span className="flex items-center gap-3">
+                      {kes(item.amount)}
+                      {!saved && (
+                        <button
+                          onClick={() =>
+                            run(() => removeEventOtherRevenue(eventId, item.id), 'Could not remove the other revenue')
+                          }
+                          aria-label="Remove other revenue"
+                          className="text-red-600 dark:text-red-400"
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      )}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {!saved && (
+              <p className="text-xs text-gray-500 dark:text-gray-400 mb-2">
+                Money received outside the website, for example cash at the gate or a sponsor.
+              </p>
+            )}
+            {!saved && (
+              <form onSubmit={addOtherRevenue} className="flex flex-wrap gap-2 mb-6">
+                <input
+                  placeholder="Revenue, e.g. Cash at gate"
+                  value={revenueLabel}
+                  onChange={(e) => setRevenueLabel(e.target.value)}
+                  className={`${inputClass} flex-1 min-w-[160px]`}
+                  required
+                />
+                <input
+                  type="number"
+                  min={0}
+                  step="0.01"
+                  placeholder="Amount"
+                  value={revenueAmount}
+                  onChange={(e) => setRevenueAmount(e.target.value)}
+                  className={`${inputClass} w-32`}
+                  required
+                />
+                <button type="submit" disabled={busy} className="px-4 py-2 rounded-lg border border-gray-300 dark:border-gray-600">
+                  Add
+                </button>
+              </form>
             )}
 
             <h3 className="font-semibold mb-2">Event costs</h3>
@@ -156,8 +230,8 @@ export default function EventSettlementPanel({ eventId, onClose }: { eventId: st
               <form onSubmit={addCost} className="flex flex-wrap gap-2 mb-6">
                 <input
                   placeholder="Cost, e.g. Transport"
-                  value={label}
-                  onChange={(e) => setLabel(e.target.value)}
+                  value={costLabel}
+                  onChange={(e) => setCostLabel(e.target.value)}
                   className={`${inputClass} flex-1 min-w-[160px]`}
                   required
                 />
@@ -166,8 +240,8 @@ export default function EventSettlementPanel({ eventId, onClose }: { eventId: st
                   min={0}
                   step="0.01"
                   placeholder="Amount"
-                  value={amount}
-                  onChange={(e) => setAmount(e.target.value)}
+                  value={costAmount}
+                  onChange={(e) => setCostAmount(e.target.value)}
                   className={`${inputClass} w-32`}
                   required
                 />
@@ -183,6 +257,10 @@ export default function EventSettlementPanel({ eventId, onClose }: { eventId: st
                   <dt className="text-gray-500">Used tickets</dt>
                   <dd className="text-right">{figures.usedCount}</dd>
                   <dt className="text-gray-500">Earnings from used tickets</dt>
+                  <dd className="text-right">{kes(figures.ticketRevenue)}</dd>
+                  <dt className="text-gray-500">Other revenue</dt>
+                  <dd className="text-right">+{kes(figures.otherRevenue)}</dd>
+                  <dt className="text-gray-500">Revenue</dt>
                   <dd className="text-right">{kes(figures.revenue)}</dd>
                   <dt className="text-gray-500">Costs</dt>
                   <dd className="text-right">−{kes(figures.costs)}</dd>
@@ -254,7 +332,8 @@ export default function EventSettlementPanel({ eventId, onClose }: { eventId: st
             ) : (
               <>
                 <p className="text-xs text-gray-500 mb-3">
-                  Scanned and marked-present tickets count. Record every cost before approving; the figures are locked once approved.
+                  Scanned and marked-present tickets count. Record other revenue and every cost before approving; the
+                  figures are locked once approved.
                 </p>
                 <button
                   onClick={approve}

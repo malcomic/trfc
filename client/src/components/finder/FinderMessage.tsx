@@ -85,11 +85,11 @@ export default function FinderMessage({ content }: { content: MessageInterstitia
       <div className="w-[72px] h-[72px] rounded-full bg-[#fff1c9] flex items-center justify-center shrink-0">
         <MessageIconSvg icon={content.icon} />
       </div>
-      <h1 className="m-0 font-barlow-condensed font-bold text-[26px] leading-[1.2] text-night">
+      <h1 className="m-0 font-barlow-condensed font-bold text-[28px] leading-[1.2] text-night">
         {highlightTitle(content.title, content.highlight)}
       </h1>
       {content.paragraphs.map((para) => (
-        <p key={para} className="m-0 text-sm leading-relaxed text-fog max-w-sm">
+        <p key={para} className="m-0 text-[15px] leading-relaxed text-fog max-w-sm">
           {para}
         </p>
       ))}

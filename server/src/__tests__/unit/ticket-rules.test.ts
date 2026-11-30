@@ -223,4 +223,26 @@ describe("zones' share of event profit", () => {
   it('pays nothing when no tickets were used', () => {
     expect(splitCaptainShare({ revenue: 0, costs: 0, pct: 20, usedCount: 0, zones: [] }).perTicketValue).toBe(0)
   })
+
+  it('adds other revenue into total revenue without changing used-ticket counts', () => {
+    const without = splitCaptainShare({ revenue: 10000, costs: 5000, pct: 20, usedCount: 10, zones })
+    const withOther = splitCaptainShare({
+      revenue: 10000,
+      otherRevenue: 2000,
+      costs: 5000,
+      pct: 20,
+      usedCount: 10,
+      zones,
+    })
+    expect(without).toMatchObject({ ticketRevenue: 10000, otherRevenue: 0, revenue: 10000 })
+    expect(withOther).toMatchObject({
+      ticketRevenue: 10000,
+      otherRevenue: 2000,
+      revenue: 12000,
+      grossProfit: 7000,
+      perTicketValue: 140,
+    })
+    expect(withOther.usedCount).toBe(without.usedCount)
+    expect(withOther.captainPool).toBeGreaterThan(without.captainPool)
+  })
 })

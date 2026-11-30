@@ -34,7 +34,7 @@ export default function DateOrSkip({
           type="date"
           value={value || ''}
           onChange={(e) => onChange(e.target.value || new Date().toISOString().slice(0, 10))}
-          className="w-full min-h-[52px] px-3.5 rounded-[10px] border-[1.5px] border-cta bg-[#fff8e3] text-night font-barlow text-[15px] outline-none"
+          className="w-full min-h-[52px] px-3.5 rounded-[10px] border-[1.5px] border-cta bg-[#fff8e3] text-night font-barlow text-[16px] outline-none"
         />
       )}
     </div>

@@ -50,13 +50,13 @@ export default function PhotoCarousel({
                 className="absolute inset-0 w-full h-full object-cover"
               />
             ) : (
-              <span className="text-sm text-fog px-4 text-center">
+              <span className="text-[15px] text-fog px-4 text-center">
                 Body photo {index} — upload in Admin › Site Images
               </span>
             )}
           </div>
           <div className="text-center px-1 pb-1">
-            <div className="text-sm font-semibold text-night">{label}</div>
+            <div className="text-[15px] font-semibold text-night">{label}</div>
           </div>
         </div>
 
@@ -65,18 +65,18 @@ export default function PhotoCarousel({
           aria-label="Previous photo"
           disabled={cursor === 0}
           onClick={() => pick(Math.max(0, cursor - 1))}
-          className="absolute left-1.5 top-[140px] w-[34px] h-[34px] rounded-full bg-white border-0 shadow-[0_1px_6px_rgba(0,0,0,0.2)] flex items-center justify-center disabled:opacity-30 cursor-pointer"
+          className="absolute left-0 top-[140px] z-10 w-11 h-11 rounded-full bg-night text-white border-2 border-cta shadow-[0_2px_10px_rgba(0,0,0,0.35)] flex items-center justify-center disabled:opacity-45 cursor-pointer"
         >
-          <ChevronLeft size={16} strokeWidth={3} />
+          <ChevronLeft size={22} strokeWidth={3} />
         </button>
         <button
           type="button"
           aria-label="Next photo"
           disabled={cursor >= slots.length - 1}
           onClick={() => pick(Math.min(slots.length - 1, cursor + 1))}
-          className="absolute right-1.5 top-[140px] w-[34px] h-[34px] rounded-full bg-white border-0 shadow-[0_1px_6px_rgba(0,0,0,0.2)] flex items-center justify-center disabled:opacity-30 cursor-pointer"
+          className="absolute right-0 top-[140px] z-10 w-11 h-11 rounded-full bg-night text-white border-2 border-cta shadow-[0_2px_10px_rgba(0,0,0,0.35)] flex items-center justify-center disabled:opacity-45 cursor-pointer"
         >
-          <ChevronRight size={16} strokeWidth={3} />
+          <ChevronRight size={22} strokeWidth={3} />
         </button>
       </div>
 

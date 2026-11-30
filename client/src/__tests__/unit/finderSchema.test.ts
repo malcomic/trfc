@@ -1,6 +1,29 @@
 import { describe, expect, it } from 'vitest'
-import { nextStep } from '../../content/finder/schema'
+import { nextStep, phaseProgress } from '../../content/finder/schema'
 import type { FinderAnswers } from '../../content/finder/types'
+
+describe('phaseProgress', () => {
+  it('starts low and increases through Getting Started', () => {
+    expect(phaseProgress('Main')).toBe(0)
+    expect(phaseProgress('Progress')).toBeGreaterThan(0)
+    expect(phaseProgress('Progress')).toBeLessThan(phaseProgress('NameMsg'))
+    expect(phaseProgress('NameMsg')).toBeCloseTo(1 / 3, 5)
+  })
+
+  it('advances through Your Goal then Your Plan', () => {
+    expect(phaseProgress('Photo')).toBeGreaterThan(1 / 3)
+    expect(phaseProgress('Chart')).toBeCloseTo(2 / 3, 5)
+    expect(phaseProgress('L1')).toBeGreaterThan(2 / 3)
+    expect(phaseProgress('Building')).toBeGreaterThan(phaseProgress('L1'))
+    expect(phaseProgress('Building')).toBeLessThan(1)
+  })
+
+  it('completes at Result and stays complete for checkout', () => {
+    expect(phaseProgress('Result')).toBe(1)
+    expect(phaseProgress('Offer')).toBe(1)
+    expect(phaseProgress('Checkout')).toBe(1)
+  })
+})
 
 describe('finder nextStep', () => {
   it('routes running goals through Race then R1', () => {

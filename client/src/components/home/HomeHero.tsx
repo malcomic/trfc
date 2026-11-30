@@ -18,12 +18,12 @@ export default function HomeHero() {
         {copy.chip}
       </span>
 
-      <h1 className="m-0 font-barlow-condensed font-extrabold text-[clamp(44px,7vw,68px)] leading-[0.95] uppercase text-white light:text-black">
+      <h1 className="m-0 font-barlow-condensed font-extrabold text-[clamp(44px,7vw,68px)] leading-[0.95] uppercase text-white">
         {copy.headlineLead}{' '}
         <span className="text-cta">{copy.headlineAccent}</span>
       </h1>
 
-      <p className="m-0 text-lg leading-relaxed text-white/85 light:text-black/80 max-w-[560px]">
+      <p className="m-0 text-lg leading-relaxed text-white/85 max-w-[560px]">
         {copy.subline}
       </p>
 
@@ -31,10 +31,10 @@ export default function HomeHero() {
         <CtaButton to="/find-my-program" className="max-sm:w-full">
           {copy.button} <ArrowRight size={20} aria-hidden="true" />
         </CtaButton>
-        <span className="text-sm text-white/70 light:text-black/60">{copy.trust}</span>
+        <span className="text-sm text-white/70">{copy.trust}</span>
       </div>
 
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-white/80 light:text-black/70">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-white/80">
         <span>{copy.offerEndsLabel}</span>
         {!countdown.ended && <OfferCountdownCells countdown={countdown} size="md" />}
         <span className="text-cta font-semibold">{nextBonus}</span>
@@ -44,30 +44,30 @@ export default function HomeHero() {
         {copy.stats.map((stat) => (
           <div
             key={stat.value}
-            className="flex-1 basis-[190px] min-w-0 box-border bg-black/50 light:bg-white/80 border border-white/15 light:border-black/10 rounded-[10px] px-3.5 py-2.5"
+            className="flex-1 basis-[190px] min-w-0 box-border bg-black/50 border border-white/15 rounded-[10px] px-3.5 py-2.5"
           >
-            <div className="font-barlow-condensed font-extrabold text-[28px] leading-tight text-white light:text-black">
+            <div className="font-barlow-condensed font-extrabold text-[28px] leading-tight text-white">
               {stat.value}
               {'valueNote' in stat && stat.valueNote ? (
-                <span className="text-base text-white/60 light:text-black/50 font-semibold ml-1">
+                <span className="text-base text-white/60 font-semibold ml-1">
                   {stat.valueNote}
                 </span>
               ) : null}
             </div>
-            <div className="text-xs text-white/60 light:text-black/55 mt-0.5">{stat.label}</div>
+            <div className="text-xs text-white/60 mt-0.5">{stat.label}</div>
           </div>
         ))}
       </div>
 
       <div className="flex flex-wrap items-center gap-2.5 pt-1">
-        <span className="text-[13px] font-bold tracking-wide uppercase text-white/50 light:text-black/45">
+        <span className="text-[13px] font-bold tracking-wide uppercase text-white/50">
           {copy.goalsLabel}
         </span>
         {copy.goals.map((goal) => (
           <Link
             key={goal.label}
             to={goal.to}
-            className="inline-flex items-center min-h-10 px-4 border border-white/25 light:border-black/20 rounded-full text-white light:text-black text-sm font-semibold no-underline hover:border-cta hover:text-cta transition-colors"
+            className="inline-flex items-center min-h-10 px-4 border border-white/25 rounded-full text-white text-sm font-semibold no-underline hover:border-cta hover:text-cta transition-colors"
           >
             {goal.label}
           </Link>

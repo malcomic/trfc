@@ -8,7 +8,7 @@ const SHAPES: Record<NonNullable<FinderAnswers['progressShape']>, string> = {
 }
 
 const base =
-  'w-full flex items-center gap-3.5 min-h-[72px] rounded-[10px] px-3.5 text-left text-[15px] border-[1.5px] transition-colors cursor-pointer'
+  'w-full flex items-center gap-3.5 min-h-[72px] rounded-[10px] px-3.5 text-left text-[16px] border-[1.5px] transition-colors cursor-pointer'
 const off = 'bg-black/[0.04] text-night border-transparent hover:border-black/20'
 const on = 'bg-cta/20 border-cta font-medium text-night'
 

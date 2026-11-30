@@ -20,7 +20,7 @@ export default function MainStart({ title, subtitle }: { title: string; subtitle
     <div className="w-full flex-1 flex flex-col min-h-0">
       <div className="px-6 pt-1 flex items-center justify-between">
         <span className="text-[15px] font-bold tracking-[2px] text-white">TRFC</span>
-        <span className="text-[11px] text-fog">Thika Road Fitness Community</span>
+        <span className="text-[12px] text-fog">Thika Road Fitness Community</span>
       </div>
 
       <div className="relative flex-1 min-h-[220px] mx-6 mt-4 rounded-[14px] overflow-hidden bg-[#1c1c1c]">
@@ -32,10 +32,10 @@ export default function MainStart({ title, subtitle }: { title: string; subtitle
       </div>
 
       <div className="px-6 pt-5 pb-1 text-center">
-        <h1 className="m-0 font-barlow-condensed font-bold text-[30px] leading-[1.15] text-white">
+        <h1 className="m-0 font-barlow-condensed font-bold text-[32px] leading-[1.15] text-white">
           {highlightWhy(title)}
         </h1>
-        <p className="mt-3 mb-0 text-sm leading-relaxed text-[#cfcfcf]">{subtitle}</p>
+        <p className="mt-3 mb-0 text-[15px] leading-relaxed text-[#cfcfcf]">{subtitle}</p>
       </div>
     </div>
   )

@@ -192,7 +192,7 @@ export default function AdminReports() {
 
     if (reportData.revenue) {
       rows.push(['REVENUE TIMELINE'])
-      rows.push(['Date', 'Revenue', 'Transactions', 'Shop', 'Tickets', 'Hire', 'Medals'])
+      rows.push(['Date', 'Revenue', 'Transactions', 'Shop', 'Tickets', 'Hire', 'Medals', 'Other'])
       reportData.revenue.forEach((row: any) => {
         rows.push([
           row.date,
@@ -202,6 +202,7 @@ export default function AdminReports() {
           row.bySource?.tickets,
           row.bySource?.hire,
           row.bySource?.medals,
+          row.bySource?.other,
         ])
       })
       rows.push([])

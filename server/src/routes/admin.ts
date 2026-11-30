@@ -82,8 +82,10 @@ import { getEventWaitlist } from '../controllers/eventsController.js'
 import {
   approveEventSettlement,
   createEventCost,
+  createEventOtherRevenue,
   getEventSettlement,
   removeEventCost,
+  removeEventOtherRevenue,
 } from '../controllers/eventSettlementController.js'
 import {
   archiveAnnouncement,
@@ -104,6 +106,8 @@ router.get('/events/:id/waitlist', getEventWaitlist)
 router.get('/events/:id/settlement', getEventSettlement)
 router.post('/events/:id/costs', createEventCost)
 router.delete('/events/:id/costs/:costId', removeEventCost)
+router.post('/events/:id/other-revenues', createEventOtherRevenue)
+router.delete('/events/:id/other-revenues/:revenueId', removeEventOtherRevenue)
 router.post('/events/:id/settlement/approve', approveEventSettlement)
 router.post('/events/:eventId/ticket-types', createEventTicketType)
 router.put('/events/:eventId/ticket-types/:typeId', updateEventTicketType)

@@ -33,6 +33,11 @@ export interface SettlementLine extends ZoneUsage {
 }
 
 export interface SettlementBreakdown {
+  /** Earnings from used tickets only. */
+  ticketRevenue: number
+  /** Off-site / manual revenue lines. */
+  otherRevenue: number
+  /** Ticket earnings + other revenue. */
   revenue: number
   costs: number
   grossProfit: number
@@ -47,23 +52,30 @@ const round2 = (n: number) => Math.round(n * 100) / 100
 
 /**
  * pct% of gross profit, divided by every used ticket, times each zone's used referral tickets.
- * A loss pays nothing; zones never pay back. Each payout is rounded to whole shillings.
+ * Other revenue is added into total revenue; gross profit is revenue − costs. A loss pays nothing;
+ * zones never pay back. Each payout is rounded to whole shillings.
  */
 export function splitCaptainShare(input: {
   revenue: number
+  otherRevenue?: number
   costs: number
   pct: number
   usedCount: number
   zones: ZoneUsage[]
 }): SettlementBreakdown {
-  const grossProfit = round2(Math.max(0, input.revenue - input.costs))
+  const ticketRevenue = round2(input.revenue)
+  const otherRevenue = round2(input.otherRevenue ?? 0)
+  const revenue = round2(ticketRevenue + otherRevenue)
+  const grossProfit = round2(Math.max(0, revenue - input.costs))
   const perTicketValue = input.usedCount > 0 ? round2(((input.pct / 100) * grossProfit) / input.usedCount) : 0
   const lines = input.zones.map((zone) => ({
     ...zone,
     amount: Math.round(perTicketValue * zone.usedTickets),
   }))
   return {
-    revenue: round2(input.revenue),
+    ticketRevenue,
+    otherRevenue,
+    revenue,
     costs: round2(input.costs),
     grossProfit,
     pct: input.pct,
@@ -83,7 +95,7 @@ async function loadEvent(eventId: string) {
   return result.rows[0] as { id: string; title: string; cancelled_at: Date | null; starts_at: Date }
 }
 
-/** Works out the share from used tickets (scanned or marked present) and recorded costs. Nothing is saved. */
+/** Works out the share from used tickets, other revenue, and recorded costs. Nothing is saved. */
 export async function computeSettlement(eventId: string): Promise<SettlementBreakdown> {
   const rules = await getTicketRules()
   const usage = await query(
@@ -99,6 +111,10 @@ export async function computeSettlement(eventId: string): Promise<SettlementBrea
   const costs = await query(`SELECT COALESCE(SUM(amount), 0)::float AS total FROM event_costs WHERE event_id = $1`, [
     eventId,
   ])
+  const otherRevenue = await query(
+    `SELECT COALESCE(SUM(amount), 0)::float AS total FROM event_other_revenues WHERE event_id = $1`,
+    [eventId]
+  )
   const zones = await query(
     `SELECT r.id AS region_id, r.name AS region_name,
             (SELECT COUNT(*)::int FROM captains zc WHERE zc.region_id = r.id AND zc.status = 'active') AS captain_count,
@@ -121,6 +137,7 @@ export async function computeSettlement(eventId: string): Promise<SettlementBrea
   )
   return splitCaptainShare({
     revenue: Number(usage.rows[0].revenue),
+    otherRevenue: Number(otherRevenue.rows[0].total),
     costs: Number(costs.rows[0].total),
     pct: rules.captainProfitShareEnabled ? rules.captainProfitSharePct : 0,
     usedCount: usage.rows[0].used_count,
@@ -136,9 +153,10 @@ export async function computeSettlement(eventId: string): Promise<SettlementBrea
 export async function getSettlement(eventId: string) {
   const event = await loadEvent(eventId)
   const saved = await query(
-    `SELECT s.revenue::float AS revenue, s.costs::float AS costs, s.gross_profit::float AS gross_profit,
-            s.pct::float AS pct, s.used_count, s.per_ticket_value::float AS per_ticket_value,
-            s.captain_pool::float AS captain_pool, s.approved_at, au.name AS approved_by_name
+    `SELECT s.revenue::float AS revenue, s.other_revenue::float AS other_revenue, s.costs::float AS costs,
+            s.gross_profit::float AS gross_profit, s.pct::float AS pct, s.used_count,
+            s.per_ticket_value::float AS per_ticket_value, s.captain_pool::float AS captain_pool,
+            s.approved_at, au.name AS approved_by_name
      FROM event_settlements s LEFT JOIN users au ON au.id = s.approved_by
      WHERE s.event_id = $1`,
     [eventId]
@@ -159,11 +177,16 @@ export async function getSettlement(eventId: string) {
     `SELECT id, label, amount::float AS amount, created_at FROM event_costs WHERE event_id = $1 ORDER BY created_at`,
     [eventId]
   )
+  const otherRevenues = await query(
+    `SELECT id, label, amount::float AS amount, created_at FROM event_other_revenues WHERE event_id = $1 ORDER BY created_at`,
+    [eventId]
+  )
   const rules = await getTicketRules()
   return {
     event: { id: event.id, title: event.title, starts_at: event.starts_at, cancelled: Boolean(event.cancelled_at) },
     enabled: rules.captainProfitShareEnabled,
     costs: costs.rows,
+    otherRevenues: otherRevenues.rows,
     preview: saved.rows.length ? null : await computeSettlement(eventId),
     settlement: saved.rows.length
       ? {
@@ -196,6 +219,30 @@ export async function deleteEventCost(eventId: string, costId: string) {
   if (result.rows.length === 0) throw new SettlementError('Cost not found', 404)
 }
 
+export async function addEventOtherRevenue(eventId: string, label: unknown, amount: unknown, userId: string) {
+  await loadEvent(eventId)
+  const text = typeof label === 'string' ? label.trim() : ''
+  const value = Number(amount)
+  if (!text || text.length > 150) throw new SettlementError('Enter a revenue description (up to 150 characters)')
+  if (!Number.isFinite(value) || value < 0) throw new SettlementError('Enter a revenue amount of 0 or more')
+  await assertNotSettled(eventId)
+  const result = await query(
+    `INSERT INTO event_other_revenues (event_id, label, amount, created_by) VALUES ($1, $2, $3, $4)
+     RETURNING id, label, amount::float AS amount, created_at`,
+    [eventId, text, round2(value), userId]
+  )
+  return result.rows[0]
+}
+
+export async function deleteEventOtherRevenue(eventId: string, revenueId: string) {
+  await assertNotSettled(eventId)
+  const result = await query('DELETE FROM event_other_revenues WHERE id = $1 AND event_id = $2 RETURNING id', [
+    revenueId,
+    eventId,
+  ])
+  if (result.rows.length === 0) throw new SettlementError('Other revenue not found', 404)
+}
+
 async function assertNotSettled(eventId: string) {
   const settled = await query('SELECT 1 FROM event_settlements WHERE event_id = $1', [eventId])
   if (settled.rows.length) throw new SettlementError('This event is already settled', 409)
@@ -215,12 +262,13 @@ export async function approveSettlement(eventId: string, userId: string) {
     await client.query('BEGIN')
     const inserted = await client.query(
       `INSERT INTO event_settlements
-         (event_id, revenue, costs, gross_profit, pct, used_count, per_ticket_value, captain_pool, approved_by)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+         (event_id, revenue, other_revenue, costs, gross_profit, pct, used_count, per_ticket_value, captain_pool, approved_by)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
        ON CONFLICT (event_id) DO NOTHING RETURNING event_id`,
       [
         eventId,
         breakdown.revenue,
+        breakdown.otherRevenue,
         breakdown.costs,
         breakdown.grossProfit,
         breakdown.pct,

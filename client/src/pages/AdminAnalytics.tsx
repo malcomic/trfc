@@ -267,6 +267,7 @@ export default function AdminAnalytics() {
         'Ticket Revenue': s?.ticketRevenue,
         'Equipment Revenue': s?.equipmentRevenue,
         'Medal Revenue': s?.medalRevenue,
+        'Other Revenue': s?.otherRevenue,
         'Total Orders': s?.totalOrders,
         'Payment Success Rate': `${s?.paymentSuccessRate}%`,
         'Total Users': userStats.data?.total,
@@ -325,7 +326,7 @@ export default function AdminAnalytics() {
 
   const trends = summary.data?.trends
   const revenueSubtitle = summary.data
-    ? `Shop ${summary.data.orderRevenue.toLocaleString()} · Tickets ${summary.data.ticketRevenue.toLocaleString()} · Hire ${summary.data.equipmentRevenue.toLocaleString()} · Medals ${summary.data.medalRevenue.toLocaleString()}`
+    ? `Shop ${summary.data.orderRevenue.toLocaleString()} · Tickets ${summary.data.ticketRevenue.toLocaleString()} · Hire ${summary.data.equipmentRevenue.toLocaleString()} · Medals ${summary.data.medalRevenue.toLocaleString()} · Other ${(summary.data.otherRevenue ?? 0).toLocaleString()}`
     : undefined
 
   return (

@@ -36,6 +36,24 @@ async function queryPaidSum(
   return parseFloat(result.rows[0].total)
 }
 
+/** Sum amounts with no payment status (e.g. off-site event other revenue). */
+async function queryAmountSum(
+  amountExpr: string,
+  fromAndJoins: string,
+  createdAtCol: string,
+  range: AnalyticsDateRange,
+  previous = false
+): Promise<number> {
+  const { clause, params: dateParams } = dateRangeSql(createdAtCol, range, 1, { previous })
+  const result = await pool.query(
+    `SELECT COALESCE(SUM(${amountExpr}), 0) as total
+     FROM ${fromAndJoins}
+     WHERE 1=1${clause}`,
+    dateParams
+  )
+  return parseFloat(result.rows[0].total)
+}
+
 async function queryCount(
   fromAndJoins: string,
   createdAtCol: string,
@@ -75,10 +93,12 @@ export const analyticsController = {
         ticketRevenue,
         hireRevenue,
         medalRevenue,
+        otherRevenue,
         prevOrderRevenue,
         prevTicketRevenue,
         prevHireRevenue,
         prevMedalRevenue,
+        prevOtherRevenue,
         totalOrders,
         paidOrders,
         prevTotalOrders,
@@ -111,6 +131,7 @@ export const analyticsController = {
           'p.created_at',
           range
         ),
+        queryAmountSum('amount', 'event_other_revenues', 'created_at', range),
         queryPaidSum('total_amount', 'orders', 'created_at', range, true),
         queryPaidSum(
           'COALESCE(t.unit_price, ett.price, e.price)',
@@ -127,6 +148,7 @@ export const analyticsController = {
           range,
           true
         ),
+        queryAmountSum('amount', 'event_other_revenues', 'created_at', range, true),
         queryCount('orders', 'created_at', range),
         queryCount('orders', 'created_at', range, 'paid'),
         queryCount('orders', 'created_at', range, undefined, true),
@@ -146,9 +168,9 @@ export const analyticsController = {
         pool.query('SELECT COUNT(*) as total FROM users').then((r) => parseInt(r.rows[0].total)),
       ])
 
-      const periodRevenue = orderRevenue + ticketRevenue + hireRevenue + medalRevenue
+      const periodRevenue = orderRevenue + ticketRevenue + hireRevenue + medalRevenue + otherRevenue
       const prevPeriodRevenue =
-        prevOrderRevenue + prevTicketRevenue + prevHireRevenue + prevMedalRevenue
+        prevOrderRevenue + prevTicketRevenue + prevHireRevenue + prevMedalRevenue + prevOtherRevenue
 
       const paymentTotal = totalOrders + ticketCount + hireCount + medalCount
       const paymentPaid = paidOrders + paidTickets + paidHires + paidMedals
@@ -171,6 +193,7 @@ export const analyticsController = {
         ticketRevenue: parseFloat(ticketRevenue.toFixed(2)),
         equipmentRevenue: parseFloat(hireRevenue.toFixed(2)),
         medalRevenue: parseFloat(medalRevenue.toFixed(2)),
+        otherRevenue: parseFloat(otherRevenue.toFixed(2)),
         totalOrders,
         paidOrders,
         paymentSuccessRate: parseFloat(paymentSuccessRate.toFixed(1)),
@@ -194,7 +217,7 @@ export const analyticsController = {
     try {
       const range = parseAnalyticsDateRange(req.query)
 
-      const [orders, tickets, hires, medals] = await Promise.all([
+      const [orders, tickets, hires, medals, other] = await Promise.all([
         (async () => {
           const d = dateRangeSql('created_at', range, 2)
           const r = await pool.query(
@@ -250,13 +273,26 @@ export const analyticsController = {
           )
           return r.rows
         })(),
+        (async () => {
+          const d = dateRangeSql('created_at', range, 1)
+          const r = await pool.query(
+            `SELECT DATE_TRUNC('day', created_at) as date,
+                    COALESCE(SUM(amount), 0) as revenue,
+                    COUNT(*) as txns
+             FROM event_other_revenues
+             WHERE 1=1${d.clause}
+             GROUP BY DATE_TRUNC('day', created_at)`,
+            d.params
+          )
+          return r.rows
+        })(),
       ])
 
       type DayAgg = {
         date: string
         revenue: number
         transactions: number
-        bySource: { shop: number; tickets: number; hire: number; medals: number }
+        bySource: { shop: number; tickets: number; hire: number; medals: number; other: number }
       }
       const byDay = new Map<string, DayAgg>()
 
@@ -267,7 +303,7 @@ export const analyticsController = {
             date: key,
             revenue: 0,
             transactions: 0,
-            bySource: { shop: 0, tickets: 0, hire: 0, medals: 0 },
+            bySource: { shop: 0, tickets: 0, hire: 0, medals: 0, other: 0 },
           })
         }
         return byDay.get(key)!
@@ -301,6 +337,13 @@ export const analyticsController = {
         d.transactions += parseInt(row.txns)
         d.bySource.medals += rev
       }
+      for (const row of other) {
+        const d = ensure(row.date)
+        const rev = parseFloat(row.revenue)
+        d.revenue += rev
+        d.transactions += parseInt(row.txns)
+        d.bySource.other += rev
+      }
 
       return res.json(
         Array.from(byDay.values())
@@ -314,6 +357,7 @@ export const analyticsController = {
               tickets: parseFloat(d.bySource.tickets.toFixed(2)),
               hire: parseFloat(d.bySource.hire.toFixed(2)),
               medals: parseFloat(d.bySource.medals.toFixed(2)),
+              other: parseFloat(d.bySource.other.toFixed(2)),
             },
           }))
       )
@@ -403,6 +447,7 @@ export const analyticsController = {
       const limit = parseInt(req.query.limit as string) || 10
       const d = dateRangeSql('t.created_at', range, 2)
 
+      const otherDate = dateRangeSql('o.created_at', range, d.nextIndex)
       const result = await pool.query(
         `SELECT
           e.id,
@@ -412,15 +457,19 @@ export const analyticsController = {
           COALESCE(MIN(COALESCE(t.unit_price, ett.price, e.price)),
             (SELECT MIN(price) FROM event_ticket_types WHERE event_id = e.id AND is_active = true),
             e.price) as ticket_price,
-          COALESCE(SUM(COALESCE(t.unit_price, ett.price, e.price)), 0) as revenue,
+          COALESCE(SUM(COALESCE(t.unit_price, ett.price, e.price)), 0)
+            + COALESCE((
+                SELECT SUM(o.amount) FROM event_other_revenues o
+                WHERE o.event_id = e.id${otherDate.clause}
+              ), 0) as revenue,
           e.event_date
         FROM events e
         LEFT JOIN tickets t ON e.id = t.event_id AND t.payment_status = $1${d.clause}
         LEFT JOIN event_ticket_types ett ON t.ticket_type_id = ett.id
         GROUP BY e.id, e.title, e.capacity, e.price, e.event_date
         ORDER BY tickets_sold DESC
-        LIMIT $${d.nextIndex}`,
-        ['paid', ...d.params, limit]
+        LIMIT $${otherDate.nextIndex}`,
+        ['paid', ...d.params, ...otherDate.params, limit]
       )
 
       return res.json(

@@ -7,7 +7,7 @@ import { DEFAULT_COHORT_START } from '../../content/finder/goalWindow'
 export const DECEMBER_BONUS_VALUE_KSH = 40491
 
 const inputClass =
-  'w-full min-h-12 px-3.5 rounded-[10px] border-[1.5px] border-black/10 bg-white text-night font-barlow text-[15px] outline-none focus:border-cta'
+  'w-full min-h-12 px-3.5 rounded-[10px] border-[1.5px] border-black/10 bg-white text-night font-barlow text-[16px] outline-none focus:border-cta'
 
 export type FinderPayMethod = 'mpesa' | 'card' | 'airtel'
 
@@ -53,20 +53,20 @@ export default function FinderCheckout({
   return (
     <div className="w-full space-y-3.5">
       <div className="rounded-xl bg-black/[0.06] p-3.5 space-y-2">
-        <div className="flex justify-between gap-2.5 text-sm">
+        <div className="flex justify-between gap-2.5 text-[15px]">
           <span className="font-semibold text-night">
             {program.name}, {program.weekCount} weeks
           </span>
           <span className="font-bold text-night shrink-0">{formatKsh(price)}</span>
         </div>
-        <div className="text-xs text-fog leading-snug">
+        <div className="text-[13px] text-fog leading-snug">
           Starts {starts}. Includes all {openCount || 6} December bonuses, worth{' '}
           {formatKsh(DECEMBER_BONUS_VALUE_KSH)}.
         </div>
       </div>
 
       <label className="block space-y-1.5">
-        <span className="text-xs text-fog">Full name</span>
+        <span className="text-[13px] text-fog">Full name</span>
         <input
           className={inputClass}
           value={name}
@@ -75,7 +75,7 @@ export default function FinderCheckout({
         />
       </label>
       <label className="block space-y-1.5">
-        <span className="text-xs text-fog">Phone number</span>
+        <span className="text-[13px] text-fog">Phone number</span>
         <input
           className={inputClass}
           value={phone}
@@ -86,7 +86,7 @@ export default function FinderCheckout({
         />
       </label>
       <label className="block space-y-1.5">
-        <span className="text-xs text-fog">Email</span>
+        <span className="text-[13px] text-fog">Email</span>
         <input
           className={inputClass}
           value={email}
@@ -97,7 +97,7 @@ export default function FinderCheckout({
         />
       </label>
 
-      <div className="text-[13px] font-semibold text-night pt-0.5">How would you like to pay?</div>
+      <div className="text-[15px] font-semibold text-night pt-0.5">How would you like to pay?</div>
       <div className="space-y-2">
         {methods.map((m) => {
           const selected = method === m.id
@@ -124,8 +124,8 @@ export default function FinderCheckout({
                 {selected && <span className="w-2 h-2 rounded-full bg-cta" />}
               </span>
               <span className="flex-1 min-w-0">
-                <span className="block text-[15px] font-semibold text-night">{m.title}</span>
-                <span className="block text-xs text-fog">{m.sub}</span>
+                <span className="block text-[16px] font-semibold text-night">{m.title}</span>
+                <span className="block text-[13px] text-fog">{m.sub}</span>
               </span>
             </button>
           )

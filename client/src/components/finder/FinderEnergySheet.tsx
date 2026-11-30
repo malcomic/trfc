@@ -29,7 +29,7 @@ export default function FinderEnergySheet({
           <path d="M13 2L4 14h7l-1 8 9-12h-7z" />
         </svg>
       </div>
-      <div className="text-[15px] font-bold leading-snug text-night">{question}</div>
+      <div className="text-[16px] font-bold leading-snug text-night">{question}</div>
       <div className="w-full">
         <ChoiceList options={options} value={value} onPick={onPick} />
       </div>

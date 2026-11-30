@@ -58,19 +58,19 @@ export default function FinderMpesaWaiting({
           <path d="M11 18h2" />
         </svg>
       </div>
-      <p className="m-0 text-sm leading-relaxed text-fog">
+      <p className="m-0 text-[15px] leading-relaxed text-fog">
         We sent an M-PESA request for{' '}
         <b className="text-night">{formatKsh(amount)}</b> to {maskPhoneDisplay(phone)}. Enter your
         M-PESA PIN to finish.
       </p>
-      <div className="bg-black/[0.06] rounded-[10px] px-4 py-2.5 text-[13px] text-fog">
+      <div className="bg-black/[0.06] rounded-[10px] px-4 py-2.5 text-[14px] text-fog">
         Waiting for payment… <b className="text-night tabular-nums">{timer}</b>
       </div>
-      <p className="m-0 text-xs text-fog">No prompt? Check your phone is on, then try again.</p>
+      <p className="m-0 text-[13px] text-fog">No prompt? Check your phone is on, then try again.</p>
       <button
         type="button"
         onClick={onPromptMissing}
-        className="text-[13px] text-fog bg-transparent border-0 cursor-pointer min-h-8"
+        className="text-[14px] text-fog bg-transparent border-0 cursor-pointer min-h-8"
       >
         The prompt did not come
       </button>

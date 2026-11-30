@@ -182,6 +182,9 @@ export interface SettlementLine {
 }
 
 export interface SettlementBreakdown {
+  ticketRevenue: number;
+  otherRevenue: number;
+  /** Ticket earnings + other revenue. */
   revenue: number;
   costs: number;
   grossProfit: number;
@@ -194,6 +197,7 @@ export interface SettlementBreakdown {
 
 export interface SavedSettlement {
   revenue: number;
+  other_revenue: number;
   costs: number;
   gross_profit: number;
   pct: number;
@@ -207,10 +211,18 @@ export interface SavedSettlement {
   lines: SettlementLine[];
 }
 
+export interface EventSettlementLineItem {
+  id: string;
+  label: string;
+  amount: number;
+  created_at: string;
+}
+
 export interface EventSettlementView {
   event: { id: string; title: string; starts_at: string; cancelled: boolean };
   enabled: boolean;
-  costs: { id: string; label: string; amount: number; created_at: string }[];
+  costs: EventSettlementLineItem[];
+  otherRevenues: EventSettlementLineItem[];
   preview: SettlementBreakdown | null;
   settlement: SavedSettlement | null;
 }
@@ -223,6 +235,12 @@ export const addEventCost = async (id: string, data: { label: string; amount: nu
 
 export const removeEventCost = async (id: string, costId: string) =>
   (await api.delete(`/admin/events/${id}/costs/${costId}`)).data;
+
+export const addEventOtherRevenue = async (id: string, data: { label: string; amount: number }) =>
+  (await api.post(`/admin/events/${id}/other-revenues`, data)).data;
+
+export const removeEventOtherRevenue = async (id: string, revenueId: string) =>
+  (await api.delete(`/admin/events/${id}/other-revenues/${revenueId}`)).data;
 
 export const approveEventSettlement = async (id: string): Promise<EventSettlementView> =>
   (await api.post(`/admin/events/${id}/settlement/approve`)).data;
