@@ -5,6 +5,7 @@ import { resolveResultSlides } from '../content/finder/storySlides'
 import { createFinderAccount, createFinderCheckout } from '../api/finder'
 import { initiateSTKPush } from '../api/payments'
 import { enrollProgram } from '../api/programs'
+import { joinErrorCode, joinErrorMessage } from '../utils/joinError'
 import { ChoiceList, MultiChoiceList } from '../components/finder/ChoiceList'
 import DateOrSkip from '../components/finder/DateOrSkip'
 import FinderBuildingProgress from '../components/finder/FinderBuildingProgress'
@@ -100,6 +101,7 @@ export default function FinderFlow() {
     return d ? (['Main', d.stepId].filter((v, i, a) => a.indexOf(v) === i) as FinderStepId[]) : ['Main']
   })
   const [bodyImages, setBodyImages] = useState<SiteImages>({})
+  const [buildingDone, setBuildingDone] = useState(false)
   const [catalog, setCatalog] = useState<CatalogProgram[]>([])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -321,7 +323,7 @@ export default function FinderFlow() {
       clearFinderDraft()
       navigate('/dashboard', { state: { joined: program.id, joinedName: program.name } })
     } catch (err: any) {
-      setError(err?.response?.data?.error || 'Could not enroll')
+      setError(joinErrorMessage(err, 'Could not enroll'))
     } finally {
       setBusy(false)
     }
@@ -392,6 +394,11 @@ export default function FinderFlow() {
       })
       go('MpesaWaiting')
     } catch (err: any) {
+      if (joinErrorCode(err)) {
+        // The program cannot take this member right now. That is not a payment failure, so stay on checkout.
+        setError(joinErrorMessage(err, 'Could not start checkout'))
+        return
+      }
       setError(
         err?.response?.data?.error ||
           err?.response?.data?.customerMessage ||
@@ -495,6 +502,9 @@ export default function FinderFlow() {
         return !!answers.energyWhen
       case 'Building3':
         return !!answers.energyDays
+      case 'Building4':
+        // The last bars must finish first so the calculation is actually seen.
+        return buildingDone
       case 'Photo':
       case 'Target':
         return true
@@ -744,7 +754,7 @@ export default function FinderFlow() {
       case 'Building':
         return (
           <div className="relative w-full min-h-[520px] pb-64">
-            <FinderBuildingProgress stepId="Building" programName={match?.program.name} />
+            <FinderBuildingProgress key="building" stepId="Building" programName={match?.program.name} />
             <FinderEnergySheet
               question={BUILDING_SHEET_QUESTIONS.Building}
               options={ENERGY_WORKOUT_OPTIONS}
@@ -756,7 +766,7 @@ export default function FinderFlow() {
       case 'Building2':
         return (
           <div className="relative w-full min-h-[520px] pb-64">
-            <FinderBuildingProgress stepId="Building2" programName={match?.program.name} />
+            <FinderBuildingProgress key="building" stepId="Building2" programName={match?.program.name} />
             <FinderEnergySheet
               question={BUILDING_SHEET_QUESTIONS.Building2}
               options={ENERGY_WHEN_OPTIONS}
@@ -768,7 +778,7 @@ export default function FinderFlow() {
       case 'Building3':
         return (
           <div className="relative w-full min-h-[520px] pb-64">
-            <FinderBuildingProgress stepId="Building3" programName={match?.program.name} />
+            <FinderBuildingProgress key="building" stepId="Building3" programName={match?.program.name} />
             <FinderEnergySheet
               question={BUILDING_SHEET_QUESTIONS.Building3}
               options={ENERGY_DAYS_OPTIONS}
@@ -780,7 +790,12 @@ export default function FinderFlow() {
       case 'Building4':
         return (
           <div className="w-full">
-            <FinderBuildingProgress stepId="Building4" programName={match?.program.name} />
+            <FinderBuildingProgress
+              key="building"
+              stepId="Building4"
+              programName={match?.program.name}
+              onComplete={() => setBuildingDone(true)}
+            />
           </div>
         )
       case 'Chart':

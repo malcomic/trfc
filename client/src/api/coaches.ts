@@ -4,6 +4,31 @@ export type ReviewStatus = 'reviewed' | 'needs_clarification' | 'flagged'
 export type ReviewActivityType = 'session' | 'checkin'
 export type EngagementStatus = 'on_track' | 'needs_attention' | 'inactive' | 'completed'
 
+export type MemberStage = 'registered' | 'active' | 'frozen' | 'finished' | 'dropped'
+export type MemberGender = 'woman' | 'man'
+
+export const STAGE_LABELS: Record<MemberStage, string> = {
+  registered: 'Registered',
+  active: 'Active',
+  frozen: 'Frozen',
+  finished: 'Finished',
+  dropped: 'Dropped',
+}
+
+export const GENDER_LABELS: Record<MemberGender, string> = { woman: 'Women', man: 'Men' }
+
+export interface CoachBatchRef {
+  id: string
+  name: string
+  startDate: string
+  graduationDate: string | null
+}
+
+export interface CoachPlaces {
+  used: number
+  limit: number
+}
+
 export const ENGAGEMENT_STATUS_LABELS: Record<EngagementStatus, string> = {
   on_track: 'On Track',
   needs_attention: 'Needs Attention',
@@ -17,6 +42,7 @@ export const ENGAGEMENT_REASON_LABELS: Record<string, string> = {
   calendar_lag: 'Behind calendar pace',
   missed_sessions: 'Missed sessions from earlier weeks',
   stuck_start: 'Enrolled but no sessions started',
+  quiet_7d: 'Quiet for 7+ days',
 }
 
 export interface CoachMe {
@@ -38,11 +64,23 @@ export interface CoachProgramSummary {
   status: string
   assignedAt: string
   enrolledCount: number
+  /** Places this program uses out of the coach's limit. */
+  placesUsed?: number
+  currentBatch?: (CoachBatchRef & { enrolClosesOn: string }) | null
+  nextBatch?: (CoachBatchRef & { enrolClosesOn: string }) | null
 }
 
 export interface CoachRosterParticipant {
   id: string
   name: string
+  gender?: MemberGender | null
+  stage?: MemberStage
+  /** Active, but nothing sent for 7 days or more. */
+  quiet?: boolean
+  batch?: CoachBatchRef | null
+  frozenUntil?: string | null
+  lastCoachMessageAt?: string | null
+  lastMemberMessageAt?: string | null
   enrolledAt: string
   status: string
   currentWeek: number
@@ -68,6 +106,12 @@ export interface CoachProgramDetail {
   durationLabel: string | null
   totalWeeks: number
   enrolledCount: number
+  counts?: {
+    byStage: Record<MemberStage, number>
+    byGender: { woman: number; man: number; unknown: number }
+    quiet: number
+  }
+  places?: CoachPlaces & { inThisProgram: number }
   participants: CoachRosterParticipant[]
 }
 
@@ -106,6 +150,11 @@ export interface EngagementAttentionItem {
 export interface CoachParticipantDetail {
   id: string
   name: string
+  gender?: MemberGender | null
+  stage?: MemberStage | null
+  quiet?: boolean
+  batch?: CoachBatchRef | null
+  frozenUntil?: string | null
   program: { id: string; slug: string; name: string }
   enrolledAt: string
   enrollmentStatus: string
@@ -175,8 +224,51 @@ export async function getCoachMe(): Promise<CoachMe> {
   return (await api.get<CoachMe>('/coaches/me')).data
 }
 
+export async function getCoachProgramsWithPlaces(): Promise<{ places: CoachPlaces; programs: CoachProgramSummary[] }> {
+  return (await api.get<{ places: CoachPlaces; programs: CoachProgramSummary[] }>('/coaches/me/programs')).data
+}
+
 export async function listCoachPrograms(): Promise<CoachProgramSummary[]> {
-  return (await api.get<{ programs: CoachProgramSummary[] }>('/coaches/me/programs')).data.programs
+  return (await getCoachProgramsWithPlaces()).programs
+}
+
+export interface OverviewMember {
+  participantId: string
+  participantName: string
+  programId: string
+  programSlug: string
+  programName: string
+  stage: MemberStage
+  gender: MemberGender | null
+}
+
+export interface CoachOverview {
+  places: CoachPlaces & { byProgram: Record<string, number> }
+  members: {
+    total: number
+    active: number
+    byStage: Record<MemberStage, number>
+    byGender: { woman: number; man: number; unknown: number }
+    quiet: number
+  }
+  replyTime: {
+    averageHours: number | null
+    targetHours: number
+    repliedCount: number
+    withinTargetCount: number
+    overdueCount: number
+    waitingCount: number
+  }
+  checkins: { due: number; done: number }
+  lists: {
+    newThisWeek: (OverviewMember & { enrolledAt: string })[]
+    quiet: (OverviewMember & { daysSinceActivity: number })[]
+    notMessaged: (OverviewMember & { daysSinceCoachMessage: number })[]
+  }
+}
+
+export async function getCoachOverview(): Promise<CoachOverview> {
+  return (await api.get<CoachOverview>('/coaches/me/overview')).data
 }
 
 export async function getCoachProgram(program: string): Promise<CoachProgramDetail> {

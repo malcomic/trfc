@@ -39,6 +39,7 @@ import {
 import { getAdminSignups } from '../controllers/signupsController.js'
 import * as reachOut from '../controllers/reachOutController.js'
 import * as programs from '../controllers/adminProgramsController.js'
+import * as batches from '../controllers/adminBatchesController.js'
 import * as hiring from '../controllers/adminHiringController.js'
 import * as adminCoaches from '../controllers/adminCoachesController.js'
 import * as membership from '../controllers/adminMembershipController.js'
@@ -195,6 +196,10 @@ router.post('/programs/:id/archive', programs.archiveProgram)
 router.post('/programs/:id/unarchive', programs.unarchiveProgram)
 router.get('/programs/:id/versions', programs.listProgramVersions)
 router.post('/programs/:id/versions/:versionId/restore', programs.restoreProgramVersion)
+router.get('/programs/:id/batches', batches.listBatches)
+router.post('/programs/:id/batches', batches.createBatch)
+router.put('/programs/:id/batches/:batchId', batches.updateBatch)
+router.post('/programs/:id/batches/:batchId/cancel', batches.cancelBatch)
 
 router.get('/policies', policies.adminListPolicies)
 router.post('/policies', policies.adminCreateDraft)

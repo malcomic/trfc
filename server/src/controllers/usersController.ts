@@ -6,6 +6,7 @@ import { CaptainChangeError, changeMyCaptain, getCaptainOptions } from '../utils
 import { deleteMemberAnswers, getMemberAnswers, parseAnswers, saveMemberAnswers } from '../utils/memberAnswers.js';
 import { loadProgress } from '../utils/programProgress.js';
 import { membershipDashboardExtras } from '../utils/membership.js';
+import { nairobiToday } from '../utils/nairobiDate.js';
 
 const USER_FIELDS = 'id, name, email, phone, role, created_at';
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -86,7 +87,7 @@ export const getMyDashboard = async (req: Request, res: Response) => {
   try {
     const userId = req.user!.id;
     const profile = await query(
-      `SELECT id, name, email, phone, whatsapp, marketing_opt_in, role, created_at, member_until, avatar_url,
+      `SELECT id, name, email, phone, whatsapp, marketing_opt_in, role, created_at, member_until, avatar_url, gender,
               google_id IS NOT NULL AS google_linked, password_hash IS NOT NULL AS has_password
        FROM users WHERE id = $1`,
       [userId]
@@ -163,8 +164,12 @@ export const getMyDashboard = async (req: Request, res: Response) => {
               name: programRow.name ?? programRow.program,
               enrolled_at: programRow.enrolled_at,
               currentWeek: progress.currentWeek,
+              openWeek: progress.openWeek,
               totalWeeks: progress.totalWeeks,
               graduated: progress.graduated,
+              batch: progress.batch,
+              nextWeekOpensOn: progress.nextWeekOpensOn,
+              frozenUntil: progress.frozenUntil,
               thisWeekDone: progress.completed
                 .filter((c) => c.week === progress.currentWeek && c.done)
                 .map((c) => c.day),
@@ -241,15 +246,11 @@ export interface CalendarRow {
 
 const DAY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const MAX_CALENDAR_DAYS = 400;
-const NAIROBI_OFFSET_MS = 3 * 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 const dayString = (date: Date) => date.toISOString().slice(0, 10);
 
-/** Today's date in Nairobi (UTC+3, no daylight saving) as YYYY-MM-DD. */
-export function nairobiToday(now: Date = new Date()): string {
-  return dayString(new Date(now.getTime() + NAIROBI_OFFSET_MS));
-}
+export { nairobiToday };
 
 function parseDay(value: unknown): Date | null {
   if (typeof value !== 'string' || !DAY_PATTERN.test(value)) return null;

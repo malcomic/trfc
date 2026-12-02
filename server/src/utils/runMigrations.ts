@@ -2282,6 +2282,70 @@ const MIGRATIONS: { name: string; sql: string }[] = [
       );
     `,
   },
+  {
+    name: '082_gender_batches_freeze',
+    sql: `
+      -- Gender decides which coach group (women's or men's) a member joins.
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS gender VARCHAR(5);
+      ALTER TABLE users DROP CONSTRAINT IF EXISTS users_gender_check;
+      ALTER TABLE users ADD CONSTRAINT users_gender_check CHECK (gender IS NULL OR gender IN ('woman', 'man'));
+
+      -- Fill gender from finder answers where the member already gave them.
+      UPDATE users u
+      SET gender = CASE s.sex WHEN 'women' THEN 'woman' WHEN 'men' THEN 'man' END
+      FROM (
+        SELECT DISTINCT ON (user_id) user_id, quiz_answers #>> '{answers,sex}' AS sex
+        FROM program_enrollments
+        WHERE quiz_answers IS NOT NULL AND quiz_answers #>> '{answers,sex}' IN ('women', 'men')
+        ORDER BY user_id, enrolled_at DESC
+      ) s
+      WHERE u.id = s.user_id AND u.gender IS NULL;
+
+      -- Monthly batches: weeks open on set dates, one at a time.
+      CREATE TABLE IF NOT EXISTS program_batches (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        program_id VARCHAR(40) NOT NULL REFERENCES programs(id) ON DELETE CASCADE,
+        name VARCHAR(80) NOT NULL,
+        start_date DATE NOT NULL,
+        enrol_closes_on DATE NOT NULL,
+        graduation_date DATE,
+        status VARCHAR(12) NOT NULL DEFAULT 'scheduled' CHECK (status IN ('scheduled', 'cancelled')),
+        created_by UUID REFERENCES users(id) ON DELETE SET NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        CONSTRAINT program_batches_close_before_start CHECK (enrol_closes_on <= start_date)
+      );
+      CREATE INDEX IF NOT EXISTS idx_program_batches_program ON program_batches(program_id, start_date);
+
+      CREATE TABLE IF NOT EXISTS program_batch_weeks (
+        batch_id UUID NOT NULL REFERENCES program_batches(id) ON DELETE CASCADE,
+        week INT NOT NULL CHECK (week > 0),
+        opens_on DATE NOT NULL,
+        PRIMARY KEY (batch_id, week)
+      );
+
+      -- Members enrolled before batches existed keep batch_id NULL and stay on the check-in-only rule.
+      ALTER TABLE program_enrollments
+        ADD COLUMN IF NOT EXISTS batch_id UUID REFERENCES program_batches(id) ON DELETE SET NULL;
+      CREATE INDEX IF NOT EXISTS idx_program_enrollments_batch ON program_enrollments(batch_id) WHERE batch_id IS NOT NULL;
+
+      ALTER TABLE signups
+        ADD COLUMN IF NOT EXISTS batch_id UUID REFERENCES program_batches(id) ON DELETE SET NULL;
+
+      -- One whole-week freeze per program enrolment, started by the member.
+      CREATE TABLE IF NOT EXISTS program_freezes (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        enrollment_id UUID NOT NULL UNIQUE REFERENCES program_enrollments(id) ON DELETE CASCADE,
+        user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        program VARCHAR(40) NOT NULL,
+        starts_on DATE NOT NULL,
+        ends_on DATE NOT NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        CONSTRAINT program_freezes_window CHECK (ends_on > starts_on)
+      );
+      CREATE INDEX IF NOT EXISTS idx_program_freezes_user ON program_freezes(user_id, program);
+    `,
+  },
 ]
 
 export async function runMigrations() {

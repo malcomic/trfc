@@ -8,6 +8,7 @@ export interface ProgramEnrollment {
   status: string;
   amount: number;
   enrolled_at: string;
+  batch?: { id: string; name: string; startDate: string; graduationDate: string | null } | null;
 }
 
 export interface EnrollQuizAnswers {
@@ -22,9 +23,10 @@ export type EnrollQuizPayload =
 
 export const enrollProgram = async (
   program: ProgramId,
-  quizAnswers?: EnrollQuizPayload | null
+  quizAnswers?: EnrollQuizPayload | null,
+  gender?: 'woman' | 'man'
 ): Promise<ProgramEnrollment> => {
-  const response = await api.post('/programs/enroll', { program, quizAnswers: quizAnswers ?? undefined });
+  const response = await api.post('/programs/enroll', { program, quizAnswers: quizAnswers ?? undefined, gender });
   return response.data;
 };
 
@@ -63,6 +65,14 @@ export interface ProgramProgress {
   completed: CompletedDay[];
   checkedInWeeks: number[];
   graduated: boolean;
+  /** Highest week the member can use. Behind currentWeek while a batch week has not opened. */
+  openWeek?: number;
+  batch?: { id: string; name: string; startDate: string; graduationDate: string | null } | null;
+  /** Set when the member is waiting on a date, not on a check-in. */
+  nextWeekOpensOn?: string | null;
+  freeze?: { startsOn: string; endsOn: string } | null;
+  /** Set only while the freeze is running. */
+  frozenUntil?: string | null;
 }
 
 export interface PlanWeekSummary {
@@ -212,3 +222,21 @@ export const getProgramMessagesUnreadCount = async (program: ProgramId): Promise
   const response = await api.get<{ count: number }>(`/programs/${program}/messages/unread-count`)
   return response.data.count
 }
+
+export interface FreezeStatus {
+  canFreeze: boolean;
+  reason: string | null;
+  message: string | null;
+  freeze: { startsOn: string; endsOn: string } | null;
+  frozenNow: boolean;
+}
+
+export const getProgramFreeze = async (program: ProgramId): Promise<FreezeStatus> => {
+  const response = await api.get(`/programs/${program}/freeze`);
+  return response.data;
+};
+
+export const startProgramFreeze = async (program: ProgramId): Promise<FreezeStatus> => {
+  const response = await api.post(`/programs/${program}/freeze`);
+  return response.data;
+};

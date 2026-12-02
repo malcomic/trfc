@@ -21,8 +21,34 @@ const PROGRAMS: Record<string, { id: string; slug: string; status: string; price
 const insertCalls = () =>
   vi.mocked(query).mock.calls.filter(([sql]) => String(sql).includes('INSERT INTO program_enrollments')) as any[]
 
-function routeQueries(inserted: Record<string, unknown> = {}) {
+interface Scenario {
+  inserted?: Record<string, unknown>
+  /** Gender saved on the member. Null means they have not picked one. */
+  gender?: 'woman' | 'man' | null
+  batches?: { id: string; start: string; closes: string }[]
+}
+
+function routeQueries(inserted: Record<string, unknown> = {}, scenario: Scenario = {}) {
+  const gender = scenario.gender === undefined ? 'woman' : scenario.gender
   vi.mocked(query).mockImplementation((async (sql: string, params: any[] = []) => {
+    if (sql.includes('SELECT gender FROM users')) return { rows: [{ gender }] }
+    if (sql.includes('FROM program_batches b') && !sql.includes('program_batch_weeks')) {
+      return {
+        rows: (scenario.batches ?? [])
+          .filter((b) => !Array.isArray(params[0]) || params[0].includes(b.id))
+          .map((b) => ({
+          id: b.id,
+          program_id: 'foundations',
+          name: `Batch ${b.id}`,
+          status: 'scheduled',
+          start_date: b.start,
+          enrol_closes_on: b.closes,
+          graduation_date: null,
+        })),
+      }
+    }
+    if (sql.includes('FROM program_batch_weeks')) return { rows: [] }
+
     if (sql.includes('FROM programs WHERE id = $1 OR slug = $1')) {
       const p = Object.values(PROGRAMS).find((x) => x.id === params[0] || x.slug === params[0])
       return { rows: p ? [{ ...p, name: p.id, is_core: true, sort_order: 1 }] : [] }
@@ -47,10 +73,10 @@ describe('enrollProgram', () => {
     const res = makeRes()
     await enrollProgram(makeReq({ program: 'foundations' }), res)
     expect(res.status).toHaveBeenCalledWith(201)
-    expect(res.json).toHaveBeenCalledWith(row)
+    expect(res.json).toHaveBeenCalledWith({ ...row, batch: null })
     const [sql, params] = insertCalls()[0]
     expect(sql).toContain('ON CONFLICT (user_id, program)')
-    expect(params).toEqual([USER_ID, 'foundations', null])
+    expect(params).toEqual([USER_ID, 'foundations', null, null])
   })
 
   it('accepts the slug and stores the program id', async () => {
@@ -92,6 +118,43 @@ describe('enrollProgram', () => {
     )
     const [, params] = insertCalls()[0]
     expect(JSON.parse(params[2])).toEqual({ goal: 'move', experience: 'none', days: 'few' })
+  })
+
+  it('asks for Women or Men when the member has not chosen one', async () => {
+    routeQueries({}, { gender: null })
+    const res = makeRes()
+    await enrollProgram(makeReq({ program: 'foundations' }), res)
+    expect(res.status).toHaveBeenCalledWith(400)
+    expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ code: 'GENDER_REQUIRED' }))
+    expect(insertCalls()).toHaveLength(0)
+  })
+
+  it('takes the gender from the finder answer when none is saved', async () => {
+    routeQueries({}, { gender: null })
+    const res = makeRes()
+    await enrollProgram(makeReq({ program: 'foundations', quizAnswers: { version: 2, answers: { sex: 'men' } } }), res)
+    expect(res.status).toHaveBeenCalledWith(201)
+    const saved = vi.mocked(query).mock.calls.find(([sql]) => String(sql).includes('UPDATE users SET gender'))
+    expect((saved as any[])[1]).toEqual(['man', USER_ID])
+  })
+
+  it('puts the member in the batch whose enrolment is open', async () => {
+    const day = new Date(Date.now() + 3 * 3600_000 + 5 * 86_400_000).toISOString().slice(0, 10)
+    routeQueries({ program: 'foundations' }, { batches: [{ id: 'b1', start: day, closes: day }] })
+    const res = makeRes()
+    await enrollProgram(makeReq({ program: 'foundations' }), res)
+    expect(res.status).toHaveBeenCalledWith(201)
+    expect(insertCalls()[0][1][3]).toBe('b1')
+    expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ batch: expect.objectContaining({ id: 'b1' }) }))
+  })
+
+  it('blocks joining when every batch has closed enrolment', async () => {
+    routeQueries({}, { batches: [{ id: 'old', start: '2020-01-10', closes: '2020-01-05' }] })
+    const res = makeRes()
+    await enrollProgram(makeReq({ program: 'foundations' }), res)
+    expect(res.status).toHaveBeenCalledWith(409)
+    expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ code: 'ENROLMENT_CLOSED' }))
+    expect(insertCalls()).toHaveLength(0)
   })
 })
 

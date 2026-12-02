@@ -2,44 +2,77 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { Loader } from 'lucide-react'
 import {
-  ENGAGEMENT_STATUS_LABELS,
+  GENDER_LABELS,
+  STAGE_LABELS,
   getCoachProgram,
   type CoachProgramDetail,
-  type EngagementStatus,
+  type CoachRosterParticipant,
+  type MemberGender,
+  type MemberStage,
 } from '../../api/coaches'
+import { formatShortDay } from '../../utils/joinError'
 
-type StatusFilter = 'all' | EngagementStatus
+type StageFilter = 'all' | MemberStage | 'quiet'
+type GenderFilter = 'all' | MemberGender
 
-const FILTERS: { value: StatusFilter; label: string }[] = [
+const STAGE_FILTERS: { value: StageFilter; label: string }[] = [
   { value: 'all', label: 'All' },
-  { value: 'on_track', label: ENGAGEMENT_STATUS_LABELS.on_track },
-  { value: 'needs_attention', label: ENGAGEMENT_STATUS_LABELS.needs_attention },
-  { value: 'inactive', label: ENGAGEMENT_STATUS_LABELS.inactive },
-  { value: 'completed', label: ENGAGEMENT_STATUS_LABELS.completed },
+  { value: 'registered', label: STAGE_LABELS.registered },
+  { value: 'active', label: STAGE_LABELS.active },
+  { value: 'quiet', label: 'Quiet' },
+  { value: 'frozen', label: STAGE_LABELS.frozen },
+  { value: 'finished', label: STAGE_LABELS.finished },
+  { value: 'dropped', label: STAGE_LABELS.dropped },
 ]
 
-function engagementRank(status: EngagementStatus): number {
-  if (status === 'inactive') return 0
-  if (status === 'needs_attention') return 1
-  if (status === 'on_track') return 2
-  return 3
+const GENDER_FILTERS: { value: GenderFilter; label: string }[] = [
+  { value: 'all', label: 'Women and men' },
+  { value: 'woman', label: GENDER_LABELS.woman },
+  { value: 'man', label: GENDER_LABELS.man },
+]
+
+/** Members who need a look come first. */
+function stageRank(p: CoachRosterParticipant): number {
+  if (p.stage === 'dropped') return 0
+  if (p.quiet) return 1
+  if (p.stage === 'active') return 2
+  if (p.stage === 'registered') return 3
+  if (p.stage === 'frozen') return 4
+  return 5
 }
 
-function engagementChip(status: EngagementStatus) {
+function stageChip(p: CoachRosterParticipant) {
+  const stage = p.stage ?? 'active'
   const tone =
-    status === 'inactive'
+    stage === 'dropped'
       ? 'bg-red-500/20 text-red-300 light:text-red-700'
-      : status === 'needs_attention'
-        ? 'bg-amber-500/20 text-amber-200 light:text-amber-800'
-        : status === 'completed'
-          ? 'bg-white/10 light:bg-black/10 text-fog light:text-fog-light'
-          : 'bg-emerald-500/20 text-emerald-200 light:text-emerald-800'
+      : stage === 'frozen'
+        ? 'bg-sky-500/20 text-sky-200 light:text-sky-800'
+        : stage === 'registered'
+          ? 'bg-violet-500/20 text-violet-200 light:text-violet-800'
+          : stage === 'finished'
+            ? 'bg-white/10 light:bg-black/10 text-fog light:text-fog-light'
+            : 'bg-emerald-500/20 text-emerald-200 light:text-emerald-800'
   return (
-    <span className={`inline-block px-2 py-0.5 text-[11px] font-barlow-condensed font-bold tracking-widest uppercase ${tone}`}>
-      {ENGAGEMENT_STATUS_LABELS[status]}
+    <span className="inline-flex flex-wrap items-center gap-1">
+      <span className={`inline-block px-2 py-0.5 text-[11px] font-barlow-condensed font-bold tracking-widest uppercase ${tone}`}>
+        {STAGE_LABELS[stage]}
+      </span>
+      {p.quiet && (
+        <span className="inline-block px-2 py-0.5 text-[11px] font-barlow-condensed font-bold tracking-widest uppercase bg-amber-500/20 text-amber-200 light:text-amber-800">
+          Quiet
+        </span>
+      )}
     </span>
   )
 }
+
+const chipButton = (selected: boolean) =>
+  `px-3 min-h-[36px] text-xs font-barlow-condensed font-bold tracking-widest uppercase border ${
+    selected
+      ? 'border-accent text-accent light:border-accent-light light:text-accent-light'
+      : 'border-white/15 light:border-black/15 text-fog light:text-fog-light'
+  }`
 
 export default function CoachProgramDetailPage() {
   const { slug = '' } = useParams()
@@ -47,7 +80,8 @@ export default function CoachProgramDetailPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [query, setQuery] = useState('')
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all')
+  const [stageFilter, setStageFilter] = useState<StageFilter>('all')
+  const [genderFilter, setGenderFilter] = useState<GenderFilter>('all')
 
   useEffect(() => {
     let cancelled = false
@@ -68,17 +102,17 @@ export default function CoachProgramDetailPage() {
     if (!data) return []
     const q = query.trim().toLowerCase()
     let rows = data.participants
-    if (statusFilter !== 'all') {
-      rows = rows.filter((p) => p.engagementStatus === statusFilter)
-    }
+    if (stageFilter === 'quiet') rows = rows.filter((p) => p.quiet)
+    else if (stageFilter !== 'all') rows = rows.filter((p) => p.stage === stageFilter)
+    if (genderFilter !== 'all') rows = rows.filter((p) => p.gender === genderFilter)
     if (q) {
       rows = rows.filter((p) => p.name.toLowerCase().includes(q))
     }
-    if (statusFilter === 'all') {
-      rows = [...rows].sort((a, b) => engagementRank(a.engagementStatus) - engagementRank(b.engagementStatus))
+    if (stageFilter === 'all') {
+      rows = [...rows].sort((a, b) => stageRank(a) - stageRank(b))
     }
     return rows
-  }, [data, query, statusFilter])
+  }, [data, query, stageFilter, genderFilter])
 
   if (loading) {
     return (
@@ -99,6 +133,8 @@ export default function CoachProgramDetailPage() {
     )
   }
 
+  const { counts, places } = data
+
   return (
     <div className="space-y-8">
       <div>
@@ -116,6 +152,20 @@ export default function CoachProgramDetailPage() {
           {data.totalWeeks} weeks · {data.enrolledCount} participant{data.enrolledCount === 1 ? '' : 's'}
           {data.durationLabel ? ` · ${data.durationLabel}` : ''}
         </p>
+        {places && (
+          <p className="m-0 mt-1 font-barlow text-sm text-fog light:text-fog-light">
+            Places used:{' '}
+            <strong className="text-chalk light:text-chalk-light">
+              {places.used} out of {places.limit}
+            </strong>
+            {places.inThisProgram !== places.used ? ` (${places.inThisProgram} in this program)` : ''}
+            {counts
+              ? ` · ${counts.byGender.woman} women · ${counts.byGender.man} men${
+                  counts.byGender.unknown ? ` · ${counts.byGender.unknown} not set` : ''
+                }`
+              : ''}
+          </p>
+        )}
         {data.objectives.length > 0 && (
           <ul className="mt-4 pl-5 font-barlow text-sm text-fog light:text-fog-light space-y-1">
             {data.objectives.slice(0, 5).map((item) => (
@@ -138,16 +188,27 @@ export default function CoachProgramDetailPage() {
             />
           </div>
           <div className="flex flex-wrap gap-2">
-            {FILTERS.map((f) => (
+            {STAGE_FILTERS.map((f) => (
               <button
                 key={f.value}
                 type="button"
-                onClick={() => setStatusFilter(f.value)}
-                className={`px-3 min-h-[36px] text-xs font-barlow-condensed font-bold tracking-widest uppercase border ${
-                  statusFilter === f.value
-                    ? 'border-accent text-accent light:border-accent-light light:text-accent-light'
-                    : 'border-white/15 light:border-black/15 text-fog light:text-fog-light'
-                }`}
+                aria-pressed={stageFilter === f.value}
+                onClick={() => setStageFilter(f.value)}
+                className={chipButton(stageFilter === f.value)}
+              >
+                {f.label}
+                {counts && f.value !== 'all' ? ` ${f.value === 'quiet' ? counts.quiet : counts.byStage[f.value]}` : ''}
+              </button>
+            ))}
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {GENDER_FILTERS.map((f) => (
+              <button
+                key={f.value}
+                type="button"
+                aria-pressed={genderFilter === f.value}
+                onClick={() => setGenderFilter(f.value)}
+                className={chipButton(genderFilter === f.value)}
               >
                 {f.label}
               </button>
@@ -163,7 +224,9 @@ export default function CoachProgramDetailPage() {
               <thead className="text-left text-fog light:text-fog-light">
                 <tr>
                   <th className="px-3 py-2 font-semibold">Name</th>
-                  <th className="px-3 py-2 font-semibold">Status</th>
+                  <th className="px-3 py-2 font-semibold">Stage</th>
+                  <th className="px-3 py-2 font-semibold">Group</th>
+                  <th className="px-3 py-2 font-semibold">Batch</th>
                   <th className="px-3 py-2 font-semibold">Enrolled</th>
                   <th className="px-3 py-2 font-semibold">Week</th>
                   <th className="px-3 py-2 font-semibold">Sessions</th>
@@ -182,7 +245,16 @@ export default function CoachProgramDetailPage() {
                         {p.name}
                       </Link>
                     </td>
-                    <td className="px-3 py-3">{engagementChip(p.engagementStatus)}</td>
+                    <td className="px-3 py-3">
+                      {stageChip(p)}
+                      {p.frozenUntil && (
+                        <span className="block text-xs text-fog light:text-fog-light mt-1">
+                          until {formatShortDay(p.frozenUntil)}
+                        </span>
+                      )}
+                    </td>
+                    <td className="px-3 py-3 text-fog light:text-fog-light">{p.gender ? GENDER_LABELS[p.gender] : '—'}</td>
+                    <td className="px-3 py-3 text-fog light:text-fog-light">{p.batch?.name ?? 'Rolling'}</td>
                     <td className="px-3 py-3 text-fog light:text-fog-light">
                       {new Date(p.enrolledAt).toLocaleDateString()}
                     </td>

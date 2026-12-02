@@ -61,6 +61,7 @@ export const updateMyProfile = async (data: {
   phone: string;
   whatsapp?: string;
   marketingOptIn?: boolean;
+  gender?: 'woman' | 'man';
 }): Promise<AuthTokens & { user: User }> => {
   const response = await api.put('/auth/me', data);
   return response.data;

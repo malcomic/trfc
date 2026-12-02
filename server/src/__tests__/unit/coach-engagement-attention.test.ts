@@ -14,13 +14,9 @@ vi.mock('../../utils/programCatalog.js', () => ({
     ],
   }),
 }))
-vi.mock('../../utils/programProgress.js', () => ({
-  loadProgress: vi.fn(),
-}))
 
 import { query } from '../../config/db.js'
 import { findProgram } from '../../utils/programCatalog.js'
-import { loadProgress } from '../../utils/programProgress.js'
 import { getEngagementAttention } from '../../controllers/coachEngagementController.js'
 
 const COACH_ID = '11111111-1111-4111-8111-111111111111'
@@ -83,37 +79,24 @@ describe('getEngagementAttention', () => {
         return { rows: [PROGRAM] }
       }
       if (sql.includes('FROM program_enrollments pe')) {
+        const base = { program: 'foundations', status: 'active', batch_id: null, gender: 'woman', freeze_starts_on: null, freeze_ends_on: null }
         return {
           rows: [
-            { id: USER_A, name: 'Quiet Runner', enrolled_at: enrolledAt, status: 'active' },
-            { id: USER_B, name: 'On Track', enrolled_at: new Date(), status: 'active' },
+            { ...base, id: 'e-a', user_id: USER_A, name: 'Quiet Runner', enrolled_at: enrolledAt },
+            { ...base, id: 'e-b', user_id: USER_B, name: 'On Track', enrolled_at: new Date() },
           ],
         }
       }
-      if (sql.includes('MAX(at) AS last_at')) {
-        return { rows: [{ user_id: USER_A, last_at: lastSession }] }
+      if (sql.includes('FROM program_session_progress')) {
+        return {
+          rows: [
+            { user_id: USER_A, program: 'foundations', cnt: 1, last_at: lastSession, done_keys: ['1:1'] },
+            { user_id: USER_B, program: 'foundations', cnt: 1, last_at: new Date(), done_keys: ['1:1'] },
+          ],
+        }
       }
       return { rows: [] }
     }) as any)
-
-    vi.mocked(loadProgress).mockImplementation(async (userId: string) => {
-      if (userId === USER_A) {
-        return {
-          currentWeek: 1,
-          totalWeeks: 3,
-          completed: [],
-          checkedInWeeks: [],
-          graduated: false,
-        }
-      }
-      return {
-        currentWeek: 1,
-        totalWeeks: 3,
-        completed: [{ week: 1, day: 1, rounds_done: 1, done: true }],
-        checkedInWeeks: [],
-        graduated: false,
-      }
-    })
 
     const res = makeRes()
     await getEngagementAttention({ user: { id: COACH_ID }, query: {} } as any, res)

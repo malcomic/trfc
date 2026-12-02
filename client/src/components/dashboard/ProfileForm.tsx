@@ -51,6 +51,7 @@ export default function ProfileForm({ profile, onSaved, notify }: ProfileFormPro
     phone: profile.phone ?? '',
     whatsapp: profile.whatsapp ?? '',
   })
+  const [gender, setGender] = useState<'woman' | 'man' | ''>(profile.gender ?? '')
   const [savingDetails, setSavingDetails] = useState(false)
   const [detailsError, setDetailsError] = useState('')
 
@@ -72,6 +73,7 @@ export default function ProfileForm({ profile, onSaved, notify }: ProfileFormPro
         email: details.email,
         phone: details.phone,
         whatsapp: details.whatsapp,
+        ...(gender ? { gender } : {}),
       })
       setTokens(token, refreshToken)
       updateUser(user)
@@ -145,6 +147,40 @@ export default function ProfileForm({ profile, onSaved, notify }: ProfileFormPro
           onChange={(e) => setDetails((d) => ({ ...d, whatsapp: e.target.value }))}
           placeholder="Leave blank to use your phone number"
         />
+        <fieldset className="border-0 p-0 m-0">
+          <legend className="font-barlow-condensed font-bold text-sm tracking-widest uppercase text-fog light:text-fog-light mb-2">
+            Group
+          </legend>
+          <div className="flex gap-2" role="radiogroup" aria-label="Group">
+            {([
+              ['woman', 'Women'],
+              ['man', 'Men'],
+            ] as const).map(([value, label]) => {
+              const selected = gender === value
+              return (
+                <button
+                  key={value}
+                  type="button"
+                  role="radio"
+                  aria-checked={selected}
+                  onClick={() => setGender(value)}
+                  className={`min-h-[44px] px-5 border font-barlow font-semibold text-sm cursor-pointer transition-colors ${
+                    selected
+                      ? 'bg-cta text-cta-ink border-cta'
+                      : 'bg-transparent text-chalk light:text-chalk-light border-mist light:border-mist-light hover:border-accent'
+                  }`}
+                >
+                  {label}
+                </button>
+              )
+            })}
+          </div>
+          <p className="mt-2 mb-0 text-sm text-fog light:text-fog-light">
+            {profile.gender
+              ? 'It decides which group you train with.'
+              : 'Needed to join a program. It decides which group you train with.'}
+          </p>
+        </fieldset>
         <p className="text-sm text-fog light:text-fog-light">
           Email choices, captain WhatsApp access and your data are in{' '}
           <Link to="/dashboard/privacy" className="text-accent light:text-accent-light no-underline hover:underline">

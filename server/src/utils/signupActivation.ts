@@ -19,25 +19,26 @@ export async function activateSignup(
          mpesa_receipt = COALESCE($2, mpesa_receipt),
          checkout_request_id = COALESCE($3, checkout_request_id)
      WHERE id = $1 AND payment_status = 'pending'
-     RETURNING user_id, tier, program, amount, quiz_answers`,
+     RETURNING user_id, tier, program, amount, quiz_answers, batch_id`,
     [signupId, mpesaReceipt, checkoutRequestId]
   )
   if (result.rows.length === 0) return 0
 
-  const { user_id: userId, tier, program, amount, quiz_answers: quizAnswers } = result.rows[0]
+  const { user_id: userId, tier, program, amount, quiz_answers: quizAnswers, batch_id: batchId } = result.rows[0]
   if (userId) {
     await grantTier(userId, tier)
     if (typeof program === 'string' && program) {
       const answers = sanitizeQuizAnswers(quizAnswers)
       await query(
-        `INSERT INTO program_enrollments (user_id, program, amount, quiz_answers, status)
-         VALUES ($1, $2, $3, $4, 'active')
+        `INSERT INTO program_enrollments (user_id, program, amount, quiz_answers, status, batch_id)
+         VALUES ($1, $2, $3, $4, 'active', $5)
          ON CONFLICT (user_id, program)
          DO UPDATE SET
            status = 'active',
            amount = EXCLUDED.amount,
-           quiz_answers = COALESCE(EXCLUDED.quiz_answers, program_enrollments.quiz_answers)`,
-        [userId, program, Number(amount) || 0, answers ? JSON.stringify(answers) : null]
+           quiz_answers = COALESCE(EXCLUDED.quiz_answers, program_enrollments.quiz_answers),
+           batch_id = COALESCE(program_enrollments.batch_id, EXCLUDED.batch_id)`,
+        [userId, program, Number(amount) || 0, answers ? JSON.stringify(answers) : null, batchId ?? null]
       )
     }
   }

@@ -4,12 +4,14 @@ import * as coaches from '../controllers/coachesController.js'
 import * as reviews from '../controllers/coachReviewsController.js'
 import * as engagement from '../controllers/coachEngagementController.js'
 import * as messaging from '../controllers/coachMessagingController.js'
+import * as overview from '../controllers/coachOverviewController.js'
 
 const router = Router()
 
 router.use(authMiddleware, coachMiddleware)
 
 router.get('/me', coaches.getCoachMe)
+router.get('/me/overview', overview.getOverview)
 router.get('/me/engagement/attention', engagement.getEngagementAttention)
 router.get('/me/reviews/queue', reviews.getReviewQueue)
 router.get('/me/inbox', messaging.getInbox)

@@ -10,6 +10,15 @@ export interface CreateSignupRequest {
   tier: Tier
   quizAnswers?: Record<string, string>
   referralCode?: string
+  /** Women or Men. Needed to join; the server falls back to the member's saved one. */
+  gender?: 'woman' | 'man'
+}
+
+export interface BatchSummary {
+  id: string
+  name: string
+  startDate: string
+  graduationDate: string | null
 }
 
 export interface CreateSignupResponse {
@@ -19,6 +28,7 @@ export interface CreateSignupResponse {
   amount: number
   isReturning: boolean
   phone: string
+  batch?: BatchSummary | null
 }
 
 export interface SignupStatus {

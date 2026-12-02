@@ -1,17 +1,23 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Loader } from 'lucide-react'
-import { listCoachPrograms, type CoachProgramSummary } from '../../api/coaches'
+import { getCoachProgramsWithPlaces, type CoachPlaces, type CoachProgramSummary } from '../../api/coaches'
+import { formatShortDay } from '../../utils/joinError'
 
 export default function CoachPrograms() {
   const [programs, setPrograms] = useState<CoachProgramSummary[]>([])
+  const [places, setPlaces] = useState<CoachPlaces | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
   useEffect(() => {
     let cancelled = false
-    listCoachPrograms()
-      .then((rows) => !cancelled && setPrograms(rows))
+    getCoachProgramsWithPlaces()
+      .then((data) => {
+        if (cancelled) return
+        setPrograms(data.programs)
+        setPlaces(data.places)
+      })
       .catch(() => !cancelled && setError('Could not load programs.'))
       .finally(() => !cancelled && setLoading(false))
     return () => {
@@ -26,6 +32,14 @@ export default function CoachPrograms() {
         <p className="m-0 mt-2 font-barlow text-fog light:text-fog-light">
           Programs assigned to you by an admin. You cannot add or remove assignments yourself.
         </p>
+        {places && (
+          <p className="m-0 mt-2 font-barlow text-sm text-fog light:text-fog-light">
+            Places used:{' '}
+            <strong className="text-chalk light:text-chalk-light">
+              {places.used} out of {places.limit}
+            </strong>
+          </p>
+        )}
       </div>
 
       {loading && (
@@ -50,7 +64,17 @@ export default function CoachPrograms() {
                 <div className="font-bebas text-xl text-chalk light:text-chalk-light">{program.name}</div>
                 <div className="font-barlow text-sm text-fog light:text-fog-light">
                   {program.enrolledCount} enrolled
+                  {program.placesUsed !== undefined ? ` · ${program.placesUsed} taking a place` : ''}
                 </div>
+                {(program.currentBatch || program.nextBatch) && (
+                  <div className="font-barlow text-xs text-fog light:text-fog-light mt-1">
+                    {program.currentBatch ? `Running: ${program.currentBatch.name}` : ''}
+                    {program.currentBatch && program.nextBatch ? ' · ' : ''}
+                    {program.nextBatch
+                      ? `Next: ${program.nextBatch.name} starts ${formatShortDay(program.nextBatch.startDate)}`
+                      : ''}
+                  </div>
+                )}
               </div>
               <span className="font-barlow-condensed font-bold text-xs tracking-widest uppercase text-accent light:text-accent-light">
                 Open

@@ -5,6 +5,7 @@ export interface User {
   phone: string;
   role: 'member' | 'admin' | 'scanner' | 'captain' | 'coach';
   whatsapp?: string | null;
+  gender?: 'woman' | 'man' | null;
   marketing_opt_in?: boolean | null;
   created_at?: string;
   avatar_url?: string | null;

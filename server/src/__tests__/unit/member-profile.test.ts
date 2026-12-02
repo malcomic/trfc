@@ -90,7 +90,8 @@ describe('updateMyProfile', () => {
 
     const [sql, params] = updateCall()!
     expect(sql).not.toMatch(/role\s*=|captain_id|referred_by/)
-    expect(params).toEqual(['Jane Wanjiku', 'jane@example.com', '0712345678', '254712345678', '254712345678', USER_ID])
+    // The last value before the id is the gender; it stays unchanged when the form does not send one.
+    expect(params).toEqual(['Jane Wanjiku', 'jane@example.com', '0712345678', '254712345678', '254712345678', USER_ID, null])
     expect(String(sql).split('WHERE')[0]).not.toContain('marketing_opt_in')
     expect(res.json).toHaveBeenCalledWith({ user: UPDATED, token: 'access', refreshToken: 'refresh' })
   })
@@ -220,6 +221,10 @@ describe('getMyDashboard', () => {
       currentWeek: 1,
       totalWeeks: 0,
       graduated: false,
+      openWeek: 1,
+      batch: null,
+      nextWeekOpensOn: null,
+      frozenUntil: null,
       thisWeekDone: [],
     })
   })

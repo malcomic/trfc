@@ -8,8 +8,11 @@ import {
   parsePositiveInt,
   requireEnrollment,
   validateCheckinAnswers,
+  type ProgramProgress,
 } from '../utils/programProgress.js';
 import { notifyCaptainOfCheckin } from '../utils/programCheckinNotify.js';
+import { batchSummary, planJoin, sendJoinError } from '../utils/programJoin.js';
+import { describeDay } from '../utils/nairobiDate.js';
 export { sanitizeQuizAnswers } from '../utils/sanitizeFinderAnswers.js';
 import { sanitizeQuizAnswers } from '../utils/sanitizeFinderAnswers.js';
 
@@ -28,16 +31,25 @@ export const enrollProgram = async (req: Request, res: Response) => {
       return res.status(409).json({ error: 'Coming soon' });
     }
     const answers = sanitizeQuizAnswers(quizAnswers);
+    const plan = await planJoin({
+      userId: req.user!.id,
+      programId: row.id,
+      gender: req.body?.gender,
+      quizAnswers: answers,
+    });
     const result = await query(
-      `INSERT INTO program_enrollments (user_id, program, amount, quiz_answers)
-       VALUES ($1, $2, 0, $3)
+      `INSERT INTO program_enrollments (user_id, program, amount, quiz_answers, batch_id)
+       VALUES ($1, $2, 0, $3, $4)
        ON CONFLICT (user_id, program)
-       DO UPDATE SET status = 'active', quiz_answers = COALESCE(EXCLUDED.quiz_answers, program_enrollments.quiz_answers)
+       DO UPDATE SET status = 'active',
+                     quiz_answers = COALESCE(EXCLUDED.quiz_answers, program_enrollments.quiz_answers),
+                     batch_id = COALESCE(program_enrollments.batch_id, EXCLUDED.batch_id)
        RETURNING program, status, amount, enrolled_at`,
-      [req.user!.id, row.id, answers ? JSON.stringify(answers) : null]
+      [req.user!.id, row.id, answers ? JSON.stringify(answers) : null, plan.batch?.id ?? null]
     );
-    res.status(201).json(result.rows[0]);
+    res.status(201).json({ ...result.rows[0], batch: batchSummary(plan.batch) });
   } catch (error) {
+    if (sendJoinError(res, error)) return;
     console.error(error);
     res.status(500).json({ error: 'Failed to join the program' });
   }
@@ -87,6 +99,16 @@ async function enrolledProgram(req: Request, res: Response): Promise<EnrolledPro
     return null;
   }
   return { row, content };
+}
+
+function lockedMessage(progress: ProgramProgress): string {
+  if (progress.batch && progress.openWeek === 0) return `Your batch starts on ${describeDay(progress.batch.startDate)}`;
+  if (progress.nextWeekOpensOn) return `This week opens on ${describeDay(progress.nextWeekOpensOn)}`;
+  return 'This week opens after your Sunday check-in';
+}
+
+function frozenMessage(until: string): string {
+  return `Your program is frozen until ${describeDay(until)}. Weeks and check-ins open again after that.`;
 }
 
 function findWeek(content: ProgramContent, weekNumber: number): ProgramWeekContent | undefined {
@@ -139,7 +161,7 @@ export const getProgramPlan = async (req: Request, res: Response) => {
         week_number: w.week,
         title: w.title,
         summary: w.summary,
-        locked: !isWeekOpen(w.week, progress.currentWeek),
+        locked: !isWeekOpen(w.week, progress.openWeek),
         checkedIn: progress.checkedInWeeks.includes(w.week),
       })),
       progress,
@@ -160,8 +182,8 @@ export const getProgramWeek = async (req: Request, res: Response) => {
     const week = findWeek(content, weekNumber);
     if (!week) return res.status(404).json({ error: 'Unknown week' });
     const progress = await loadProgress(req.user!.id, row.id, content.weeks.length);
-    if (!isWeekOpen(weekNumber, progress.currentWeek)) {
-      return res.status(403).json({ error: 'This week opens after your Sunday check-in', locked: true });
+    if (!isWeekOpen(weekNumber, progress.openWeek)) {
+      return res.status(403).json({ error: lockedMessage(progress), locked: true, opensOn: progress.nextWeekOpensOn });
     }
     const doneByDay = new Map(progress.completed.filter((c) => c.week === weekNumber).map((c) => [c.day, c]));
     res.json({
@@ -232,8 +254,11 @@ export const setSessionProgress = async (req: Request, res: Response) => {
       return res.status(404).json({ error: 'Unknown day' });
     }
     const progress = await loadProgress(req.user!.id, row.id, content.weeks.length);
-    if (!isWeekOpen(week, progress.currentWeek)) {
-      return res.status(403).json({ error: 'This week opens after your Sunday check-in', locked: true });
+    if (!isWeekOpen(week, progress.openWeek)) {
+      return res.status(403).json({ error: lockedMessage(progress), locked: true, opensOn: progress.nextWeekOpensOn });
+    }
+    if (progress.frozenUntil) {
+      return res.status(409).json({ error: frozenMessage(progress.frozenUntil), frozenUntil: progress.frozenUntil });
     }
 
     const result = await query(
@@ -268,6 +293,12 @@ export const submitCheckin = async (req: Request, res: Response) => {
     }
     if (progress.graduated || week !== progress.currentWeek) {
       return res.status(409).json({ error: 'You can only check in for your current week' });
+    }
+    if (!isWeekOpen(week, progress.openWeek)) {
+      return res.status(409).json({ error: lockedMessage(progress), locked: true, opensOn: progress.nextWeekOpensOn });
+    }
+    if (progress.frozenUntil) {
+      return res.status(409).json({ error: frozenMessage(progress.frozenUntil), frozenUntil: progress.frozenUntil });
     }
 
     const validation = validateCheckinAnswers(content.plan.checkinQuestions ?? [], req.body?.answers);

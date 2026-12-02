@@ -13,6 +13,7 @@ import { isPlausibleFinderProgram } from '../utils/matchFinder.js'
 import { notifySignupWelcome } from '../utils/signupActivation.js'
 import { applyReferral } from '../utils/referrals.js'
 import { sanitizeQuizAnswers } from '../utils/sanitizeFinderAnswers.js'
+import { batchSummary, planJoin, sendJoinError } from '../utils/programJoin.js'
 
 async function fillEmptyPhone(userId: string, phone: string, whatsapp: string) {
   const existing = await query(
@@ -87,6 +88,13 @@ export async function createSignup(req: Request, res: Response) {
       }
     }
 
+    const plan = await planJoin({
+      userId,
+      programId: finalProgram,
+      gender: req.body?.gender,
+      quizAnswers: sanitizedQuiz,
+    })
+
     const isReturning = true
     await fillEmptyPhone(userId, msisdn, whatsappMsisdn)
     if (referralCode) {
@@ -96,8 +104,8 @@ export async function createSignup(req: Request, res: Response) {
     const paymentStatus = tier === 'free' || amount === 0 ? 'n/a' : 'pending'
 
     const inserted = await query(
-      `INSERT INTO signups (user_id, program, tier, is_returning, amount, payment_status, quiz_answers)
-       VALUES ($1, $2, $3, $4, $5, $6, $7)
+      `INSERT INTO signups (user_id, program, tier, is_returning, amount, payment_status, quiz_answers, batch_id)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
        RETURNING id`,
       [
         userId,
@@ -107,6 +115,7 @@ export async function createSignup(req: Request, res: Response) {
         amount,
         paymentStatus,
         sanitizedQuiz ? JSON.stringify(sanitizedQuiz) : null,
+        plan.batch?.id ?? null,
       ]
     )
     const signupId = inserted.rows[0].id as string
@@ -122,8 +131,10 @@ export async function createSignup(req: Request, res: Response) {
       amount,
       isReturning,
       phone: msisdn,
+      batch: batchSummary(plan.batch),
     })
   } catch (error) {
+    if (sendJoinError(res, error)) return
     console.error('Error creating signup:', error)
     res.status(500).json({ error: 'Could not complete signup. Please try again.' })
   }

@@ -3,10 +3,12 @@ import { query } from '../config/db.js'
 import { assertAssigned, assertParticipantInProgram, CoachAccessError, getAssignedProgramIds } from '../utils/coachAccess.js'
 import {
   computeEngagementStatus,
-  countMissedSessions,
   engagementPayload,
   loadLastActivityByUser,
 } from '../utils/coachEngagement.js'
+import { loadRoster, placesFromRoster, summarizeRoster } from '../utils/coachRoster.js'
+import { nairobiToday } from '../utils/nairobiDate.js'
+import { listProgramBatches, type BatchInfo } from '../utils/programBatches.js'
 import { getPublishedContent } from '../utils/programCatalog.js'
 import { loadProgress } from '../utils/programProgress.js'
 
@@ -66,15 +68,32 @@ export async function listMyPrograms(req: Request, res: Response) {
        ORDER BY p.sort_order, p.name`,
       [id]
     )
+    const programIds = result.rows.map((r) => r.id as string)
+    const places = placesFromRoster(await loadRoster(programIds))
+    const today = nairobiToday()
+    const batchesByProgram = new Map<string, BatchInfo[]>()
+    for (const programId of programIds) {
+      batchesByProgram.set(programId, (await listProgramBatches(programId)).filter((b) => b.status === 'scheduled'))
+    }
+    const pick = (b: BatchInfo | undefined) =>
+      b ? { id: b.id, name: b.name, startDate: b.startDate, enrolClosesOn: b.enrolClosesOn, graduationDate: b.graduationDate } : null
     res.json({
-      programs: result.rows.map((r) => ({
-        id: r.id,
-        slug: r.slug,
-        name: r.name,
-        status: r.status,
-        assignedAt: r.assigned_at,
-        enrolledCount: r.enrolled_count,
-      })),
+      places: { used: places.used, limit: places.limit },
+      programs: result.rows.map((r) => {
+        const batches = batchesByProgram.get(r.id) ?? []
+        const started = batches.filter((b) => b.startDate <= today)
+        return {
+          id: r.id,
+          slug: r.slug,
+          name: r.name,
+          status: r.status,
+          assignedAt: r.assigned_at,
+          enrolledCount: r.enrolled_count,
+          placesUsed: places.byProgram[r.id] ?? 0,
+          currentBatch: pick(started[started.length - 1]),
+          nextBatch: pick(batches.find((b) => b.startDate > today)),
+        }
+      }),
     })
   } catch (error) {
     handleAccess(res, error)
@@ -85,18 +104,9 @@ export async function getMyProgram(req: Request, res: Response) {
   try {
     const program = await assertAssigned(coachId(req), req.params.program)
     const content = await getPublishedContent(program.id)
-    const roster = await query(
-      `SELECT u.id, u.name, pe.enrolled_at, pe.status,
-              (SELECT COUNT(*)::int FROM program_checkins pc
-               WHERE pc.user_id = u.id AND pc.program = pe.program) AS checkins_done,
-              (SELECT COUNT(*)::int FROM program_session_progress psp
-               WHERE psp.user_id = u.id AND psp.program = pe.program AND psp.completed_at IS NOT NULL) AS sessions_done
-       FROM program_enrollments pe
-       JOIN users u ON u.id = pe.user_id
-       WHERE pe.program = $1
-       ORDER BY pe.enrolled_at DESC`,
-      [program.id]
-    )
+    const everyone = await loadRoster(await getAssignedProgramIds(coachId(req)))
+    const roster = everyone.filter((m) => m.programId === program.id)
+    const places = placesFromRoster(everyone)
 
     const totalWeeks = content?.weeks?.length ?? 0
     const coach = coachId(req)
@@ -127,39 +137,27 @@ export async function getMyProgram(req: Request, res: Response) {
       unreviewedRows.rows.map((r: { participant_id: string; cnt: number }) => [r.participant_id, Number(r.cnt)])
     )
 
-    const userIds = roster.rows.map((r: { id: string }) => r.id)
-    const lastByUser = await loadLastActivityByUser(program.id, userIds)
-
-    const participants = await Promise.all(
-      roster.rows.map(async (r) => {
-        const progress = await loadProgress(r.id, program.id, totalWeeks)
-        const lastActivityAt = lastByUser.get(r.id) ?? new Date(r.enrolled_at)
-        const missedSessionCount = countMissedSessions(content, progress)
-        const completedSessionCount = progress.completed.filter((c) => c.done).length
-        const engagement = computeEngagementStatus({
-          graduated: progress.graduated || r.status === 'completed',
-          enrolledAt: new Date(r.enrolled_at),
-          lastActivityAt,
-          currentWeek: progress.currentWeek,
-          totalWeeks: progress.totalWeeks,
-          missedSessionCount,
-          completedSessionCount,
-        })
-        return {
-          id: r.id,
-          name: r.name,
-          enrolledAt: r.enrolled_at,
-          status: r.status,
-          currentWeek: progress.currentWeek,
-          totalWeeks: progress.totalWeeks,
-          sessionsDone: Number(r.sessions_done),
-          checkinsDone: Number(r.checkins_done),
-          graduated: progress.graduated,
-          unreviewedCount: unreviewedByUser.get(r.id) ?? 0,
-          ...engagementPayload(engagement, lastActivityAt),
-        }
-      })
-    )
+    const participants = roster.map((m) => ({
+      id: m.userId,
+      name: m.name,
+      gender: m.gender,
+      enrolledAt: m.enrolledAt,
+      status: m.enrollmentStatus,
+      stage: m.stage,
+      quiet: m.quiet,
+      batch: m.batch,
+      frozenUntil: m.frozenUntil,
+      currentWeek: m.currentWeek,
+      totalWeeks: m.totalWeeks,
+      sessionsDone: m.sessionsDone,
+      checkinsDone: m.checkinsDone,
+      graduated: m.graduated,
+      unreviewedCount: unreviewedByUser.get(m.userId) ?? 0,
+      lastCoachMessageAt: m.lastCoachMessageAt,
+      lastMemberMessageAt: m.lastMemberMessageAt,
+      ...engagementPayload(m.engagement, m.lastActivityAt ?? m.enrolledAt),
+    }))
+    const counts = summarizeRoster(roster)
 
     res.json({
       id: program.id,
@@ -171,6 +169,8 @@ export async function getMyProgram(req: Request, res: Response) {
       durationLabel: content?.page?.startsLabel ?? null,
       totalWeeks,
       enrolledCount: participants.length,
+      counts: { byStage: counts.byStage, byGender: counts.byGender, quiet: counts.quiet },
+      places: { used: places.used, limit: places.limit, inThisProgram: places.byProgram[program.id] ?? 0 },
       participants,
     })
   } catch (error) {
@@ -257,19 +257,28 @@ export async function getMyParticipant(req: Request, res: Response) {
 
     const lastByUser = await loadLastActivityByUser(program.id, [req.params.userId])
     const lastActivityAt = lastByUser.get(req.params.userId) ?? new Date(enrollment.enrolled_at)
-    const engagement = computeEngagementStatus({
-      graduated: progress.graduated || enrollment.status === 'completed',
-      enrolledAt: new Date(enrollment.enrolled_at),
-      lastActivityAt,
-      currentWeek: progress.currentWeek,
-      totalWeeks: progress.totalWeeks,
-      missedSessionCount: missed.length,
-      completedSessionCount: completedActivities.length,
-    })
+    const rosterMember = (await loadRoster([program.id])).find((m) => m.userId === req.params.userId)
+    const engagement =
+      rosterMember?.engagement ??
+      computeEngagementStatus({
+        graduated: progress.graduated || enrollment.status === 'completed',
+        enrolledAt: new Date(enrollment.enrolled_at),
+        lastActivityAt,
+        currentWeek: progress.currentWeek,
+        totalWeeks: progress.totalWeeks,
+        missedSessionCount: missed.length,
+        completedSessionCount: completedActivities.length,
+      })
 
     res.json({
       id: user.rows[0].id,
       name: user.rows[0].name,
+      gender: rosterMember?.gender ?? null,
+      stage: rosterMember?.stage ?? null,
+      quiet: rosterMember?.quiet ?? false,
+      batch: rosterMember?.batch ?? null,
+      freeze: rosterMember?.freeze ?? null,
+      frozenUntil: rosterMember?.frozenUntil ?? null,
       program: { id: program.id, slug: program.slug, name: program.name },
       enrolledAt: enrollment.enrolled_at,
       enrollmentStatus: enrollment.status,

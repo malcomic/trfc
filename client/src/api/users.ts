@@ -51,6 +51,8 @@ export interface MemberProfile {
   email: string;
   phone: string;
   whatsapp: string | null;
+  /** Needed to join a program; null until the member picks one. */
+  gender?: 'woman' | 'man' | null;
   marketing_opt_in: boolean | null;
   role: UserRole;
   created_at: string;
@@ -86,6 +88,11 @@ export interface MemberDashboard {
     currentWeek: number;
     totalWeeks: number;
     graduated: boolean;
+    /** Highest week the member can use. Lower than currentWeek while a batch week has not opened. */
+    openWeek?: number;
+    batch?: { id: string; name: string; startDate: string; graduationDate: string | null } | null;
+    nextWeekOpensOn?: string | null;
+    frozenUntil?: string | null;
     /** Days (1 = Monday) ticked off in the current week. */
     thisWeekDone: number[];
   } | null;

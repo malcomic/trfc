@@ -64,6 +64,7 @@ export async function anonymiseUser(userId: string): Promise<void> {
       'DELETE FROM event_checkins WHERE user_id = $1',
       'DELETE FROM program_checkins WHERE user_id = $1',
       'DELETE FROM program_session_progress WHERE user_id = $1',
+      'DELETE FROM program_freezes WHERE user_id = $1',
       'UPDATE program_enrollments SET quiz_answers = NULL WHERE user_id = $1',
       'DELETE FROM member_votes WHERE user_id = $1',
       'DELETE FROM captain_whatsapp_shares WHERE member_id = $1',
@@ -79,7 +80,7 @@ export async function anonymiseUser(userId: string): Promise<void> {
       'UPDATE memberships SET phone = NULL WHERE user_id = $1',
       `UPDATE users SET name = 'Deleted member', email = NULL, phone = '', phone_normalized = NULL, whatsapp = NULL,
          password_hash = NULL, google_id = NULL, avatar_url = NULL, marketing_opt_in = false, marketing_opt_in_at = NULL,
-         captain_id = NULL, anonymised_at = NOW()
+         captain_id = NULL, gender = NULL, anonymised_at = NOW()
        WHERE id = $1`,
     ],
     [userId],

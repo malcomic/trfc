@@ -10,6 +10,8 @@ import { useProgramPlan } from '../../../hooks/useProgramPlan'
 import MemberPageHeader from '../../../components/member/MemberPageHeader'
 import CtaButton from '../../../components/programs/CtaButton'
 import WeekStatusRow from '../../../components/member/program/WeekStatusRow'
+import FreezeCard from '../../../components/member/program/FreezeCard'
+import { formatProgramDay } from '../../../utils/joinError'
 import {
   BackLink,
   BulletList,
@@ -188,6 +190,16 @@ export default function ProgramHome() {
     const percent = programPercent(progress.checkedInWeeks.length, progress.totalWeeks)
     const captain = data?.captain ?? null
     const support = supportLink(captain)
+    // Batch members can be waiting on a date, not just on their check-in.
+    const openWeek = progress.openWeek ?? progress.currentWeek
+    const targetWeek = Math.min(progress.currentWeek, openWeek)
+    const waitingNote = progress.frozenUntil
+      ? copy.frozenUntil(formatProgramDay(progress.frozenUntil))
+      : progress.batch && openWeek === 0 && progress.nextWeekOpensOn
+        ? copy.batchStarts(progress.batch.name, formatProgramDay(progress.nextWeekOpensOn))
+        : progress.nextWeekOpensOn
+          ? copy.weekOpensOn(progress.currentWeek, formatProgramDay(progress.nextWeekOpensOn))
+          : null
 
     return (
       <div className="space-y-6">
@@ -199,15 +211,23 @@ export default function ProgramHome() {
           <p className="mt-2 font-barlow font-semibold text-chalk light:text-chalk-light">
             {progress.graduated ? copy.graduatedLine : copy.weekOf(progress.currentWeek, progress.totalWeeks)}
           </p>
-          {!progress.graduated && (
-            <CtaButton to={dashboardProgramPath(program.slug, progress.currentWeek)} size="sm" className="mt-5">
-              {copy.openWeek(progress.currentWeek)}
+          {progress.batch && !progress.graduated && (
+            <p className={`${dashMuted} mt-1`}>
+              {progress.batch.name}
+              {progress.batch.graduationDate ? ` · graduation ${formatProgramDay(progress.batch.graduationDate)}` : ''}
+            </p>
+          )}
+          {!progress.graduated && waitingNote && <p className={`${dashMuted} mt-2`}>{waitingNote}</p>}
+          {!progress.graduated && targetWeek >= 1 && (
+            <CtaButton to={dashboardProgramPath(program.slug, targetWeek)} size="sm" className="mt-5">
+              {copy.openWeek(targetWeek)}
             </CtaButton>
           )}
         </section>
 
         <CoachFeedbackSection programId={plan.program} />
         <MessageYourCoachSection programId={plan.program} />
+        {!progress.graduated && <FreezeCard programId={plan.program} onChanged={reload} />}
 
         <div className="grid gap-6 md:grid-cols-2">
           <section className={dashCard}>
@@ -228,6 +248,7 @@ export default function ProgramHome() {
                 key={week.week_number}
                 week={week}
                 to={dashboardProgramPath(program.slug, week.week_number)}
+                opensOn={week.week_number === openWeek + 1 ? progress.nextWeekOpensOn : null}
               />
             ))}
           </ul>

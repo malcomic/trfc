@@ -189,3 +189,47 @@ export const restoreProgramVersion = async (id: string, versionId: string): Prom
   const response = await api.post(`${base(id)}/versions/${versionId}/restore`)
   return response.data
 }
+
+export type BatchPhase = 'upcoming' | 'running' | 'final_week' | 'finished' | 'cancelled'
+
+export interface AdminBatch {
+  id: string
+  name: string
+  status: 'scheduled' | 'cancelled'
+  phase: BatchPhase
+  /** YYYY-MM-DD, Nairobi dates. */
+  startDate: string
+  enrolClosesOn: string
+  graduationDate: string | null
+  /** Date each week opens, index 0 is week 1. */
+  weekOpens: string[]
+  enrolledCount: number
+}
+
+export interface BatchInput {
+  name: string
+  startDate: string
+  enrolClosesOn: string
+  graduationDate?: string | null
+  weekOpens?: string[]
+}
+
+export const listProgramBatches = async (id: string): Promise<{ totalWeeks: number; batches: AdminBatch[] }> => {
+  const response = await api.get(`${base(id)}/batches`)
+  return response.data
+}
+
+export const createProgramBatch = async (id: string, body: BatchInput): Promise<AdminBatch> => {
+  const response = await api.post(`${base(id)}/batches`, body)
+  return response.data.batch
+}
+
+export const updateProgramBatch = async (id: string, batchId: string, body: Partial<BatchInput>): Promise<AdminBatch> => {
+  const response = await api.put(`${base(id)}/batches/${batchId}`, body)
+  return response.data.batch
+}
+
+export const cancelProgramBatch = async (id: string, batchId: string): Promise<AdminBatch> => {
+  const response = await api.post(`${base(id)}/batches/${batchId}/cancel`)
+  return response.data.batch
+}

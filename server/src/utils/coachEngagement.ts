@@ -1,8 +1,11 @@
 import { query } from '../config/db.js'
+import { ACTIVE_WINDOW_DAYS, QUIET_DAYS } from '../config/coaching.js'
 import type { ProgramContent } from '../types/programContent.js'
+import type { MemberStage } from './memberStage.js'
 import type { ProgramProgress } from './programProgress.js'
 
-export const INACTIVE_DAYS = 14
+export const INACTIVE_DAYS = ACTIVE_WINDOW_DAYS
+export { QUIET_DAYS }
 export const LAG_WEEKS = 2
 export const MISSED_SESSION_THRESHOLD = 2
 export const STUCK_START_DAYS = 7
@@ -13,6 +16,7 @@ export type EngagementStatus = 'on_track' | 'needs_attention' | 'inactive' | 'co
 export const ENGAGEMENT_REASON = {
   completed: 'completed',
   inactive_14d: 'inactive_14d',
+  quiet_7d: 'quiet_7d',
   calendar_lag: 'calendar_lag',
   missed_sessions: 'missed_sessions',
   stuck_start: 'stuck_start',
@@ -56,17 +60,27 @@ export function computeEngagementStatus(input: {
   missedSessionCount: number
   completedSessionCount: number
   now?: Date
+  /** Stage from memberStage; frozen and registered members are never flagged. */
+  stage?: MemberStage
+  /** Week the calendar says the member should be on, e.g. from batch dates. Defaults to weeks since joining. */
+  expectedWeek?: number
+  /** Days without activity, already adjusted for a freeze. Defaults to days since lastActivityAt. */
+  daysSinceActivity?: number
 }): EngagementResult {
   const now = input.now ?? new Date()
   const enrolledAt = new Date(input.enrolledAt)
   const lastActivityAt = new Date(input.lastActivityAt)
-  const daysSinceActivity = Math.max(0, daysBetween(lastActivityAt, now))
+  const daysSinceActivity = Math.max(0, input.daysSinceActivity ?? daysBetween(lastActivityAt, now))
   const daysSinceEnroll = Math.max(0, daysBetween(enrolledAt, now))
   const totalWeeks = Math.max(0, input.totalWeeks)
   const expectedWeek =
-    totalWeeks <= 0 ? 1 : Math.min(totalWeeks, Math.floor(daysSinceEnroll / 7) + 1)
+    input.expectedWeek ?? (totalWeeks <= 0 ? 1 : Math.min(totalWeeks, Math.floor(daysSinceEnroll / 7) + 1))
 
-  if (input.graduated) {
+  if (input.stage === 'frozen' || input.stage === 'registered') {
+    return { status: 'on_track', reasons: [], daysSinceActivity, expectedWeek }
+  }
+
+  if (input.graduated || input.stage === 'finished') {
     return {
       status: 'completed',
       reasons: [ENGAGEMENT_REASON.completed],
@@ -75,7 +89,7 @@ export function computeEngagementStatus(input: {
     }
   }
 
-  if (daysSinceActivity >= INACTIVE_DAYS) {
+  if (input.stage === 'dropped' || daysSinceActivity >= INACTIVE_DAYS) {
     return {
       status: 'inactive',
       reasons: [ENGAGEMENT_REASON.inactive_14d],
@@ -85,6 +99,9 @@ export function computeEngagementStatus(input: {
   }
 
   const reasons: string[] = []
+  if (daysSinceActivity >= QUIET_DAYS) {
+    reasons.push(ENGAGEMENT_REASON.quiet_7d)
+  }
   if (expectedWeek - input.currentWeek >= LAG_WEEKS) {
     reasons.push(ENGAGEMENT_REASON.calendar_lag)
   }

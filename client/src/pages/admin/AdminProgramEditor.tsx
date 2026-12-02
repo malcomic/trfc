@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, useBlocker, useParams } from 'react-router-dom'
 import { ArrowLeft, ExternalLink, Loader, RefreshCw, Send, Undo2 } from 'lucide-react'
 import AdminConfirmDialog from '../../components/AdminConfirmDialog'
+import BatchesTab from '../../components/admin/programs/BatchesTab'
 import BrowseCardTab from '../../components/admin/programs/BrowseCardTab'
 import CheckinQuestionsTab from '../../components/admin/programs/CheckinQuestionsTab'
 import FinderMatchingTab from '../../components/admin/programs/FinderMatchingTab'
@@ -22,6 +23,7 @@ const TABS = [
   { id: 'page', label: 'Public page' },
   { id: 'card', label: 'Browse card' },
   { id: 'finder', label: 'Finder matching' },
+  { id: 'batches', label: 'Batches' },
   { id: 'settings', label: 'Settings' },
   { id: 'history', label: 'History' },
 ] as const
@@ -170,6 +172,7 @@ export default function AdminProgramEditor() {
         {tab === 'page' && <PublicPageTab {...tabProps} />}
         {tab === 'card' && <BrowseCardTab {...tabProps} />}
         {tab === 'finder' && <FinderMatchingTab {...tabProps} />}
+        {tab === 'batches' && <BatchesTab api={api} />}
         {tab === 'settings' && <SettingsTab {...tabProps} onChanged={() => void reloadCatalog()} />}
         {tab === 'history' && <HistoryTab api={api} hasUnsaved={dirty} />}
       </div>

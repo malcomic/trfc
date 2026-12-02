@@ -14,6 +14,7 @@ import {
   getProgramMessagesUnreadCount,
   postProgramMessage,
 } from '../controllers/programMessagingController.js';
+import { getFreeze, startFreeze } from '../controllers/programFreezeController.js';
 import { getProgramBySlug, getProgramCatalog } from '../controllers/programCatalogController.js';
 import { authMiddleware, optionalAuthMiddleware } from '../middleware/auth.js';
 
@@ -27,6 +28,8 @@ router.get('/:program/coaching-feedback', authMiddleware, getCoachingFeedback);
 router.get('/:program/messages/unread-count', authMiddleware, getProgramMessagesUnreadCount);
 router.get('/:program/messages', authMiddleware, getProgramMessages);
 router.post('/:program/messages', authMiddleware, postProgramMessage);
+router.get('/:program/freeze', authMiddleware, getFreeze);
+router.post('/:program/freeze', authMiddleware, startFreeze);
 router.get('/:program/plan', authMiddleware, getProgramPlan);
 router.get('/:program/progress', authMiddleware, getProgramProgress);
 router.get('/:program/weeks/:week', authMiddleware, getProgramWeek);

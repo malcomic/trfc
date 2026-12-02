@@ -50,11 +50,13 @@ import {
   setMarketing,
 } from '../utils/consents.js';
 
+import { parseGender, type Gender } from '../utils/gender.js';
+
 const FORGOT_PASSWORD_MESSAGE = "If that email is registered, we've sent a link to reset your password.";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-const PROFILE_FIELDS = `id, name, email, phone, whatsapp, marketing_opt_in, role, created_at, avatar_url,
+const PROFILE_FIELDS = `id, name, email, phone, whatsapp, marketing_opt_in, role, created_at, avatar_url, gender,
   google_id IS NOT NULL AS google_linked, password_hash IS NOT NULL AS has_password`;
 
 interface ProfileFields {
@@ -63,10 +65,18 @@ interface ProfileFields {
   phone: string;
   phoneMsisdn: string;
   whatsappMsisdn: string;
+  /** Left out of the request means keep the saved value. */
+  gender: Gender | null;
 }
 
 export function validateProfileFields(body: Record<string, unknown>): { error: string } | ProfileFields {
   const { name, email, phone, whatsapp } = body;
+
+  const hasGender = body.gender !== undefined && body.gender !== null && body.gender !== '';
+  const gender = parseGender(body.gender);
+  if (hasGender && !gender) {
+    return { error: 'Choose Women or Men' };
+  }
 
   const trimmedName = typeof name === 'string' ? name.trim() : '';
   if (!trimmedName || trimmedName.length > 100) {
@@ -89,7 +99,14 @@ export function validateProfileFields(body: Record<string, unknown>): { error: s
     return { error: 'Enter a valid email address' };
   }
 
-  return { name: trimmedName, email: normalizedEmail, phone: String(phone).trim(), phoneMsisdn, whatsappMsisdn };
+  return {
+    name: trimmedName,
+    email: normalizedEmail,
+    phone: String(phone).trim(),
+    phoneMsisdn,
+    whatsappMsisdn,
+    gender,
+  };
 }
 
 const LINK_REQUIRED_MESSAGE =
@@ -504,7 +521,7 @@ export const updateMyProfile = async (req: Request, res: Response) => {
     if ('error' in fieldsResult) {
       return res.status(400).json({ error: fieldsResult.error });
     }
-    const { name, email, phone, phoneMsisdn, whatsappMsisdn } = fieldsResult;
+    const { name, email, phone, phoneMsisdn, whatsappMsisdn, gender } = fieldsResult;
     const marketingChoice = typeof req.body?.marketingOptIn === 'boolean' ? req.body.marketingOptIn : null;
 
     const emailOwner = await query('SELECT id FROM users WHERE LOWER(email) = $1 AND id <> $2 LIMIT 1', [
@@ -525,10 +542,11 @@ export const updateMyProfile = async (req: Request, res: Response) => {
 
     let result = await query(
       `UPDATE users
-       SET name = $1, email = $2, phone = $3, phone_normalized = $4, whatsapp = $5
+       SET name = $1, email = $2, phone = $3, phone_normalized = $4, whatsapp = $5,
+           gender = COALESCE($7, gender)
        WHERE id = $6
        RETURNING ${PROFILE_FIELDS}`,
-      [name, email, phone, phoneMsisdn, whatsappMsisdn, userId]
+      [name, email, phone, phoneMsisdn, whatsappMsisdn, userId, gender]
     );
     if (result.rows.length === 0) {
       return res.status(404).json({ error: 'User not found' });

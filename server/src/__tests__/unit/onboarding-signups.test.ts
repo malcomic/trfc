@@ -15,7 +15,13 @@ vi.mock('../../utils/programCatalog.js', () => ({
   getPublishedContent: vi.fn(),
 }))
 
+vi.mock('../../utils/programJoin.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../utils/programJoin.js')>()),
+  planJoin: vi.fn(),
+}))
+
 import { query } from '../../config/db.js'
+import { planJoin } from '../../utils/programJoin.js'
 import { toKenyanMsisdn, phonesMatch } from '../../utils/phone.js'
 import { priceFor, resolveProgram, PRICES } from '../../config/onboarding.js'
 import { createSignup } from '../../controllers/signupsController.js'
@@ -86,6 +92,8 @@ describe('createSignup', () => {
     mockQuery.mockReset()
     vi.mocked(findProgram).mockReset()
     vi.mocked(getPublishedContent).mockReset()
+    vi.mocked(planJoin).mockReset()
+    vi.mocked(planJoin).mockResolvedValue({ gender: 'woman', batch: null, alreadyEnrolled: false })
   })
 
   it('rejects when unauthenticated', async () => {
@@ -96,6 +104,43 @@ describe('createSignup', () => {
     )
     expect(res.status).toHaveBeenCalledWith(401)
     expect(mockQuery).not.toHaveBeenCalled()
+  })
+
+  it('passes the chosen gender and quiz answers to the join check and stores the batch', async () => {
+    vi.mocked(findProgram).mockResolvedValue({
+      id: 'hiking',
+      slug: 'hiking',
+      name: 'Hiking',
+      status: 'published',
+      is_core: true,
+      sort_order: 4,
+    } as any)
+    vi.mocked(getPublishedContent).mockResolvedValue({ page: { price: 997 } } as any)
+    vi.mocked(planJoin).mockResolvedValue({
+      gender: 'man',
+      batch: { id: 'b-1', name: 'January', startDate: '2027-01-09', enrolClosesOn: '2027-01-02', graduationDate: null, programId: 'hiking', status: 'scheduled', weekOpens: [] },
+      alreadyEnrolled: false,
+    })
+    mockQuery
+      .mockResolvedValueOnce({ rows: [{ phone_normalized: '254712345678', whatsapp: '254712345678' }] } as any)
+      .mockResolvedValueOnce({ rows: [{ id: 'signup-9' }] } as any)
+      .mockResolvedValue({ rows: [] } as any)
+
+    const res = mockRes()
+    await createSignup(
+      authReq({ name: 'Joe', phone: '0712345678', program: 'hiking', tier: 'plus', gender: 'man' }),
+      res
+    )
+
+    expect(vi.mocked(planJoin)).toHaveBeenCalledWith(
+      expect.objectContaining({ userId: 'auth-user-1', gender: 'man' })
+    )
+    const signupInsert = mockQuery.mock.calls.find((call) => String(call[0]).includes('INSERT INTO signups'))
+    expect(String(signupInsert?.[0])).toContain('batch_id')
+    expect(signupInsert?.[1]).toEqual(expect.arrayContaining(['b-1']))
+    expect(res.json).toHaveBeenCalledWith(
+      expect.objectContaining({ batch: expect.objectContaining({ id: 'b-1', startDate: '2027-01-09' }) })
+    )
   })
 
   it('rejects an invalid phone number', async () => {
@@ -344,6 +389,24 @@ describe('signup activation', () => {
     const [sql, params] = mockQuery.mock.calls[1]
     expect(String(sql)).toContain('GREATEST(COALESCE(elite_expires_at, NOW()), NOW())')
     expect(params).toEqual(['user-1', '30'])
+  })
+
+  it('puts the member in the batch they signed up for', async () => {
+    mockQuery
+      .mockResolvedValueOnce({
+        rows: [
+          { user_id: 'user-1', tier: 'plus', program: 'fat_loss', amount: 497, quiz_answers: null, batch_id: 'batch-9' },
+        ],
+        rowCount: 1,
+      } as any)
+      .mockResolvedValueOnce({ rows: [], rowCount: 1 } as any)
+      .mockResolvedValueOnce({ rows: [], rowCount: 1 } as any)
+
+    await activateSignup('signup-1', 'chk-1', 'RCPT1')
+
+    const [sql, params] = mockQuery.mock.calls[2]
+    expect(String(sql)).toContain('batch_id')
+    expect((params as any[])[4]).toBe('batch-9')
   })
 
   it('does nothing when the signup is no longer pending', async () => {

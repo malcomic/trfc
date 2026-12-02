@@ -29,7 +29,7 @@ export default function ProgramWeek() {
       return (
         <div className={`${dashCard} max-w-xl flex items-start gap-3`}>
           <Lock size={20} aria-hidden="true" className="shrink-0 mt-0.5 text-fog light:text-fog-light" />
-          <p className="text-chalk light:text-chalk-light">{copy.locked}</p>
+          <p className="text-chalk light:text-chalk-light">{error.message && error.message !== PROGRAM_COPY.loadFailed ? error.message : copy.locked}</p>
         </div>
       )
     }

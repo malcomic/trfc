@@ -1,6 +1,16 @@
 import { query } from '../config/db.js';
 import type { CheckinQuestion } from '../types/programContent.js';
 import { getPublishedContent } from './programCatalog.js';
+import {
+  dateOpenWeek,
+  effectiveGraduationDate,
+  effectiveWeekOpens,
+  loadEnrollmentState,
+  openWeekFor,
+  type BatchInfo,
+  type FreezeInfo,
+} from './programBatches.js';
+import { nairobiToday } from './nairobiDate.js';
 
 export interface CompletedDay {
   week: number;
@@ -10,11 +20,61 @@ export interface CompletedDay {
 }
 
 export interface ProgramProgress {
+  /** The week the member is on, from their check-ins. */
   currentWeek: number;
   totalWeeks: number;
   completed: CompletedDay[];
   checkedInWeeks: number[];
   graduated: boolean;
+  /**
+   * The highest week the member can use. Rolling members: same as currentWeek.
+   * Batch members: also needs the week's open date to have passed, so 0 before the batch starts.
+   */
+  openWeek: number;
+  batch: { id: string; name: string; startDate: string; graduationDate: string | null } | null;
+  /** Date the next week opens, when the member is waiting on the date and not on a check-in. */
+  nextWeekOpensOn: string | null;
+  /** The member's freeze, if they have used it (past, current or upcoming). */
+  freeze: FreezeInfo | null;
+  /** Set only while the freeze is running. */
+  frozenUntil: string | null;
+}
+
+export interface BatchProgressState {
+  openWeek: number;
+  nextWeekOpensOn: string | null;
+  frozenUntil: string | null;
+  batch: ProgramProgress['batch'];
+}
+
+/** Combines the check-in week with the batch dates and any freeze. */
+export function batchProgressState(input: {
+  currentWeek: number;
+  totalWeeks: number;
+  batch: BatchInfo | null;
+  freeze: FreezeInfo | null;
+  today: string;
+}): BatchProgressState {
+  const { currentWeek, totalWeeks, batch, freeze, today } = input;
+  const frozenUntil = freeze && freeze.startsOn <= today && today < freeze.endsOn ? freeze.endsOn : null;
+  if (!batch) {
+    return { openWeek: currentWeek, nextWeekOpensOn: null, frozenUntil, batch: null };
+  }
+  const weekOpens = effectiveWeekOpens(batch, freeze);
+  const dateWeek = Math.min(totalWeeks, dateOpenWeek(weekOpens, today));
+  const openWeek = openWeekFor(currentWeek, dateWeek);
+  const waitingOnDate = openWeek < currentWeek && openWeek < totalWeeks;
+  return {
+    openWeek,
+    nextWeekOpensOn: waitingOnDate ? (weekOpens[openWeek] ?? null) : null,
+    frozenUntil,
+    batch: {
+      id: batch.id,
+      name: batch.name,
+      startDate: batch.startDate,
+      graduationDate: effectiveGraduationDate(batch, freeze),
+    },
+  };
 }
 
 const MAX_TEXT_ANSWER = 1000;
@@ -49,7 +109,7 @@ export async function getTotalWeeks(program: string): Promise<number> {
 
 /** Pass totalWeeks when the caller already has the published content, to skip a lookup. */
 export async function loadProgress(userId: string, program: string, knownTotalWeeks?: number): Promise<ProgramProgress> {
-  const [totalWeeks, checkins, sessions] = await Promise.all([
+  const [totalWeeks, checkins, sessions, enrollment] = await Promise.all([
     knownTotalWeeks ?? getTotalWeeks(program),
     query(`SELECT week FROM program_checkins WHERE user_id = $1 AND program = $2 ORDER BY week`, [userId, program]),
     query(
@@ -59,11 +119,25 @@ export async function loadProgress(userId: string, program: string, knownTotalWe
        ORDER BY week, day`,
       [userId, program]
     ),
+    loadEnrollmentState(userId, program),
   ]);
   const checkedInWeeks = checkins.rows.map((r: { week: number }) => Number(r.week));
-  return {
-    currentWeek: currentWeekFrom(checkedInWeeks.length, totalWeeks),
+  const currentWeek = currentWeekFrom(checkedInWeeks.length, totalWeeks);
+  const batchState = batchProgressState({
+    currentWeek,
     totalWeeks,
+    batch: enrollment?.batch ?? null,
+    freeze: enrollment?.freeze ?? null,
+    today: nairobiToday(),
+  });
+  return {
+    currentWeek,
+    totalWeeks,
+    openWeek: batchState.openWeek,
+    batch: batchState.batch,
+    nextWeekOpensOn: batchState.nextWeekOpensOn,
+    freeze: enrollment?.freeze ?? null,
+    frozenUntil: batchState.frozenUntil,
     completed: sessions.rows.map((r: CompletedDay) => ({
       week: Number(r.week),
       day: Number(r.day),

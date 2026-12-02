@@ -2,15 +2,18 @@ import { Link } from 'react-router-dom'
 import { CheckCircle2, ChevronRight, Lock } from 'lucide-react'
 import type { PlanWeekSummary } from '../../../api/programs'
 import { PROGRAM_COPY, weekStatus } from '../../../content/programPages'
+import { formatShortDay } from '../../../utils/joinError'
 
 const copy = PROGRAM_COPY.home
 
 interface WeekStatusRowProps {
   week: PlanWeekSummary
   to: string
+  /** The date this week opens, when it is waiting on the calendar. */
+  opensOn?: string | null
 }
 
-export default function WeekStatusRow({ week, to }: WeekStatusRowProps) {
+export default function WeekStatusRow({ week, to, opensOn }: WeekStatusRowProps) {
   const status = weekStatus(week)
   const content = (
     <>
@@ -36,7 +39,7 @@ export default function WeekStatusRow({ week, to }: WeekStatusRowProps) {
         }`}
       >
         {status === 'locked' && <Lock size={12} aria-hidden="true" />}
-        {copy.status[status]}
+        {status === 'locked' && opensOn ? copy.opensOn(formatShortDay(opensOn)) : copy.status[status]}
         {status !== 'locked' && <ChevronRight size={16} aria-hidden="true" />}
       </span>
     </>

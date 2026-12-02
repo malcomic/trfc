@@ -24,6 +24,7 @@ const SECTIONS: { key: string; sql: string }[] = [
           ORDER BY saturday DESC`,
   },
   { key: 'program_enrollments', sql: 'SELECT * FROM program_enrollments WHERE user_id = $1' },
+  { key: 'program_freezes', sql: 'SELECT * FROM program_freezes WHERE user_id = $1 ORDER BY starts_on' },
   { key: 'program_progress', sql: 'SELECT * FROM program_session_progress WHERE user_id = $1 ORDER BY program, week, day' },
   { key: 'program_checkins', sql: 'SELECT * FROM program_checkins WHERE user_id = $1 ORDER BY program, week' },
   {

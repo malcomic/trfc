@@ -4,18 +4,22 @@ import { Loader } from 'lucide-react'
 import {
   ENGAGEMENT_STATUS_LABELS,
   getCoachMe,
+  getCoachOverview,
   getEngagementAttention,
   getReviewQueue,
   listCoachPrograms,
   REVIEW_STATUS_LABELS,
   type CoachMe,
+  type CoachOverview as CoachOverviewData,
   type CoachProgramSummary,
   type EngagementAttentionItem,
   type ReviewAttentionItem,
   type ReviewQueueItem,
 } from '../../api/coaches'
+import CoachOverviewNumbers from './CoachOverviewNumbers'
 
 export default function CoachOverview() {
+  const [overview, setOverview] = useState<CoachOverviewData | null>(null)
   const [me, setMe] = useState<CoachMe | null>(null)
   const [programs, setPrograms] = useState<CoachProgramSummary[]>([])
   const [queue, setQueue] = useState<ReviewQueueItem[]>([])
@@ -29,10 +33,17 @@ export default function CoachOverview() {
 
   useEffect(() => {
     let cancelled = false
-    Promise.all([getCoachMe(), listCoachPrograms(), getReviewQueue(), getEngagementAttention()])
-      .then(([profile, rows, reviews, engagement]) => {
+    Promise.all([
+      getCoachMe(),
+      listCoachPrograms(),
+      getReviewQueue(),
+      getEngagementAttention(),
+      getCoachOverview().catch(() => null),
+    ])
+      .then(([profile, rows, reviews, engagement, summary]) => {
         if (cancelled) return
         setMe(profile)
+        setOverview(summary)
         setPrograms(rows)
         setQueue(reviews.items.slice(0, 8))
         setAttention(reviews.attention.slice(0, 5))
@@ -71,6 +82,8 @@ export default function CoachOverview() {
       </div>
 
       {error && <p className="m-0 text-red-500 font-barlow text-sm">{error}</p>}
+
+      {overview && <CoachOverviewNumbers overview={overview} />}
 
       <section className="space-y-4">
         <div className="flex items-end justify-between gap-3">
