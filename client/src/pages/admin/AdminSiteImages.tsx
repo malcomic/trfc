@@ -258,14 +258,24 @@ function SlotEditor({ config, initial, onChanged }: { config: SlotConfig; initia
       </div>
 
       <div
-        className={`relative w-full max-w-[360px] ${isProgram ? 'aspect-video' : 'aspect-[4/3]'} rounded-lg overflow-hidden bg-gray-100 dark:bg-gray-900 border border-gray-200 dark:border-gray-700 flex items-center justify-center`}
+        className={`relative w-full max-w-[360px] ${
+          config.bodyFat ? 'min-h-[160px]' : isProgram ? 'aspect-video' : 'aspect-[4/3]'
+        } rounded-lg overflow-hidden bg-gray-100 dark:bg-gray-900 border border-gray-200 dark:border-gray-700 flex items-center justify-center`}
       >
         {previewUrl ? (
-          <img
-            src={previewUrl}
-            alt={altText || config.defaultAlt}
-            className={`absolute inset-0 w-full h-full ${isProgram ? 'object-contain' : 'object-cover'}`}
-          />
+          config.bodyFat ? (
+            <img
+              src={previewUrl}
+              alt={altText || config.defaultAlt}
+              className="block w-auto max-w-full max-h-[420px] object-contain"
+            />
+          ) : (
+            <img
+              src={previewUrl}
+              alt={altText || config.defaultAlt}
+              className="absolute inset-0 w-full h-full object-contain"
+            />
+          )
         ) : (
           <span className="text-sm text-gray-500 dark:text-gray-400">No image yet. The site shows a text placeholder.</span>
         )}

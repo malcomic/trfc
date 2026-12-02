@@ -585,6 +585,7 @@ export default function FinderFlow() {
       case 'Photo':
         return (
           <PhotoCarousel
+            key="photo-now"
             sex={sex}
             images={bodyImages}
             value={answers.bodyPhoto}
@@ -594,10 +595,11 @@ export default function FinderFlow() {
       case 'Target':
         return (
           <PhotoCarousel
+            key="photo-target"
             sex={sex}
             images={bodyImages}
             value={answers.targetPhoto}
-            minIndex={Math.min(5, (answers.bodyPhoto ?? 1) + 1)}
+            startIndex={Math.min(5, (answers.bodyPhoto ?? 1) + 1)}
             onChange={(targetPhoto) => setAnswers({ targetPhoto })}
           />
         )
