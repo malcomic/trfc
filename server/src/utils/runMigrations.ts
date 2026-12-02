@@ -2269,6 +2269,19 @@ const MIGRATIONS: { name: string; sql: string }[] = [
       ALTER TABLE event_settlements ADD COLUMN IF NOT EXISTS other_revenue NUMERIC(12,2) NOT NULL DEFAULT 0;
     `,
   },
+  {
+    name: '081_finder_slot_meta',
+    sql: `
+      CREATE TABLE IF NOT EXISTS finder_slot_meta (
+        slot VARCHAR(50) PRIMARY KEY,
+        badge VARCHAR(60),
+        caption VARCHAR(160),
+        quote TEXT,
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_by UUID REFERENCES users(id) ON DELETE SET NULL
+      );
+    `,
+  },
 ]
 
 export async function runMigrations() {

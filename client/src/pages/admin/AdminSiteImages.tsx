@@ -8,16 +8,26 @@ import {
   FINDER_BODY_SLOTS,
   deleteSiteImage,
   getSiteImages,
+  resultSlots,
   saveSiteImage,
+  storyPhotoSlots,
+  FINDER_STORY_SEXES,
+  type FinderStoryScreen,
+  type FinderStorySex,
   type SiteImage,
   type SiteImages,
   type SiteImageSlot,
 } from '../../api/siteImages'
 import { COACH_PHOTO, CORE_PROGRAMS } from '../../content/programs'
 import { FIND_COPY } from '../../content/quiz'
-
-const MAX_UPLOAD_BYTES = 10 * 1024 * 1024
-const MAX_ALT_LENGTH = 255
+import FinderStoryCard from './FinderStoryCard'
+import {
+  inputClass,
+  MAX_ALT_LENGTH,
+  MAX_UPLOAD_BYTES,
+  primaryButton,
+  secondaryButton,
+} from './siteImageStyles'
 
 const CLIENT_STORY_DEFAULTS: Record<
   (typeof FIND_CLIENT_SLOTS)[number],
@@ -131,12 +141,97 @@ const GROUPS: SlotGroup[] = [
   },
 ]
 
-const inputClass =
-  'w-full px-4 py-2 min-h-[44px] border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white'
-const primaryButton =
-  'px-4 py-2 min-h-[44px] rounded-lg bg-primary dark:bg-primary-dark text-white font-semibold disabled:opacity-50'
-const secondaryButton =
-  'px-4 py-2 min-h-[44px] rounded-lg border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200 font-semibold disabled:opacity-50'
+const SEX_LABEL: Record<FinderStorySex, string> = { women: 'Women', men: 'Men' }
+
+const STORY_HINTS: Record<FinderStoryScreen, Record<FinderStorySex, { caption: string; quote: string; badges: [string, string] }>> = {
+  1: {
+    women: {
+      caption: 'Amina, TRFC member, Fat Loss for Women',
+      quote: 'I finally had dates I believed. Seeing other members who started where I was made the plan feel possible.',
+      badges: ['69 to 62 kg', 'Size 40 to 34'],
+    },
+    men: {
+      caption: 'David, TRFC member, Fat Loss for Men',
+      quote: 'I finally had dates I believed. Seeing other members who started where I was made the plan feel possible.',
+      badges: ['140 to 99 kg', '116 to 87.4 kg'],
+    },
+  },
+  2: {
+    women: {
+      caption: "TRFC members, Women's Fitness",
+      quote: 'I stopped guessing and just followed the plan. The weekly check-ins kept me honest when life got busy.',
+      badges: ['Same jacket, 10 months', 'Race day'],
+    },
+    men: {
+      caption: 'James, TRFC member, Build Muscle',
+      quote: 'I stopped guessing and just followed the plan. The weekly check-ins kept me honest when life got busy.',
+      badges: ['87 to 80.1 kg in 5 weeks', 'Physique champion, 7 weeks'],
+    },
+  },
+}
+
+const storyCard =
+  (screen: FinderStoryScreen) => (sex: FinderStorySex, images: SiteImages, onChanged: () => void) => {
+    const hints = STORY_HINTS[screen][sex]
+    const [first, second] = storyPhotoSlots(screen, sex)
+    return (
+      <FinderStoryCard
+        key={`story-${screen}-${sex}`}
+        kind="story"
+        title={`${SEX_LABEL[sex]} results`}
+        description={`Shown to ${sex === 'men' ? 'men' : 'women'} on this onboarding screen. Upload both photos to replace the built-in ones.`}
+        photos={[
+          { slot: first, label: 'Photo 1 (left)', badgeHint: hints.badges[0] },
+          { slot: second, label: 'Photo 2 (right)', badgeHint: hints.badges[1] },
+        ]}
+        captionHint={hints.caption}
+        quoteHint={hints.quote}
+        images={images}
+        onChanged={onChanged}
+      />
+    )
+  }
+
+const planCard = (sex: FinderStorySex, images: SiteImages, onChanged: () => void) => {
+  const [today, halfway, goal] = resultSlots(sex)
+  return (
+    <FinderStoryCard
+      key={`plan-${sex}`}
+      kind="results"
+      title={`${SEX_LABEL[sex]} plan slideshow`}
+      description={`Shown to ${sex === 'men' ? 'men' : 'women'} on the plan screen. Use one person's progress: where they start, the halfway point and the goal.`}
+      photos={[
+        { slot: today, label: 'Today', badgeHint: 'Today', captionHint: 'Where this member started.' },
+        { slot: halfway, label: 'Halfway', badgeHint: 'Halfway', captionHint: 'Halfway to the goal.' },
+        { slot: goal, label: 'Goal', badgeHint: 'Goal reached', captionHint: 'The goal reached.' },
+      ]}
+      images={images}
+      onChanged={onChanged}
+    />
+  )
+}
+
+const STORY_SECTIONS: {
+  heading: string
+  description: string
+  card: (sex: FinderStorySex, images: SiteImages, onChanged: () => void) => JSX.Element
+}[] = [
+  {
+    heading: 'Onboarding: real results (before your goal)',
+    description: 'The "Real members, real results" screen shown before the training questions, for strength goals.',
+    card: storyCard(1),
+  },
+  {
+    heading: 'Onboarding: real results (after your goal)',
+    description: 'The "Real members, real results" screen shown later in the onboarding, for every goal.',
+    card: storyCard(2),
+  },
+  {
+    heading: 'Onboarding: plan slideshow (after See my results)',
+    description: 'Three photos that slide along the Today, Halfway and Goal bar. The goal photo gets a celebration.',
+    card: planCard,
+  },
+]
 
 function SlotEditor({ config, initial, onChanged }: { config: SlotConfig; initial?: SiteImage; onChanged: () => void }) {
   const [imageUrl, setImageUrl] = useState(initial?.image_url ?? '')
@@ -492,6 +587,17 @@ export default function AdminSiteImages() {
                 {group.slots.map((config) => (
                   <SlotEditor key={config.slot} config={config} initial={images[config.slot]} onChanged={load} />
                 ))}
+              </div>
+            </div>
+          ))}
+          {STORY_SECTIONS.map((section) => (
+            <div key={section.heading} className="space-y-4">
+              <div>
+                <h2 className="text-xl font-bold text-gray-900 dark:text-gray-100">{section.heading}</h2>
+                <p className="text-sm text-gray-500 dark:text-gray-400">{section.description}</p>
+              </div>
+              <div className="grid grid-cols-1 gap-6">
+                {FINDER_STORY_SEXES.map((sex) => section.card(sex, images, load))}
               </div>
             </div>
           ))}

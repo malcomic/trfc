@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { FINDER_BODY_SLOTS, getSiteImages, type SiteImages } from '../api/siteImages'
+import { FINDER_BODY_SLOTS, FINDER_STORY_SLOTS, getSiteImages, type SiteImages } from '../api/siteImages'
+import { resolveResultSlides } from '../content/finder/storySlides'
 import { createFinderAccount, createFinderCheckout } from '../api/finder'
 import { initiateSTKPush } from '../api/payments'
 import { enrollProgram } from '../api/programs'
@@ -116,7 +117,9 @@ export default function FinderFlow() {
   const interstitial = replyBody(stepId, answers)
 
   useEffect(() => {
-    void getSiteImages([...FINDER_BODY_SLOTS]).then(setBodyImages).catch(() => undefined)
+    void getSiteImages([...FINDER_BODY_SLOTS, ...FINDER_STORY_SLOTS])
+      .then(setBodyImages)
+      .catch(() => undefined)
     void getProgramCatalog().then(setCatalog).catch(() => undefined)
   }, [])
 
@@ -542,7 +545,7 @@ export default function FinderFlow() {
         return <FinderMessage content={getMessageInterstitial(stepId, answers)} />
       case 'Testimonial':
       case 'Testimonial2':
-        return <FinderTestimonial content={getTestimonialInterstitial(stepId, answers)} />
+        return <FinderTestimonial content={getTestimonialInterstitial(stepId, answers, bodyImages)} />
       case 'Goal':
         return <ChoiceList options={GOAL_OPTIONS} value={answers.goal} onPick={(v) => setAnswers({ goal: v as FinderAnswers['goal'] })} />
       case 'Race':
@@ -790,7 +793,7 @@ export default function FinderFlow() {
           </div>
         )
       case 'Result':
-        return <FinderResultTimeline sex={sex} goalWindow={goalWindow} />
+        return <FinderResultTimeline slides={resolveResultSlides(sex, bodyImages)} goalWindow={goalWindow} />
       case 'Offer':
         return match ? <FinderOffer program={match.program} elite={match.elite} /> : null
       case 'Checkout':

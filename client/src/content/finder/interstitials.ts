@@ -1,3 +1,5 @@
+import type { SiteImage, SiteImageSlot } from '../../api/siteImages'
+import { resolveTestimonial } from './storySlides'
 import type { FinderAnswers, FinderStepId } from './types'
 
 export type MessageIcon = 'target' | 'heart' | 'gift' | 'star' | 'shield' | 'people'
@@ -22,8 +24,9 @@ export interface MessageInterstitial {
 
 export interface TestimonialPhoto {
   src: string
+  /** Optional label over the photo; empty hides it. */
   badge: string
-  kind: 'before' | 'after'
+  alt: string
 }
 
 export interface TestimonialInterstitial {
@@ -128,38 +131,11 @@ export function getMessageInterstitial(
 
 export function getTestimonialInterstitial(
   stepId: 'Testimonial' | 'Testimonial2',
-  answers: FinderAnswers
+  answers: FinderAnswers,
+  images: Partial<Record<SiteImageSlot, SiteImage>> = {}
 ): TestimonialInterstitial {
   const sex = answers.sex === 'men' ? 'men' : 'women'
-
-  if (stepId === 'Testimonial2') {
-    return {
-      subtitle: 'Real members, real results',
-      photos: [
-        { src: '/home/results/b2.jpg', badge: 'BEFORE: 140 kg', kind: 'before' },
-        { src: '/home/results/b4.jpg', badge: 'AFTER: 99 kg', kind: 'after' },
-      ],
-      caption: 'James, TRFC member, Build Muscle',
-      quote:
-        'I stopped guessing and just followed the plan. The weekly check-ins kept me honest when life got busy.',
-      cta: 'Continue',
-    }
-  }
-
-  return {
-    subtitle: 'Real members, real results',
-    photos: [
-      { src: '/home/results/b3.jpg', badge: 'BEFORE: 69 kg', kind: 'before' },
-      { src: '/home/results/b5.jpg', badge: 'AFTER: 62 kg', kind: 'after' },
-    ],
-    caption:
-      sex === 'men'
-        ? 'David, TRFC member, Fat Loss for Men'
-        : 'Amina, TRFC member, Fat Loss for Women',
-    quote:
-      'I finally had dates I believed. Seeing other members who started where I was made the plan feel possible.',
-    cta: 'Continue',
-  }
+  return resolveTestimonial(stepId === 'Testimonial2' ? 2 : 1, sex, images)
 }
 
 export function interstitialCta(stepId: FinderStepId): string | null {

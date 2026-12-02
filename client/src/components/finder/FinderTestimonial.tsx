@@ -7,19 +7,17 @@ export default function FinderTestimonial({ content }: { content: TestimonialInt
 
       <div className="w-full grid grid-cols-2 gap-2">
         {content.photos.map((photo) => (
-          <div key={photo.src + photo.badge} className="relative overflow-hidden rounded-xl bg-black/[0.06]">
+          <div key={photo.src} className="relative overflow-hidden rounded-xl bg-black/[0.06]">
             <img
               src={photo.src}
-              alt={photo.badge}
-              className="w-full h-[200px] sm:h-[260px] object-cover block"
+              alt={photo.alt}
+              className="w-full aspect-square object-contain block"
             />
-            <span
-              className={`absolute left-2 top-2 text-[11px] font-bold tracking-wide uppercase px-2 py-1 rounded-md ${
-                photo.kind === 'after' ? 'bg-cta text-cta-ink' : 'bg-night text-white'
-              }`}
-            >
-              {photo.badge}
-            </span>
+            {photo.badge && (
+              <span className="absolute left-2 top-2 max-w-[calc(100%-1rem)] text-[11px] font-bold tracking-wide uppercase px-2 py-1 rounded-md bg-cta text-cta-ink">
+                {photo.badge}
+              </span>
+            )}
           </div>
         ))}
       </div>

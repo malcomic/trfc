@@ -106,6 +106,30 @@ export default {
           from: { opacity: '0', transform: 'translateY(16px) scale(0.97)' },
           to: { opacity: '1', transform: 'translateY(0) scale(1)' },
         },
+        // Confetti: three nested animations per piece. The fall runs once; sway and flip loop while it falls.
+        confettiFall: {
+          '0%': { top: '-8%', opacity: '0' },
+          '8%': { opacity: '1' },
+          '90%': { opacity: '1' },
+          '100%': { top: '104%', opacity: '0' },
+        },
+        confettiSway: {
+          from: { transform: 'translateX(calc(var(--sway, 16px) * -1))' },
+          to: { transform: 'translateX(var(--sway, 16px))' },
+        },
+        confettiFlip: {
+          from: { transform: 'rotateX(0deg) rotateY(0deg) rotateZ(0deg)' },
+          to: { transform: 'rotateX(720deg) rotateY(360deg) rotateZ(180deg)' },
+        },
+        goalPop: {
+          '0%': { opacity: '0', transform: 'translateX(-50%) scale(0.4)' },
+          '60%': { opacity: '1', transform: 'translateX(-50%) scale(1.15)' },
+          '100%': { opacity: '1', transform: 'translateX(-50%) scale(1)' },
+        },
+        goalFloat: {
+          '0%, 100%': { transform: 'translateX(-50%) translateY(0)' },
+          '50%': { transform: 'translateX(-50%) translateY(-3px)' },
+        },
       },
       animation: {
         fadeUp: 'fadeUp 0.8s ease forwards',
@@ -115,6 +139,10 @@ export default {
         'pulse-ring': 'pulse-ring 2s ease infinite',
         grain: 'grain 8s steps(10) infinite',
         toastIn: 'toastIn 0.4s cubic-bezier(0.16,1,0.3,1) forwards',
+        'confetti-fall': 'confettiFall 4s linear both',
+        'confetti-sway': 'confettiSway 2s ease-in-out infinite alternate',
+        'confetti-flip': 'confettiFlip 1.4s linear infinite',
+        'goal-pop': 'goalPop 0.7s cubic-bezier(0.16,1,0.3,1) both, goalFloat 2.4s ease-in-out 0.7s infinite',
       },
       transitionDuration: {
         '300': '300ms',

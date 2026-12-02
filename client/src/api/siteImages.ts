@@ -18,6 +18,30 @@ export type FinderBodySlot = (typeof FINDER_BODY_SLOTS)[number]
 export const FIND_CLIENT_SLOTS = ['find_client_1', 'find_client_2', 'find_client_3'] as const
 export type FindClientSlot = (typeof FIND_CLIENT_SLOTS)[number]
 
+export type FinderStorySex = 'women' | 'men'
+export const FINDER_STORY_SEXES: FinderStorySex[] = ['women', 'men']
+/** Screen 1 is before the goal questions, screen 2 is after. */
+export type FinderStoryScreen = 1 | 2
+export const FINDER_STORY_SCREENS: FinderStoryScreen[] = [1, 2]
+export type FinderResultStage = 'today' | 'halfway' | 'goal'
+export const FINDER_RESULT_STAGES: FinderResultStage[] = ['today', 'halfway', 'goal']
+
+export type FinderStoryPhotoSlot = `finder_story_${FinderStoryScreen}_${FinderStorySex}_photo_${1 | 2}`
+export type FinderResultSlot = `finder_result_${FinderStorySex}_${FinderResultStage}`
+
+export function storyPhotoSlots(screen: FinderStoryScreen, sex: FinderStorySex): [FinderStoryPhotoSlot, FinderStoryPhotoSlot] {
+  return [`finder_story_${screen}_${sex}_photo_1`, `finder_story_${screen}_${sex}_photo_2`]
+}
+
+export function resultSlots(sex: FinderStorySex): [FinderResultSlot, FinderResultSlot, FinderResultSlot] {
+  return [`finder_result_${sex}_today`, `finder_result_${sex}_halfway`, `finder_result_${sex}_goal`]
+}
+
+export const FINDER_STORY_SLOTS: (FinderStoryPhotoSlot | FinderResultSlot)[] = FINDER_STORY_SEXES.flatMap((sex) => [
+  ...FINDER_STORY_SCREENS.flatMap((screen) => storyPhotoSlots(screen, sex)),
+  ...resultSlots(sex),
+])
+
 export type SiteImageSlot =
   | 'coach'
   | 'program_foundations'
@@ -28,6 +52,8 @@ export type SiteImageSlot =
   | 'coach_hiring'
   | FinderBodySlot
   | FindClientSlot
+  | FinderStoryPhotoSlot
+  | FinderResultSlot
 
 export interface SiteImage {
   slot: SiteImageSlot
@@ -41,6 +67,9 @@ export interface SiteImage {
   quote?: string | null
   client_name?: string | null
   result?: string | null
+  /** Finder story and plan-slideshow text. */
+  badge?: string | null
+  caption?: string | null
 }
 
 export type SiteImages = Partial<Record<SiteImageSlot, SiteImage>>
@@ -59,9 +88,11 @@ export const saveSiteImage = async (
     bf_min?: number | null
     bf_max?: number | null
     category?: string
-    quote?: string
+    quote?: string | null
     client_name?: string
     result?: string
+    badge?: string | null
+    caption?: string | null
   }
 ): Promise<SiteImage> => (await api.put(`/admin/site-images/${slot}`, data)).data
 

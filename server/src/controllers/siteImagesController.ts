@@ -7,6 +7,7 @@ import {
   type FinderBodySlot,
 } from '../config/finderBodyPhotos.js'
 import { FIND_CLIENT_SLOTS, isFindClientSlot, type FindClientSlot } from '../config/findClientStories.js'
+import { FINDER_STORY_SLOTS, isFinderStorySlot, type FinderStorySlot } from '../config/finderStories.js'
 import { isHttpsUrl } from '../utils/videoLink.js'
 
 export const SITE_IMAGE_SLOTS = [
@@ -19,6 +20,7 @@ export const SITE_IMAGE_SLOTS = [
   'coach_hiring',
   ...FINDER_BODY_SLOTS,
   ...FIND_CLIENT_SLOTS,
+  ...FINDER_STORY_SLOTS,
 ] as const
 export type SiteImageSlot = (typeof SITE_IMAGE_SLOTS)[number]
 
@@ -28,6 +30,9 @@ const MAX_CATEGORY_LENGTH = 60
 const MAX_QUOTE_LENGTH = 800
 const MAX_NAME_LENGTH = 120
 const MAX_RESULT_LENGTH = 160
+const MAX_BADGE_LENGTH = 60
+const MAX_CAPTION_LENGTH = 160
+const MAX_STORY_QUOTE_LENGTH = 400
 
 export function isSiteImageSlot(value: unknown): value is SiteImageSlot {
   return typeof value === 'string' && (SITE_IMAGE_SLOTS as readonly string[]).includes(value)
@@ -42,6 +47,20 @@ export interface SiteImageInput {
   quote?: string
   clientName?: string
   result?: string
+  /** Finder story and plan-slideshow text. Blank values are stored as null. */
+  badge?: string | null
+  caption?: string | null
+  storyQuote?: string | null
+}
+
+/** Optional trimmed text: blank becomes null, over-long or non-text is an error message. */
+function parseOptionalText(value: unknown, label: string, max: number): { value: string | null } | { error: string } {
+  if (value === undefined || value === null) return { value: null }
+  if (typeof value !== 'string') return { error: `${label} must be text` }
+  const trimmed = value.trim()
+  if (!trimmed) return { value: null }
+  if (trimmed.length > max) return { error: `Keep the ${label.toLowerCase()} under ${max} characters` }
+  return { value: trimmed }
 }
 
 function parseOptionalPercent(value: unknown, label: string): number | null | string {
@@ -99,7 +118,35 @@ export function parseSiteImageInput(body: any, slot?: string): SiteImageInput | 
       input.altText = `${clientName.value}, ${result.value}`.slice(0, MAX_ALT_LENGTH)
     }
   }
+  if (slot && isFinderStorySlot(slot)) {
+    const badge = parseOptionalText(body?.badge, 'Badge', MAX_BADGE_LENGTH)
+    if ('error' in badge) return badge.error
+    const caption = parseOptionalText(body?.caption, 'Caption', MAX_CAPTION_LENGTH)
+    if ('error' in caption) return caption.error
+    const quote = parseOptionalText(body?.quote, 'Quote', MAX_STORY_QUOTE_LENGTH)
+    if ('error' in quote) return quote.error
+    input.badge = badge.value
+    input.caption = caption.value
+    input.storyQuote = quote.value
+  }
   return input
+}
+
+async function upsertStoryMeta(
+  slot: FinderStorySlot,
+  badge: string | null,
+  caption: string | null,
+  quote: string | null,
+  userId: string
+) {
+  await query(
+    `INSERT INTO finder_slot_meta (slot, badge, caption, quote, updated_at, updated_by)
+     VALUES ($1, $2, $3, $4, NOW(), $5)
+     ON CONFLICT (slot) DO UPDATE SET
+       badge = EXCLUDED.badge, caption = EXCLUDED.caption, quote = EXCLUDED.quote,
+       updated_at = NOW(), updated_by = EXCLUDED.updated_by`,
+    [slot, badge, caption, quote, userId]
+  )
 }
 
 async function upsertBodyMeta(slot: FinderBodySlot, label: string | null, bfMin: number | null, bfMax: number | null, userId: string) {
@@ -157,13 +204,24 @@ export async function getSiteImages(req: Request, res: Response) {
             )
           ).rows
         : []
+    const storySlots = slots.filter(isFinderStorySlot)
+    const storyMetaRows =
+      storySlots.length > 0
+        ? (
+            await query(`SELECT slot, badge, caption, quote FROM finder_slot_meta WHERE slot = ANY($1)`, [
+              storySlots,
+            ])
+          ).rows
+        : []
     const metaBySlot = Object.fromEntries(metaRows.map((row) => [row.slot, row]))
     const clientMetaBySlot = Object.fromEntries(clientMetaRows.map((row) => [row.slot, row]))
+    const storyMetaBySlot = Object.fromEntries(storyMetaRows.map((row) => [row.slot, row]))
     res.json(
       Object.fromEntries(
         result.rows.map((row) => {
           const meta = metaBySlot[row.slot]
           const clientMeta = clientMetaBySlot[row.slot]
+          const storyMeta = storyMetaBySlot[row.slot]
           return [
             row.slot,
             {
@@ -182,6 +240,9 @@ export async function getSiteImages(req: Request, res: Response) {
                     client_name: clientMeta.client_name,
                     result: clientMeta.result,
                   }
+                : {}),
+              ...(storyMeta
+                ? { badge: storyMeta.badge, caption: storyMeta.caption, quote: storyMeta.quote }
                 : {}),
             },
           ]
@@ -215,6 +276,15 @@ export async function upsertSiteImage(req: Request, res: Response) {
     if (isFindClientSlot(slot) && input.category && input.quote && input.clientName && input.result) {
       await upsertClientStoryMeta(slot, input.category, input.quote, input.clientName, input.result, req.user!.id)
     }
+    if (isFinderStorySlot(slot)) {
+      await upsertStoryMeta(
+        slot,
+        input.badge ?? null,
+        input.caption ?? null,
+        input.storyQuote ?? null,
+        req.user!.id
+      )
+    }
     const row = result.rows[0]
     res.json({
       ...row,
@@ -233,6 +303,9 @@ export async function upsertSiteImage(req: Request, res: Response) {
             result: input.result,
           }
         : {}),
+      ...(isFinderStorySlot(slot)
+        ? { badge: input.badge ?? null, caption: input.caption ?? null, quote: input.storyQuote ?? null }
+        : {}),
     })
   } catch (error) {
     console.error(error)
@@ -250,6 +323,9 @@ export async function deleteSiteImage(req: Request, res: Response) {
     }
     if (isFindClientSlot(slot)) {
       await query('DELETE FROM find_client_story_meta WHERE slot = $1', [slot])
+    }
+    if (isFinderStorySlot(slot)) {
+      await query('DELETE FROM finder_slot_meta WHERE slot = $1', [slot])
     }
     res.json({ message: 'Image removed' })
   } catch (error) {
