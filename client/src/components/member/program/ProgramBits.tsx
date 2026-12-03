@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowLeft, Check, Loader } from 'lucide-react'
+import { ArrowLeft, Check, Loader, Lock } from 'lucide-react'
 import { PROGRAM_COPY } from '../../../content/programPages'
+import { formatProgramDay } from '../../../utils/joinError'
 import { dashCard, dashHeading, dashMuted } from '../dashboard/ui'
 import CtaButton from '../../programs/CtaButton'
 
@@ -33,6 +34,21 @@ export function LoadError({ message, onRetry }: { message: string; onRetry?: () 
           {PROGRAM_COPY.retry}
         </CtaButton>
       )}
+    </div>
+  )
+}
+
+/** Shown in place of a paid program's plan, weeks and check-ins until its launch day. */
+export function ProgramLockedCard({ opensOn }: { opensOn: string }) {
+  const copy = PROGRAM_COPY.home
+  const date = formatProgramDay(opensOn)
+  return (
+    <div className={`${dashCard} max-w-xl flex items-start gap-3`}>
+      <Lock size={20} aria-hidden="true" className="shrink-0 mt-0.5 text-fog light:text-fog-light" />
+      <div>
+        <h2 className={dashHeading}>{copy.lockedHeading(date)}</h2>
+        <p className={`${dashMuted} mt-2`}>{copy.lockedBody(date)}</p>
+      </div>
     </div>
   )
 }

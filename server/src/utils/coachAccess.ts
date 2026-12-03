@@ -51,7 +51,7 @@ export async function assertAssigned(coachId: string, programKey: string) {
 export async function assertParticipantInProgram(coachId: string, participantId: string, programKey: string) {
   const program = await assertAssigned(coachId, programKey)
   const enrollment = await query(
-    `SELECT user_id, program, status, enrolled_at
+    `SELECT user_id, program, status, enrolled_at, quiz_answers
      FROM program_enrollments
      WHERE user_id = $1 AND program = $2`,
     [participantId, program.id]

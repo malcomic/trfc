@@ -14,6 +14,13 @@ export function formatProgramDay(day: string | null | undefined, withYear = fals
     .replace(',', '')
 }
 
+/** The month of a server date, like "January". Empty if the date is not valid. */
+export function formatProgramMonth(day: string | null | undefined): string {
+  if (!day || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return ''
+  const date = new Date(`${day}T00:00:00Z`)
+  return Number.isNaN(date.getTime()) ? '' : date.toLocaleDateString('en-GB', { month: 'long', timeZone: 'UTC' })
+}
+
 export type JoinErrorCode = 'GENDER_REQUIRED' | 'ENROLMENT_CLOSED' | 'COACH_FULL'
 
 const JOIN_CODES: JoinErrorCode[] = ['GENDER_REQUIRED', 'ENROLMENT_CLOSED', 'COACH_FULL']

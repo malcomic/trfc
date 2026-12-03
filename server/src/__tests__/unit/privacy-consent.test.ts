@@ -6,11 +6,14 @@ vi.mock('../../utils/lastActive.js', () => ({ touchLastActive: vi.fn(async () =>
 vi.mock('../../utils/cloudinary.js', () => ({
   deleteVideo: vi.fn(async () => undefined),
   deletePublicRaw: vi.fn(async () => undefined),
+  deletePrivatePhoto: vi.fn(async () => undefined),
+  uploadPrivatePhoto: vi.fn(),
+  signedPhotoUrl: vi.fn(),
 }))
 vi.mock('bcrypt', () => ({ default: { compare: vi.fn(async (plain: string) => plain === 'right-password') } }))
 
 import { query } from '../../config/db.js'
-import { deletePublicRaw, deleteVideo } from '../../utils/cloudinary.js'
+import { deletePrivatePhoto, deletePublicRaw, deleteVideo } from '../../utils/cloudinary.js'
 import {
   clearMaterialCache,
   needsConsent,
@@ -249,6 +252,96 @@ describe('retention', () => {
     expect(callsMatching('deletion_requested_at IS NOT NULL')[0][1]?.[1]).toBe(29)
     const scrub = callsMatching("UPDATE users SET name = 'Deleted member'")
     expect(scrub[0][1]).toEqual([USER_ID])
+  })
+})
+
+describe('coach data in privacy tools', () => {
+  it('removes the sign-in log, pain flags, coach messages and win replies when an account is anonymised', async () => {
+    routeQueries([
+      ['FROM privacy_settings', [{ key: 'account_delete_grace_days', value: 30 }]],
+      ['deletion_requested_at IS NOT NULL', [{ id: USER_ID }]],
+    ])
+    await anonymiseDeletedAccounts()
+    expect(callsMatching('DELETE FROM member_activity_days WHERE user_id')[0][1]).toEqual([USER_ID])
+    expect(callsMatching('DELETE FROM coach_pain_flags WHERE participant_id')[0][1]).toEqual([USER_ID])
+    expect(callsMatching('DELETE FROM coach_conversations WHERE participant_id')[0][1]).toEqual([USER_ID])
+    expect(callsMatching('DELETE FROM coach_win_replies')[0][1]).toEqual([USER_ID])
+  })
+
+  it('includes sign-in days, coach messages and pain flags in the data export', async () => {
+    const seen: string[] = []
+    vi.mocked(query).mockImplementation((async (sql: string) => {
+      seen.push(sql)
+      if (sql.includes('FROM users WHERE id')) return rows([{ id: USER_ID, name: 'Amina' }])
+      if (sql.includes('FROM member_activity_days')) return rows([{ day: '2026-11-09' }])
+      if (sql.includes('JOIN coach_messages')) return rows([{ program_id: 'foundations', kind: 'welcome', body: 'Hi' }])
+      if (sql.includes('FROM coach_pain_flags')) return rows([{ program_id: 'foundations', status: 'open' }])
+      return rows([])
+    }) as any)
+    const data = (await buildMemberExport(USER_ID)) as any
+    expect(data.app_activity_days).toEqual([{ day: '2026-11-09' }])
+    expect(data.coach_messages[0]).toMatchObject({ kind: 'welcome' })
+    expect(data.coach_pain_flags[0]).toMatchObject({ status: 'open' })
+    expect(data.unavailable_sections ?? []).toEqual([])
+  })
+
+  it('removes sign-in days older than 24 months during retention', async () => {
+    routeQueries([['FROM privacy_settings', []]])
+    const { runRetention } = await import('../../utils/retention.js')
+    await runRetention()
+    expect(callsMatching('DELETE FROM member_activity_days WHERE day <').length).toBe(1)
+  })
+})
+
+describe('progress photos and coach notes in privacy tools', () => {
+  it('deletes the private photo files, then the progress rows, notes and view log when an account is anonymised', async () => {
+    routeQueries([
+      ['FROM privacy_settings', [{ key: 'account_delete_grace_days', value: 30 }]],
+      ['deletion_requested_at IS NOT NULL', [{ id: USER_ID }]],
+      ['SELECT p.public_id FROM member_progress_photos', [{ public_id: 'trfc_progress/a' }, { public_id: 'trfc_progress/b' }]],
+    ])
+    await anonymiseDeletedAccounts()
+    expect(deletePrivatePhoto).toHaveBeenCalledWith('trfc_progress/a')
+    expect(deletePrivatePhoto).toHaveBeenCalledWith('trfc_progress/b')
+    expect(callsMatching('DELETE FROM member_progress_entries WHERE user_id')[0][1]).toEqual([USER_ID])
+    expect(callsMatching('DELETE FROM coach_member_notes WHERE participant_id')[0][1]).toEqual([USER_ID])
+    expect(callsMatching('DELETE FROM member_progress_views WHERE participant_id')[0][1]).toEqual([USER_ID])
+  })
+
+  it('still anonymises the account when a photo file cannot be deleted', async () => {
+    vi.mocked(deletePrivatePhoto).mockRejectedValueOnce(new Error('cloudinary down'))
+    routeQueries([
+      ['FROM privacy_settings', [{ key: 'account_delete_grace_days', value: 30 }]],
+      ['deletion_requested_at IS NOT NULL', [{ id: USER_ID }]],
+      ['SELECT p.public_id FROM member_progress_photos', [{ public_id: 'trfc_progress/a' }]],
+    ])
+    await anonymiseDeletedAccounts()
+    expect(callsMatching("UPDATE users SET name = 'Deleted member'").length).toBe(1)
+  })
+
+  it('removes progress view logs older than 12 months during retention', async () => {
+    routeQueries([['FROM privacy_settings', []]])
+    const { runRetention } = await import('../../utils/retention.js')
+    await runRetention()
+    expect(callsMatching('DELETE FROM member_progress_views WHERE viewed_at <').length).toBe(1)
+  })
+
+  it('lists weights, photo metadata, view times and notes in the data export, never image links', async () => {
+    vi.mocked(query).mockImplementation((async (sql: string) => {
+      if (sql.includes('FROM users WHERE id')) return rows([{ id: USER_ID, name: 'Amina' }])
+      if (sql.includes('FROM member_progress_entries WHERE')) return rows([{ program_id: 'foundations', checkpoint: 'start', weight_kg: '72.5' }])
+      if (sql.includes('FROM member_progress_photos')) return rows([{ program_id: 'foundations', checkpoint: 'start', angle: 'front' }])
+      if (sql.includes('FROM member_progress_views')) return rows([{ program_id: 'foundations', viewed_at: '2026-11-09' }])
+      if (sql.includes('FROM coach_member_notes')) return rows([{ program_id: 'foundations', body: 'Knee care' }])
+      return rows([])
+    }) as any)
+    const data = (await buildMemberExport(USER_ID)) as any
+    expect(data.progress_entries[0]).toMatchObject({ checkpoint: 'start', weight_kg: '72.5' })
+    expect(data.progress_photos[0]).toEqual({ program_id: 'foundations', checkpoint: 'start', angle: 'front' })
+    expect(data.progress_photo_views).toHaveLength(1)
+    expect(data.coach_notes[0]).toMatchObject({ body: 'Knee care' })
+    expect(JSON.stringify(data)).not.toContain('public_id')
+    expect(data.unavailable_sections ?? []).toEqual([])
   })
 })
 

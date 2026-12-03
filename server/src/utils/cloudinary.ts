@@ -79,6 +79,46 @@ export async function deletePrivateRaw(publicId: string): Promise<void> {
   await cloudinary.uploader.destroy(publicId, { resource_type: 'raw', type: 'authenticated', invalidate: true })
 }
 
+/**
+ * Stores a progress photo as an authenticated image: it has no public URL and can only be fetched
+ * through a short-lived link from `signedPhotoUrl`. Every format (HEIC from iPhones too) is stored as
+ * JPEG, scaled down, with Exif location and camera data removed before saving.
+ */
+export async function uploadPrivatePhoto(fileBuffer: Buffer, folder: string): Promise<{ publicId: string }> {
+  return new Promise((resolve, reject) => {
+    const uploadStream = cloudinary.uploader.upload_stream(
+      {
+        folder,
+        public_id: randomUUID(),
+        resource_type: 'image',
+        type: 'authenticated',
+        format: 'jpg',
+        transformation: [{ width: 1600, height: 1600, crop: 'limit', quality: 'auto', flags: 'strip_profile' }],
+      },
+      (error, result) => {
+        if (error || !result?.public_id) reject(error ?? new Error('Upload returned no photo'))
+        else resolve({ publicId: result.public_id })
+      }
+    )
+    uploadStream.end(fileBuffer)
+  })
+}
+
+export const PROGRESS_PHOTO_FORMAT = 'jpg'
+
+/** Short-lived link to a photo stored by `uploadPrivatePhoto`. */
+export function signedPhotoUrl(publicId: string, ttlSeconds = 300, now = Date.now()): string {
+  return cloudinary.utils.private_download_url(publicId, PROGRESS_PHOTO_FORMAT, {
+    resource_type: 'image',
+    type: 'authenticated',
+    expires_at: Math.floor(now / 1000) + ttlSeconds,
+  })
+}
+
+export async function deletePrivatePhoto(publicId: string): Promise<void> {
+  await cloudinary.uploader.destroy(publicId, { resource_type: 'image', type: 'authenticated', invalidate: true })
+}
+
 export const COACH_VIDEO_FORMATS = 'mp4,mov,webm,3gp,m4v'
 
 export interface SignedVideoUpload {

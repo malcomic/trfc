@@ -14,6 +14,7 @@ export type ConsentType =
   | 'applicant_privacy'
   | 'captain_whatsapp'
   | 'coach_terms'
+  | 'progress_data'
 export type ConsentSource =
   | 'signup'
   | 'google_signup'
@@ -23,6 +24,7 @@ export type ConsentSource =
   | 'coach_form'
   | 'coach_activation'
   | 'account_deleted'
+  | 'progress'
 
 export class ConsentError extends Error {
   constructor(message: string, public status = 400) {

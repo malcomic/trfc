@@ -534,6 +534,8 @@ export default function FinderFlow() {
           <MainStart
             title={title}
             subtitle="Answer a few questions and we show you the program, and the dates you can reach your goal. It takes about four minutes."
+            ctaLabel="See which program fits you"
+            onContinue={() => void continueFrom()}
           />
         )
       case 'Progress':
@@ -909,7 +911,8 @@ export default function FinderFlow() {
     isMessageStep(stepId) ||
     stepId === 'Testimonial' ||
     stepId === 'Testimonial2'
-  const hideContinue = stepId === 'MpesaWaiting' || stepId === 'Failed'
+  // The first screen carries its own button on the hero image.
+  const hideContinue = stepId === 'Main' || stepId === 'MpesaWaiting' || stepId === 'Failed'
   const highlightWord =
     stepId === 'Chart' || stepId === 'Result'
       ? goalWindow.earliestMonth

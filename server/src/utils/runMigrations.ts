@@ -2346,6 +2346,124 @@ const MIGRATIONS: { name: string; sql: string }[] = [
       CREATE INDEX IF NOT EXISTS idx_program_freezes_user ON program_freezes(user_id, program);
     `,
   },
+  {
+    name: '083_coach_home_members_messages',
+    sql: `
+      -- One row per member per day they used the app. Feeds the coach's weekly sign-ins chart.
+      CREATE TABLE IF NOT EXISTS member_activity_days (
+        user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        day DATE NOT NULL,
+        PRIMARY KEY (user_id, day)
+      );
+      CREATE INDEX IF NOT EXISTS idx_member_activity_days_day ON member_activity_days(day);
+
+      -- Automatic messages (welcome, pain flag) are marked so they never clear the reply clock.
+      ALTER TABLE coach_messages ADD COLUMN IF NOT EXISTS kind VARCHAR(12) NOT NULL DEFAULT 'message';
+      ALTER TABLE coach_messages DROP CONSTRAINT IF EXISTS coach_messages_kind_check;
+      ALTER TABLE coach_messages
+        ADD CONSTRAINT coach_messages_kind_check CHECK (kind IN ('message', 'welcome', 'pain_flag'));
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_coach_messages_one_welcome
+        ON coach_messages(conversation_id) WHERE kind = 'welcome';
+
+      ALTER TABLE coaches ADD COLUMN IF NOT EXISTS welcome_template TEXT;
+
+      CREATE TABLE IF NOT EXISTS coach_saved_replies (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        coach_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        title VARCHAR(60) NOT NULL,
+        body TEXT NOT NULL,
+        sort_order INT NOT NULL DEFAULT 0,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS idx_coach_saved_replies_coach ON coach_saved_replies(coach_id, sort_order);
+
+      -- A coach's pain or injury flag for a member. Admins mark it handled.
+      CREATE TABLE IF NOT EXISTS coach_pain_flags (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        program_id VARCHAR(40) NOT NULL REFERENCES programs(id) ON DELETE CASCADE,
+        participant_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        coach_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        message_id UUID REFERENCES coach_messages(id) ON DELETE SET NULL,
+        coach_note TEXT,
+        status VARCHAR(10) NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'handled')),
+        handled_by UUID REFERENCES users(id) ON DELETE SET NULL,
+        handled_at TIMESTAMPTZ,
+        email_sent_at TIMESTAMPTZ,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS idx_coach_pain_flags_status ON coach_pain_flags(status, created_at DESC);
+      CREATE INDEX IF NOT EXISTS idx_coach_pain_flags_member ON coach_pain_flags(participant_id, program_id);
+
+      -- A win the coach has replied to leaves the wins feed.
+      CREATE TABLE IF NOT EXISTS coach_win_replies (
+        coach_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        win_key VARCHAR(160) NOT NULL,
+        replied_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        PRIMARY KEY (coach_id, win_key)
+      );
+    `,
+  },
+  {
+    name: '084_member_page',
+    sql: `
+      -- A coach's private notes about a member. Always read with the coach's own id.
+      CREATE TABLE IF NOT EXISTS coach_member_notes (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        coach_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        participant_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        program_id VARCHAR(40) NOT NULL REFERENCES programs(id) ON DELETE CASCADE,
+        body TEXT NOT NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS idx_coach_member_notes_lookup
+        ON coach_member_notes(coach_id, participant_id, program_id, created_at DESC);
+      CREATE INDEX IF NOT EXISTS idx_coach_member_notes_participant ON coach_member_notes(participant_id);
+
+      -- A weigh-in and photo set a member adds at the start, halfway or finish, or at any time.
+      CREATE TABLE IF NOT EXISTS member_progress_entries (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        program_id VARCHAR(40) NOT NULL REFERENCES programs(id) ON DELETE CASCADE,
+        enrollment_id UUID NOT NULL REFERENCES program_enrollments(id) ON DELETE CASCADE,
+        checkpoint VARCHAR(8) NOT NULL CHECK (checkpoint IN ('start', 'halfway', 'finish', 'extra')),
+        weight_kg NUMERIC(5,1) CHECK (weight_kg IS NULL OR (weight_kg >= 25 AND weight_kg <= 400)),
+        taken_on DATE NOT NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_member_progress_one_checkpoint
+        ON member_progress_entries(enrollment_id, checkpoint) WHERE checkpoint <> 'extra';
+      CREATE INDEX IF NOT EXISTS idx_member_progress_entries_user ON member_progress_entries(user_id, program_id, taken_on);
+
+      -- Photos are stored privately; only the Cloudinary id is kept here.
+      CREATE TABLE IF NOT EXISTS member_progress_photos (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        entry_id UUID NOT NULL REFERENCES member_progress_entries(id) ON DELETE CASCADE,
+        angle VARCHAR(5) NOT NULL CHECK (angle IN ('front', 'side', 'back')),
+        public_id VARCHAR(255) NOT NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        UNIQUE (entry_id, angle)
+      );
+
+      -- Who opened a member's progress, kept for 12 months.
+      CREATE TABLE IF NOT EXISTS member_progress_views (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        coach_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        participant_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        program_id VARCHAR(40) NOT NULL REFERENCES programs(id) ON DELETE CASCADE,
+        viewed_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS idx_member_progress_views_participant ON member_progress_views(participant_id, viewed_at DESC);
+
+      ALTER TABLE consent_records DROP CONSTRAINT IF EXISTS consent_records_consent_type_check;
+      ALTER TABLE consent_records ADD CONSTRAINT consent_records_consent_type_check
+        CHECK (consent_type IN (
+          'terms_privacy', 'age_18_plus', 'marketing_email', 'applicant_privacy',
+          'captain_whatsapp', 'coach_terms', 'progress_data'
+        ));
+    `,
+  },
 ]
 
 export async function runMigrations() {

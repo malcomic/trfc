@@ -1685,6 +1685,37 @@ export function buildCoachApplicationNoticeText(data: CoachApplicationEmailData)
   ].join('\n\n')
 }
 
+/** The notice names the member and program only. Health details stay inside the admin dashboard. */
+export interface PainFlagNoticeData {
+  memberName: string
+  programName: string
+}
+
+export const PAIN_FLAG_NOTICE_SUBJECT = 'A coach flagged a member for pain or injury'
+
+export const painFlagAdminUrl = () => siteUrl('/admin/pain-flags')
+
+export function buildPainFlagNoticeHTML(data: PainFlagNoticeData): string {
+  return accountEmailShell(
+    PAIN_FLAG_NOTICE_SUBJECT,
+    'Pain or injury flag',
+    `
+      ${paragraph(
+        `A coach has flagged <strong>${escapeHtml(data.memberName)}</strong> in <strong>${escapeHtml(data.programName)}</strong>. Please follow up with them.`
+      )}
+      ${paragraph('Open the dashboard to see the coach note and mark it handled.')}
+      ${actionButton('OPEN PAIN FLAGS', painFlagAdminUrl())}`
+  )
+}
+
+export function buildPainFlagNoticeText(data: PainFlagNoticeData): string {
+  return [
+    `A coach has flagged ${data.memberName} in ${data.programName}. Please follow up with them.`,
+    `Open the pain flags in the dashboard: ${painFlagAdminUrl()}`,
+    footerText(),
+  ].join('\n\n')
+}
+
 export interface CoachInvitationEmailData {
   fullName: string
   email: string

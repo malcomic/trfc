@@ -5,7 +5,10 @@ vi.mock('../../config/db.js', () => ({
   getClient: vi.fn(),
 }))
 
+vi.mock('../../utils/coachWelcome.js', () => ({ sendWelcomeMessage: vi.fn().mockResolvedValue(true) }))
+
 import { query } from '../../config/db.js'
+import { sendWelcomeMessage } from '../../utils/coachWelcome.js'
 import { enrollProgram, getMyPrograms, isEnrollable, sanitizeQuizAnswers } from '../../controllers/programsController.js'
 
 const USER_ID = '22222222-2222-4222-8222-222222222222'
@@ -25,6 +28,8 @@ interface Scenario {
   inserted?: Record<string, unknown>
   /** Gender saved on the member. Null means they have not picked one. */
   gender?: 'woman' | 'man' | null
+  /** The member already holds an active place in this program. */
+  alreadyEnrolled?: boolean
   batches?: { id: string; start: string; closes: string }[]
 }
 
@@ -32,6 +37,9 @@ function routeQueries(inserted: Record<string, unknown> = {}, scenario: Scenario
   const gender = scenario.gender === undefined ? 'woman' : scenario.gender
   vi.mocked(query).mockImplementation((async (sql: string, params: any[] = []) => {
     if (sql.includes('SELECT gender FROM users')) return { rows: [{ gender }] }
+    if (sql.includes('SELECT e.status, e.batch_id FROM program_enrollments')) {
+      return { rows: scenario.alreadyEnrolled ? [{ status: 'active', batch_id: null }] : [] }
+    }
     if (sql.includes('FROM program_batches b') && !sql.includes('program_batch_weeks')) {
       return {
         rows: (scenario.batches ?? [])
@@ -64,6 +72,7 @@ function routeQueries(inserted: Record<string, unknown> = {}, scenario: Scenario
 
 beforeEach(() => {
   vi.mocked(query).mockReset()
+  vi.mocked(sendWelcomeMessage).mockClear()
 })
 
 describe('enrollProgram', () => {
@@ -146,6 +155,27 @@ describe('enrollProgram', () => {
     expect(res.status).toHaveBeenCalledWith(201)
     expect(insertCalls()[0][1][3]).toBe('b1')
     expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ batch: expect.objectContaining({ id: 'b1' }) }))
+  })
+
+  it('sends the coach welcome message once, when the member first joins', async () => {
+    routeQueries({ program: 'foundations', status: 'active', amount: 0, enrolled_at: '2026-10-27T10:00:00Z' })
+    await enrollProgram(makeReq({ program: 'foundations' }), makeRes())
+    expect(sendWelcomeMessage).toHaveBeenCalledTimes(1)
+    expect(sendWelcomeMessage).toHaveBeenCalledWith({ userId: USER_ID, programId: 'foundations' })
+  })
+
+  it('does not send a second welcome when the member was already enrolled', async () => {
+    routeQueries({ program: 'foundations' }, { alreadyEnrolled: true })
+    const res = makeRes()
+    await enrollProgram(makeReq({ program: 'foundations' }), res)
+    expect(res.status).toHaveBeenCalledWith(201)
+    expect(sendWelcomeMessage).not.toHaveBeenCalled()
+  })
+
+  it('does not send a welcome when joining is refused', async () => {
+    routeQueries({}, { gender: null })
+    await enrollProgram(makeReq({ program: 'foundations' }), makeRes())
+    expect(sendWelcomeMessage).not.toHaveBeenCalled()
   })
 
   it('blocks joining when every batch has closed enrolment', async () => {

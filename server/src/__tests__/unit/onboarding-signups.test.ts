@@ -15,12 +15,15 @@ vi.mock('../../utils/programCatalog.js', () => ({
   getPublishedContent: vi.fn(),
 }))
 
+vi.mock('../../utils/coachWelcome.js', () => ({ sendWelcomeMessage: vi.fn().mockResolvedValue(true) }))
+
 vi.mock('../../utils/programJoin.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../utils/programJoin.js')>()),
   planJoin: vi.fn(),
 }))
 
 import { query } from '../../config/db.js'
+import { sendWelcomeMessage } from '../../utils/coachWelcome.js'
 import { planJoin } from '../../utils/programJoin.js'
 import { toKenyanMsisdn, phonesMatch } from '../../utils/phone.js'
 import { priceFor, resolveProgram, PRICES } from '../../config/onboarding.js'
@@ -355,6 +358,28 @@ describe('validatePaymentReference for signups', () => {
 describe('signup activation', () => {
   beforeEach(() => {
     mockQuery.mockReset()
+    vi.mocked(sendWelcomeMessage).mockClear()
+  })
+
+  it('sends the coach welcome message when the paid member is enrolled', async () => {
+    mockQuery
+      .mockResolvedValueOnce({
+        rows: [{ user_id: 'user-1', tier: 'plus', program: 'fat_loss', amount: 497, quiz_answers: null }],
+        rowCount: 1,
+      } as any)
+      .mockResolvedValueOnce({ rows: [], rowCount: 1 } as any)
+      .mockResolvedValueOnce({ rows: [], rowCount: 1 } as any)
+
+    await activateSignup('signup-1', 'chk-1', 'RCPT1')
+
+    expect(sendWelcomeMessage).toHaveBeenCalledTimes(1)
+    expect(sendWelcomeMessage).toHaveBeenCalledWith({ userId: 'user-1', programId: 'fat_loss' })
+  })
+
+  it('does not send a welcome when the signup was already processed', async () => {
+    mockQuery.mockResolvedValueOnce({ rows: [], rowCount: 0 } as any)
+    await activateSignup('signup-1', 'chk-1', null)
+    expect(sendWelcomeMessage).not.toHaveBeenCalled()
   })
 
   it('grants TRFC+ without downgrading an existing Elite member', async () => {

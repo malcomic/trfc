@@ -5,6 +5,7 @@ import type { MemberTicket } from '../../../context/MemberDashboardContext'
 import { DASHBOARD_COPY } from '../../../content/dashboard'
 import { dashboardProgramPath } from '../../../content/programs'
 import { formatEventDate } from '../../../utils/eventDate'
+import { formatProgramDay, formatProgramMonth } from '../../../utils/joinError'
 import { dashCard, dashLink, dashMuted } from './ui'
 
 const copy = DASHBOARD_COPY.stats
@@ -58,8 +59,12 @@ export default function DashboardStats({ data, nextTicket, nextEvent, isMember }
       {program && week ? (
         <StatCard
           label={copy.program.label(program.name)}
-          value={`Week ${week.week}`}
-          note={DASHBOARD_COPY.program.weekOf(week.week, week.total)}
+          value={program.locked ? DASHBOARD_COPY.program.startsIn(formatProgramMonth(program.opensOn)) : `Week ${week.week}`}
+          note={
+            program.locked
+              ? DASHBOARD_COPY.program.lockedBody(formatProgramDay(program.opensOn))
+              : DASHBOARD_COPY.program.weekOf(week.week, week.total)
+          }
           to={dashboardProgramPath(program.slug)}
         />
       ) : (

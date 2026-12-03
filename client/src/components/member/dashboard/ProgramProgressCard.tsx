@@ -7,6 +7,7 @@ import { PROGRAM_COPY, dayName, programPercent } from '../../../content/programP
 import { loadFinderProgramHint } from '../../../content/finder/resultHint'
 import { useMemberDashboard } from '../../../context/MemberDashboardContext'
 import { useProgramWeek } from '../../../hooks/useProgramWeek'
+import { formatProgramDay, formatProgramMonth } from '../../../utils/joinError'
 import CtaButton from '../../programs/CtaButton'
 import { DoneBox, ProgressBar } from '../program/ProgramBits'
 import { dashCard, dashHeading, dashLink, dashMuted } from './ui'
@@ -14,6 +15,25 @@ import { dashCard, dashHeading, dashLink, dashMuted } from './ui'
 const copy = DASHBOARD_COPY.program
 
 type EnrolledProgram = NonNullable<MemberDashboard['program']>
+
+/** A paid program before its launch day: a badge and the opening date instead of progress. */
+function LockedCard({ enrolled }: { enrolled: EnrolledProgram }) {
+  const opensOn = enrolled.opensOn ?? ''
+  return (
+    <div className={dashCard}>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <h2 className={dashHeading}>{copy.heading(enrolled.name)}</h2>
+        <span className="rounded-full bg-cta text-cta-ink px-3 py-1 font-barlow font-semibold text-sm">
+          {copy.startsIn(formatProgramMonth(opensOn))}
+        </span>
+      </div>
+      <p className={`${dashMuted} mt-4`}>{copy.lockedBody(formatProgramDay(opensOn))}</p>
+      <CtaButton to={dashboardProgramPath(enrolled.slug)} size="sm" className="mt-6">
+        {copy.guide}
+      </CtaButton>
+    </div>
+  )
+}
 
 function EnrolledCard({ enrolled }: { enrolled: EnrolledProgram }) {
   const { byId } = usePrograms()
@@ -105,5 +125,6 @@ function NotEnrolledCard() {
 
 export default function ProgramProgressCard() {
   const { data } = useMemberDashboard()
-  return data?.program ? <EnrolledCard enrolled={data.program} /> : <NotEnrolledCard />
+  if (!data?.program) return <NotEnrolledCard />
+  return data.program.locked ? <LockedCard enrolled={data.program} /> : <EnrolledCard enrolled={data.program} />
 }

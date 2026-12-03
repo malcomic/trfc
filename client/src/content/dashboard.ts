@@ -79,6 +79,8 @@ export const DASHBOARD_COPY = {
     heading: (name: string) => `Your program: ${name}`,
     weekOf: (week: number, total: number) => `Week ${week} of ${total}`,
     thisWeek: 'This week',
+    startsIn: (month: string) => (month ? `Starts in ${month}` : 'Starting soon'),
+    lockedBody: (date: string) => `You are in. Your plan unlocks on ${date}.`,
     guide: 'Open my weekly guide',
     noneHeading: 'You have not joined a program yet',
     noneBody: 'Start with the free Couch to 5K, or find the program that fits you.',

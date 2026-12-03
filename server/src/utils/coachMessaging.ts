@@ -1,4 +1,7 @@
 import { query } from '../config/db.js'
+import { REPLY_TARGET_HOURS } from '../config/coaching.js'
+
+export type MessageKind = 'message' | 'welcome' | 'pain_flag'
 
 export const MESSAGE_MAX_LENGTH = 4000
 export const INBOX_LIMIT = 100
@@ -60,6 +63,7 @@ export function mapMessage(row: {
   body: string
   created_at: string | Date
   read_at: string | Date | null
+  kind?: MessageKind | null
 }, viewerId: string) {
   return {
     id: row.id,
@@ -67,13 +71,14 @@ export function mapMessage(row: {
     body: row.body,
     createdAt: row.created_at,
     readAt: row.read_at,
+    kind: (row.kind ?? 'message') as MessageKind,
     mine: row.sender_id === viewerId,
   }
 }
 
 export async function listMessages(conversationId: string, viewerId: string, limit = THREAD_MESSAGE_LIMIT) {
   const result = await query(
-    `SELECT id, sender_id, body, created_at, read_at
+    `SELECT id, sender_id, body, created_at, read_at, kind
      FROM coach_messages
      WHERE conversation_id = $1
      ORDER BY created_at ASC
@@ -87,13 +92,15 @@ export async function postMessage(input: {
   conversationId: string
   senderId: string
   body: string
+  /** Automatic notices are marked so they never count as the coach answering a member. */
+  kind?: MessageKind
 }) {
   const body = normalizeMessageBody(input.body)
   const inserted = await query(
-    `INSERT INTO coach_messages (conversation_id, sender_id, body)
-     VALUES ($1, $2, $3)
-     RETURNING id, sender_id, body, created_at, read_at`,
-    [input.conversationId, input.senderId, body]
+    `INSERT INTO coach_messages (conversation_id, sender_id, body, kind)
+     VALUES ($1, $2, $3, $4)
+     RETURNING id, sender_id, body, created_at, read_at, kind`,
+    [input.conversationId, input.senderId, body, input.kind ?? 'message']
   )
   await query(`UPDATE coach_conversations SET last_message_at = NOW() WHERE id = $1`, [
     input.conversationId,
@@ -141,7 +148,7 @@ export async function unreadCountForParticipant(userId: string, programId?: stri
   return Number(result.rows[0]?.cnt ?? 0)
 }
 
-export async function listInboxForCoach(coachId: string) {
+export async function listInboxForCoach(coachId: string, now: Date = new Date()) {
   const result = await query(
     `SELECT c.id, c.program_id, c.participant_id, c.last_message_at,
             p.slug AS program_slug, p.name AS program_name,
@@ -156,7 +163,21 @@ export async function listInboxForCoach(coachId: string) {
               WHERE m.conversation_id = c.id
                 AND m.sender_id = c.participant_id
                 AND m.read_at IS NULL
-            ) AS unread_count
+            ) AS unread_count,
+            (
+              SELECT (m.sender_id = c.participant_id) FROM coach_messages m
+              WHERE m.conversation_id = c.id
+              ORDER BY m.created_at DESC LIMIT 1
+            ) AS last_from_member,
+            (
+              SELECT MIN(m.created_at) FROM coach_messages m
+              WHERE m.conversation_id = c.id
+                AND m.sender_id = c.participant_id
+                AND m.created_at > COALESCE((
+                  SELECT MAX(r.created_at) FROM coach_messages r
+                  WHERE r.conversation_id = c.id AND r.sender_id <> c.participant_id AND r.kind = 'message'
+                ), '-infinity'::timestamptz)
+            ) AS waiting_since
      FROM coach_conversations c
      JOIN coach_program_assignments a ON a.program_id = c.program_id AND a.coach_id = $1
      JOIN programs p ON p.id = c.program_id
@@ -165,15 +186,21 @@ export async function listInboxForCoach(coachId: string) {
      LIMIT $2`,
     [coachId, INBOX_LIMIT]
   )
-  return result.rows.map((r) => ({
-    conversationId: r.id,
-    programId: r.program_id,
-    programSlug: r.program_slug,
-    programName: r.program_name,
-    participantId: r.participant_id,
-    participantName: r.participant_name,
-    lastMessageAt: r.last_message_at,
-    lastMessagePreview: r.last_body ?? '',
-    unreadCount: Number(r.unread_count ?? 0),
-  }))
+  return result.rows.map((r) => {
+    const waitingSince: Date | null = r.waiting_since ? new Date(r.waiting_since) : null
+    return {
+      conversationId: r.id,
+      programId: r.program_id,
+      programSlug: r.program_slug,
+      programName: r.program_name,
+      participantId: r.participant_id,
+      participantName: r.participant_name,
+      lastMessageAt: r.last_message_at,
+      lastMessagePreview: r.last_body ?? '',
+      unreadCount: Number(r.unread_count ?? 0),
+      lastFrom: (r.last_from_member ? 'member' : 'coach') as 'member' | 'coach',
+      waitingSince: waitingSince ? waitingSince.toISOString() : null,
+      overdue: !!waitingSince && now.getTime() - waitingSince.getTime() > REPLY_TARGET_HOURS * 60 * 60 * 1000,
+    }
+  })
 }

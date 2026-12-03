@@ -1,5 +1,6 @@
 import { query } from '../config/db.js'
 import { deletePublicRaw, deleteVideo } from './cloudinary.js'
+import { deleteAllProgress } from './memberProgress.js'
 import { getNumberSetting } from './policies.js'
 
 const BATCH = 100
@@ -58,13 +59,25 @@ export async function purgeExpiredApplications(now = new Date()): Promise<number
  * payment retention period; everything that only describes the person is deleted.
  */
 export async function anonymiseUser(userId: string): Promise<void> {
+  // Progress photos live in private Cloudinary storage, so the files go first, then the rows.
+  await deleteAllProgress(userId).catch((error) =>
+    console.error(`Retention: could not delete progress photos for ${userId}:`, error)
+  )
   await runEach(
     [
+      'DELETE FROM member_progress_entries WHERE user_id = $1',
+      'DELETE FROM member_progress_views WHERE participant_id = $1',
+      'DELETE FROM coach_member_notes WHERE participant_id = $1',
       'DELETE FROM member_answers WHERE user_id = $1',
       'DELETE FROM event_checkins WHERE user_id = $1',
       'DELETE FROM program_checkins WHERE user_id = $1',
       'DELETE FROM program_session_progress WHERE user_id = $1',
       'DELETE FROM program_freezes WHERE user_id = $1',
+      'DELETE FROM member_activity_days WHERE user_id = $1',
+      'DELETE FROM coach_pain_flags WHERE participant_id = $1',
+      // Deleting the thread also deletes its messages, welcome and pain-flag notices included.
+      'DELETE FROM coach_conversations WHERE participant_id = $1',
+      "DELETE FROM coach_win_replies WHERE win_key LIKE '%:' || $1::text || '%'",
       'UPDATE program_enrollments SET quiz_answers = NULL WHERE user_id = $1',
       'DELETE FROM member_votes WHERE user_id = $1',
       'DELETE FROM captain_whatsapp_shares WHERE member_id = $1',
@@ -132,10 +145,16 @@ export async function runRetention(now = new Date()) {
   await runEach(
     [
       `DELETE FROM captain_access_log WHERE created_at < NOW() - INTERVAL '12 months'`,
+      `DELETE FROM member_progress_views WHERE viewed_at < NOW() - INTERVAL '12 months'`,
       `DELETE FROM referral_link_visits WHERE visit_date < CURRENT_DATE - INTERVAL '24 months'`,
     ],
     [],
     'captain dashboard'
+  )
+  await runEach(
+    [`DELETE FROM member_activity_days WHERE day < CURRENT_DATE - INTERVAL '24 months'`],
+    [],
+    'sign-in log'
   )
   return { accounts, applications }
 }

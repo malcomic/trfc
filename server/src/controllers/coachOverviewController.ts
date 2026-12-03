@@ -1,9 +1,12 @@
 import { Request, Response } from 'express'
 import { query } from '../config/db.js'
-import { NEW_MEMBER_DAYS, NOT_MESSAGED_DAYS } from '../config/coaching.js'
+import { NEW_MEMBER_DAYS, NOT_MESSAGED_DAYS, REPLY_TARGET_HOURS } from '../config/coaching.js'
 import { getAssignedProgramIds } from '../utils/coachAccess.js'
+import { loadActivitySeries } from '../utils/coachActivity.js'
 import { loadRoster, placesFromRoster, summarizeRoster, type RosterMember } from '../utils/coachRoster.js'
 import { takesAPlace } from '../utils/memberStage.js'
+import { nairobiToday } from '../utils/nairobiDate.js'
+import { isPhaseEndingInput } from '../utils/phaseWarning.js'
 import { loadReplySummary } from '../utils/replyTime.js'
 
 const DAY_MS = 24 * 60 * 60 * 1000
@@ -20,6 +23,26 @@ export function isNotMessagedLately(m: RosterMember, now: Date): boolean {
 
 export function isNewThisWeek(m: RosterMember, now: Date): boolean {
   return takesAPlace(m.stage) && daysAgo(m.enrolledAt, now) < NEW_MEMBER_DAYS
+}
+
+/** Active members in the last PHASE_ENDING_WEEKS weeks of the program, or within 14 days of graduation. */
+export function isPhaseEnding(m: RosterMember, today: string): boolean {
+  return isPhaseEndingInput({
+    stage: m.stage,
+    graduated: m.graduated,
+    totalWeeks: m.totalWeeks,
+    expectedWeek: m.expectedWeek,
+    graduationDate: m.batch?.graduationDate ?? null,
+    today,
+  })
+}
+
+/** Members whose oldest unanswered message has waited longer than the reply target, longest wait first. */
+export function overdueReplies(members: RosterMember[], now: Date): RosterMember[] {
+  const limit = REPLY_TARGET_HOURS * 60 * 60 * 1000
+  return members
+    .filter((m) => m.waitingSince && now.getTime() - m.waitingSince.getTime() > limit)
+    .sort((a, b) => (a.waitingSince as Date).getTime() - (b.waitingSince as Date).getTime())
 }
 
 /** Check-ins from members who are active and in an open week, sent in the last 7 days. */
@@ -67,6 +90,7 @@ export async function getOverview(req: Request, res: Response) {
         quiet: counts.quiet,
       },
       replyTime: await loadReplySummary(coachId, now),
+      activity: await loadActivitySeries(programIds, [...new Set(roster.map((m) => m.userId))], nairobiToday(now)),
       checkins: checkinCounts(roster, now),
       lists: {
         newThisWeek: roster
@@ -78,6 +102,24 @@ export async function getOverview(req: Request, res: Response) {
           .sort((a, b) => b.daysSinceActivity - a.daysSinceActivity)
           .slice(0, LIST_LIMIT)
           .map((m) => item(m, { daysSinceActivity: m.daysSinceActivity })),
+        phaseEnding: roster
+          .filter((m) => isPhaseEnding(m, nairobiToday(now)))
+          .slice(0, LIST_LIMIT)
+          .map((m) =>
+            item(m, {
+              week: m.expectedWeek,
+              totalWeeks: m.totalWeeks,
+              graduationDate: m.batch?.graduationDate ?? null,
+            })
+          ),
+        overdueReplies: overdueReplies(roster, now)
+          .slice(0, LIST_LIMIT)
+          .map((m) =>
+            item(m, {
+              waitingSince: m.waitingSince,
+              hoursWaiting: Math.floor((now.getTime() - (m.waitingSince as Date).getTime()) / (60 * 60 * 1000)),
+            })
+          ),
         notMessaged: roster
           .filter((m) => isNotMessagedLately(m, now))
           .slice(0, LIST_LIMIT)

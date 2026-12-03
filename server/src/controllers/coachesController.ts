@@ -7,6 +7,13 @@ import {
   loadLastActivityByUser,
 } from '../utils/coachEngagement.js'
 import { loadRoster, placesFromRoster, summarizeRoster } from '../utils/coachRoster.js'
+import { loadUnreviewedCounts } from '../utils/coachUnreviewed.js'
+import { deriveBadges } from '../utils/memberBadges.js'
+import { describeFinder } from '../utils/memberFinder.js'
+import { loadFreezeStatus, loadProfileFacts } from '../utils/memberProfile.js'
+import { computeTags, MEMBER_TAG_LABELS } from '../utils/memberTags.js'
+import { phaseWarning } from '../utils/phaseWarning.js'
+import { listPainFlagsForMember } from '../utils/painFlags.js'
 import { nairobiToday } from '../utils/nairobiDate.js'
 import { listProgramBatches, type BatchInfo } from '../utils/programBatches.js'
 import { getPublishedContent } from '../utils/programCatalog.js'
@@ -110,32 +117,7 @@ export async function getMyProgram(req: Request, res: Response) {
 
     const totalWeeks = content?.weeks?.length ?? 0
     const coach = coachId(req)
-    const unreviewedRows = await query(
-      `SELECT participant_id, COUNT(*)::int AS cnt FROM (
-         SELECT psp.user_id AS participant_id
-         FROM program_session_progress psp
-         WHERE psp.program = $1 AND psp.completed_at IS NOT NULL
-           AND NOT EXISTS (
-             SELECT 1 FROM coach_activity_reviews r
-             WHERE r.coach_id = $2 AND r.participant_id = psp.user_id AND r.program_id = psp.program
-               AND r.activity_type = 'session' AND r.week = psp.week AND r.day = psp.day
-           )
-         UNION ALL
-         SELECT pc.user_id AS participant_id
-         FROM program_checkins pc
-         WHERE pc.program = $1
-           AND NOT EXISTS (
-             SELECT 1 FROM coach_activity_reviews r
-             WHERE r.coach_id = $2 AND r.participant_id = pc.user_id AND r.program_id = pc.program
-               AND r.activity_type = 'checkin' AND r.week = pc.week
-           )
-       ) x
-       GROUP BY participant_id`,
-      [program.id, coach]
-    )
-    const unreviewedByUser = new Map(
-      unreviewedRows.rows.map((r: { participant_id: string; cnt: number }) => [r.participant_id, Number(r.cnt)])
-    )
+    const unreviewedByUser = await loadUnreviewedCounts([program.id], coach)
 
     const participants = roster.map((m) => ({
       id: m.userId,
@@ -152,7 +134,10 @@ export async function getMyProgram(req: Request, res: Response) {
       sessionsDone: m.sessionsDone,
       checkinsDone: m.checkinsDone,
       graduated: m.graduated,
-      unreviewedCount: unreviewedByUser.get(m.userId) ?? 0,
+      unreviewedCount: unreviewedByUser.get(`${program.id}:${m.userId}`) ?? 0,
+      openPainFlag: m.openPainFlag,
+      flags: { red: m.flags.red, orange: m.flags.orange, reasons: m.flags.flags },
+      weeks: m.weeks,
       lastCoachMessageAt: m.lastCoachMessageAt,
       lastMemberMessageAt: m.lastMemberMessageAt,
       ...engagementPayload(m.engagement, m.lastActivityAt ?? m.enrolledAt),
@@ -270,13 +255,59 @@ export async function getMyParticipant(req: Request, res: Response) {
         completedSessionCount: completedActivities.length,
       })
 
+    const graduated = progress.graduated || enrollment.status === 'completed'
+    const facts = await loadProfileFacts(req.params.userId, program.id)
+    const freezeStatus = await loadFreezeStatus(req.params.userId, program.id, graduated)
+    const tags = rosterMember
+      ? computeTags({
+          stage: rosterMember.stage,
+          flags: rosterMember.flags.flags,
+          hasOtherActiveProgram: facts.hasOtherActiveProgram,
+          lastCoachMessageAt: rosterMember.lastCoachMessageAt,
+          lastMemberMessageAt: rosterMember.lastMemberMessageAt,
+        }).map((code) => ({ code, label: MEMBER_TAG_LABELS[code] }))
+      : []
+    const warning = rosterMember
+      ? phaseWarning({
+          stage: rosterMember.stage,
+          graduated,
+          totalWeeks: rosterMember.totalWeeks,
+          expectedWeek: rosterMember.expectedWeek,
+          graduationDate: rosterMember.batch?.graduationDate ?? null,
+          today: nairobiToday(),
+          hasOtherActiveProgram: facts.hasOtherActiveProgram,
+        })
+      : null
+
     res.json({
       id: user.rows[0].id,
       name: user.rows[0].name,
+      profile: {
+        accessTier: facts.accessTier,
+        totalWorkouts: facts.totalWorkouts,
+        lastSignedInAt: facts.lastSignedInAt,
+        lastMessageSentAt: rosterMember?.lastCoachMessageAt?.toISOString() ?? null,
+        lastMessageReceivedAt: rosterMember?.lastMemberMessageAt?.toISOString() ?? null,
+        badges: deriveBadges({
+          content,
+          doneKeys: rosterMember?.doneKeys ?? [...completedKeys],
+          checkinWeeks: rosterMember?.checkinWeeks ?? checkins.rows.map((c) => Number(c.week)),
+          totalWeeks,
+        }),
+      },
+      tags,
+      phaseWarning: warning,
+      freezeStatus,
+      finder: describeFinder(enrollment.quiz_answers),
       gender: rosterMember?.gender ?? null,
       stage: rosterMember?.stage ?? null,
       quiet: rosterMember?.quiet ?? false,
       batch: rosterMember?.batch ?? null,
+      weeks: rosterMember?.weeks ?? [],
+      flags: rosterMember
+        ? { red: rosterMember.flags.red, orange: rosterMember.flags.orange, reasons: rosterMember.flags.flags }
+        : { red: 0, orange: 0, reasons: [] },
+      painFlags: await listPainFlagsForMember(program.id, req.params.userId),
       freeze: rosterMember?.freeze ?? null,
       frozenUntil: rosterMember?.frozenUntil ?? null,
       program: { id: program.id, slug: program.slug, name: program.name },

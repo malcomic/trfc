@@ -42,6 +42,7 @@ import * as programs from '../controllers/adminProgramsController.js'
 import * as batches from '../controllers/adminBatchesController.js'
 import * as hiring from '../controllers/adminHiringController.js'
 import * as adminCoaches from '../controllers/adminCoachesController.js'
+import * as painFlags from '../controllers/adminPainFlagsController.js'
 import * as membership from '../controllers/adminMembershipController.js'
 import * as points from '../controllers/adminPointsController.js'
 import * as guides from '../controllers/adminGuidesController.js'
@@ -222,6 +223,9 @@ router.delete('/hiring/:id', hiring.deleteApplication)
 router.get('/coaches', adminCoaches.listCoaches)
 router.patch('/coaches/:userId', adminCoaches.updateCoach)
 router.put('/coaches/:userId/programs', adminCoaches.setCoachPrograms)
+
+router.get('/pain-flags', painFlags.listPainFlags)
+router.post('/pain-flags/:id/handle', painFlags.handleFlag)
 
 router.get('/membership/summary', membership.getSummary)
 router.get('/membership/members', membership.listMembers)

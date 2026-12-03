@@ -27,6 +27,40 @@ const SECTIONS: { key: string; sql: string }[] = [
   { key: 'program_freezes', sql: 'SELECT * FROM program_freezes WHERE user_id = $1 ORDER BY starts_on' },
   { key: 'program_progress', sql: 'SELECT * FROM program_session_progress WHERE user_id = $1 ORDER BY program, week, day' },
   { key: 'program_checkins', sql: 'SELECT * FROM program_checkins WHERE user_id = $1 ORDER BY program, week' },
+  { key: 'app_activity_days', sql: 'SELECT day FROM member_activity_days WHERE user_id = $1 ORDER BY day' },
+  {
+    key: 'coach_messages',
+    sql: `SELECT c.program_id, m.kind, m.body, m.created_at, m.read_at,
+                 (m.sender_id = c.participant_id) AS sent_by_you
+          FROM coach_conversations c JOIN coach_messages m ON m.conversation_id = c.id
+          WHERE c.participant_id = $1 ORDER BY c.program_id, m.created_at`,
+  },
+  {
+    key: 'coach_pain_flags',
+    sql: `SELECT program_id, coach_note, status, created_at, handled_at
+          FROM coach_pain_flags WHERE participant_id = $1 ORDER BY created_at`,
+  },
+  {
+    key: 'progress_entries',
+    sql: `SELECT program_id, checkpoint, weight_kg, taken_on, created_at
+          FROM member_progress_entries WHERE user_id = $1 ORDER BY program_id, taken_on, created_at`,
+  },
+  {
+    // Photo files are kept privately and are not part of this file; the list shows which ones exist.
+    key: 'progress_photos',
+    sql: `SELECT e.program_id, e.checkpoint, p.angle, p.created_at
+          FROM member_progress_photos p JOIN member_progress_entries e ON e.id = p.entry_id
+          WHERE e.user_id = $1 ORDER BY e.program_id, e.taken_on, p.angle`,
+  },
+  {
+    key: 'progress_photo_views',
+    sql: `SELECT program_id, viewed_at FROM member_progress_views WHERE participant_id = $1 ORDER BY viewed_at`,
+  },
+  {
+    key: 'coach_notes',
+    sql: `SELECT program_id, body, created_at, updated_at
+          FROM coach_member_notes WHERE participant_id = $1 ORDER BY program_id, created_at`,
+  },
   {
     key: 'tickets',
     sql: `SELECT t.*, e.title AS event_title, e.event_date

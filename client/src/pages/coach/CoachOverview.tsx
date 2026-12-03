@@ -2,21 +2,23 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Loader } from 'lucide-react'
 import {
-  ENGAGEMENT_STATUS_LABELS,
   getCoachMe,
   getCoachOverview,
-  getEngagementAttention,
+  getCoachWins,
   getReviewQueue,
   listCoachPrograms,
   REVIEW_STATUS_LABELS,
   type CoachMe,
   type CoachOverview as CoachOverviewData,
   type CoachProgramSummary,
-  type EngagementAttentionItem,
+  type CoachWin,
   type ReviewAttentionItem,
   type ReviewQueueItem,
 } from '../../api/coaches'
-import CoachOverviewNumbers from './CoachOverviewNumbers'
+import ActivityChart from '../../components/coach/home/ActivityChart'
+import HomeLists from '../../components/coach/home/HomeLists'
+import HomeStatCards from '../../components/coach/home/HomeStatCards'
+import WinsFeed from '../../components/coach/home/WinsFeed'
 
 export default function CoachOverview() {
   const [overview, setOverview] = useState<CoachOverviewData | null>(null)
@@ -25,9 +27,7 @@ export default function CoachOverview() {
   const [queue, setQueue] = useState<ReviewQueueItem[]>([])
   const [attention, setAttention] = useState<ReviewAttentionItem[]>([])
   const [unreviewedCount, setUnreviewedCount] = useState(0)
-  const [engagementItems, setEngagementItems] = useState<EngagementAttentionItem[]>([])
-  const [needsAttentionCount, setNeedsAttentionCount] = useState(0)
-  const [inactiveCount, setInactiveCount] = useState(0)
+  const [wins, setWins] = useState<CoachWin[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
@@ -37,10 +37,10 @@ export default function CoachOverview() {
       getCoachMe(),
       listCoachPrograms(),
       getReviewQueue(),
-      getEngagementAttention(),
       getCoachOverview().catch(() => null),
+      getCoachWins().catch(() => [] as CoachWin[]),
     ])
-      .then(([profile, rows, reviews, engagement, summary]) => {
+      .then(([profile, rows, reviews, summary, winRows]) => {
         if (cancelled) return
         setMe(profile)
         setOverview(summary)
@@ -48,9 +48,7 @@ export default function CoachOverview() {
         setQueue(reviews.items.slice(0, 8))
         setAttention(reviews.attention.slice(0, 5))
         setUnreviewedCount(reviews.unreviewedCount)
-        setEngagementItems(engagement.items.slice(0, 8))
-        setNeedsAttentionCount(engagement.items.filter((i) => i.engagementStatus === 'needs_attention').length)
-        setInactiveCount(engagement.items.filter((i) => i.engagementStatus === 'inactive').length)
+        setWins(winRows)
       })
       .catch(() => !cancelled && setError('Could not load your workspace.'))
       .finally(() => !cancelled && setLoading(false))
@@ -77,13 +75,21 @@ export default function CoachOverview() {
           Welcome{me?.name ? `, ${me.name.split(' ')[0]}` : ''}
         </h1>
         <p className="m-0 mt-2 font-barlow text-fog light:text-fog-light max-w-xl">
-          Review submitted activities and spot participants who are quiet or falling behind.
+          See who needs you today, celebrate wins and review what your members sent.
         </p>
       </div>
 
       {error && <p className="m-0 text-red-500 font-barlow text-sm">{error}</p>}
 
-      {overview && <CoachOverviewNumbers overview={overview} />}
+      {overview && (
+        <>
+          <HomeStatCards overview={overview} />
+          <HomeLists lists={overview.lists} />
+          {overview.activity && <ActivityChart activity={overview.activity} />}
+        </>
+      )}
+
+      <WinsFeed wins={wins} onReplied={(key) => setWins((prev) => prev.filter((w) => w.key !== key))} />
 
       <section className="space-y-4">
         <div className="flex items-end justify-between gap-3">
@@ -145,53 +151,6 @@ export default function CoachOverview() {
               ))}
             </ul>
           </div>
-        )}
-      </section>
-
-      <section className="space-y-4">
-        <div>
-          <h2 className="m-0 font-bebas text-2xl text-chalk light:text-chalk-light">Engagement</h2>
-          <p className="m-0 mt-1 font-barlow text-sm text-fog light:text-fog-light">
-            Participants who are quiet or behind — separate from unreviewed activities above.
-          </p>
-          <p className="m-0 mt-2 font-barlow text-sm text-fog light:text-fog-light">
-            Needs Attention: {needsAttentionCount} · Inactive: {inactiveCount}
-          </p>
-        </div>
-        {engagementItems.length === 0 ? (
-          <p className="m-0 font-barlow text-fog light:text-fog-light">
-            Everyone assigned looks on track right now.
-          </p>
-        ) : (
-          <ul className="m-0 p-0 list-none divide-y divide-white/10 light:divide-black/10 border border-white/10 light:border-black/10">
-            {engagementItems.map((item) => (
-              <li key={`${item.programId}-${item.participantId}`}>
-                <Link
-                  to={`/dashboard/coach/programs/${item.programSlug}/participants/${item.participantId}`}
-                  className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-4 py-3 no-underline hover:bg-white/5 light:hover:bg-black/5"
-                >
-                  <div>
-                    <div className="font-barlow font-semibold text-chalk light:text-chalk-light">
-                      {item.participantName}
-                    </div>
-                    <div className="font-barlow text-sm text-fog light:text-fog-light">
-                      {item.programName} · Week {item.currentWeek}/{item.totalWeeks} ·{' '}
-                      {item.daysSinceActivity}d since activity
-                    </div>
-                  </div>
-                  <span
-                    className={`font-barlow-condensed font-bold text-xs tracking-widest uppercase ${
-                      item.engagementStatus === 'inactive'
-                        ? 'text-red-300 light:text-red-700'
-                        : 'text-amber-200 light:text-amber-800'
-                    }`}
-                  >
-                    {ENGAGEMENT_STATUS_LABELS[item.engagementStatus]}
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ul>
         )}
       </section>
 

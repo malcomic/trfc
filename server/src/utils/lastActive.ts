@@ -1,4 +1,5 @@
 import { query } from '../config/db.js'
+import { logActivityDay, resetActivityLogCache } from './memberActivityLog.js'
 
 export const LAST_ACTIVE_THROTTLE_MS = 15 * 60 * 1000
 
@@ -20,9 +21,12 @@ export async function touchLastActive(userId: string | undefined, now: number = 
   } catch (error) {
     lastTouched.delete(userId)
     console.error(`Failed to record last active for user ${userId}:`, error)
+    return
   }
+  await logActivityDay(userId, new Date(now))
 }
 
 export function resetLastActiveCache() {
   lastTouched.clear()
+  resetActivityLogCache()
 }

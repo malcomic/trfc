@@ -329,6 +329,13 @@ export default function AdminUsers() {
           <option value="admin">Admin</option>
         </select>
       )}
+      <Link
+        to={`/admin/signups?user=${user.id}`}
+        className="inline-flex items-center gap-1 min-h-[44px] px-2 text-sm font-semibold text-gray-700 dark:text-gray-300 hover:underline"
+        title="Program payments for this member"
+      >
+        Program payments
+      </Link>
       {user.role === 'member' && (
         <Link
           to={`/admin/captains?add=${user.id}&name=${encodeURIComponent(user.name)}`}

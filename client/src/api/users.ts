@@ -93,6 +93,9 @@ export interface MemberDashboard {
     batch?: { id: string; name: string; startDate: string; graduationDate: string | null } | null;
     nextWeekOpensOn?: string | null;
     frozenUntil?: string | null;
+    /** A paid program that has not opened yet. Its plan and weeks are hidden until `opensOn`. */
+    locked?: boolean;
+    opensOn?: string | null;
     /** Days (1 = Monday) ticked off in the current week. */
     thisWeekDone: number[];
   } | null;

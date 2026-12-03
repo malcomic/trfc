@@ -30,6 +30,7 @@ import {
   Megaphone,
   Dumbbell,
   Briefcase,
+  HeartPulse,
   Crown,
   ShieldCheck,
   SlidersHorizontal,
@@ -94,6 +95,7 @@ export const adminNavEntries: AdminNavEntry[] = [
       { path: '/admin/zones', label: 'Zones', icon: MapPin },
       { path: '/admin/hiring', label: 'Hiring', icon: Briefcase },
       { path: '/admin/coaches', label: 'Coaches', icon: Dumbbell },
+      { path: '/admin/pain-flags', label: 'Pain flags', icon: HeartPulse },
     ],
   },
   {

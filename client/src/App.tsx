@@ -86,12 +86,14 @@ import AdminPrograms from './pages/admin/AdminPrograms'
 import AdminProgramEditor from './pages/admin/AdminProgramEditor'
 import AdminHiring from './pages/admin/AdminHiring'
 import AdminCoaches from './pages/admin/AdminCoaches'
+import AdminPainFlags from './pages/admin/AdminPainFlags'
 import AdminMembership from './pages/admin/AdminMembership'
 import AdminPoints from './pages/admin/AdminPoints'
 import CoachActivate from './pages/CoachActivate'
 import CoachLayout from './components/coach/CoachLayout'
 import CoachOverview from './pages/coach/CoachOverview'
 import CoachInbox from './pages/coach/CoachInbox'
+import CoachMembers from './pages/coach/CoachMembers'
 import CoachPrograms from './pages/coach/CoachPrograms'
 import CoachProgramDetailPage from './pages/coach/CoachProgramDetail'
 import CoachParticipantPage from './pages/coach/CoachParticipant'
@@ -116,6 +118,7 @@ import ProgramHome from './pages/member/program/ProgramHome'
 import ProgramWeek from './pages/member/program/ProgramWeek'
 import ProgramSession from './pages/member/program/ProgramSession'
 import ProgramCheckin from './pages/member/program/ProgramCheckin'
+import ProgramProgress from './pages/member/program/ProgramProgress'
 import MemberZone from './pages/member/MemberZone'
 import MemberMembership from './pages/member/MemberMembership'
 import MemberPoints from './pages/member/MemberPoints'
@@ -224,6 +227,7 @@ const router = createBrowserRouter(
           <Route path="reach-out" element={<AdminReachOut />} />
           <Route path="hiring" element={<AdminHiring />} />
           <Route path="coaches" element={<AdminCoaches />} />
+          <Route path="pain-flags" element={<AdminPainFlags />} />
           <Route path="membership" element={<AdminMembership />} />
           <Route path="points" element={<AdminPoints />} />
           <Route path="policies" element={<AdminPolicies />} />
@@ -247,6 +251,8 @@ const router = createBrowserRouter(
           <Route path="programs" element={<CoachPrograms />} />
           <Route path="programs/:slug" element={<CoachProgramDetailPage />} />
           <Route path="programs/:slug/participants/:userId" element={<CoachParticipantPage />} />
+          <Route path="members" element={<CoachMembers />} />
+          <Route path="members/:slug/:userId" element={<CoachParticipantPage />} />
           <Route path="inbox" element={<CoachInbox />} />
           <Route path="profile" element={<CoachProfile />} />
           <Route path="*" element={<Navigate to="/dashboard/coach" replace />} />
@@ -271,6 +277,7 @@ const router = createBrowserRouter(
           <Route path="captain/scan" element={<MemberCaptainScan />} />
           <Route path="programs" element={<MemberPrograms />} />
           <Route path="programs/:slug" element={<ProgramHome />} />
+          <Route path="programs/:slug/progress" element={<ProgramProgress />} />
           <Route path="programs/:slug/week/:week" element={<ProgramWeek />} />
           <Route path="programs/:slug/week/:week/day/:day" element={<ProgramSession />} />
           <Route path="programs/:slug/week/:week/check-in" element={<ProgramCheckin />} />

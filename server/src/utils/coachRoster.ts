@@ -2,9 +2,11 @@ import { query } from '../config/db.js'
 import { COACH_MEMBER_LIMIT } from '../config/coaching.js'
 import type { ProgramContent } from '../types/programContent.js'
 import { getAssignedProgramIds } from './coachAccess.js'
+import { buildWeekCompliance, type WeekCell } from './coachCompliance.js'
 import { computeEngagementStatus, countMissedSessions, type EngagementResult } from './coachEngagement.js'
 import { daysBetween, nairobiToday, toNairobiDate } from './nairobiDate.js'
 import { parseGender, type Gender } from './gender.js'
+import { computeFlags, type MemberFlags } from './memberFlags.js'
 import { computeStage, takesAPlace, type MemberStage } from './memberStage.js'
 import {
   dateOpenWeek,
@@ -43,9 +45,19 @@ export interface RosterMember {
   graduated: boolean
   /** Legacy engagement status that today's coach screens still show. */
   engagement: EngagementResult
-  /** The last time this coach (or anyone on the coach side) wrote to the member, if ever. */
+  /** The last real message from the coach. Welcome and pain-flag notices do not count. */
   lastCoachMessageAt: Date | null
   lastMemberMessageAt: Date | null
+  /** When the member's oldest unanswered message was sent, or null when the coach is up to date. */
+  waitingSince: Date | null
+  /** Weeks the member has sent a check-in for. */
+  checkinWeeks: number[]
+  /** Finished sessions as "week:day". */
+  doneKeys: string[]
+  /** The last four weeks, ending at the week the calendar is on. */
+  weeks: WeekCell[]
+  openPainFlag: boolean
+  flags: MemberFlags
 }
 
 const maxDate = (...dates: (Date | null)[]): Date | null =>
@@ -61,7 +73,7 @@ export async function loadRoster(programIds: string[], now: Date = new Date()): 
   if (programIds.length === 0) return []
   const today = nairobiToday(now)
 
-  const [enrollments, checkins, sessions, messages] = await Promise.all([
+  const [enrollments, checkins, sessions, messages, painFlags] = await Promise.all([
     query(
       `SELECT pe.id, pe.user_id, pe.program, pe.status, pe.enrolled_at, pe.batch_id,
               u.name, u.gender,
@@ -75,7 +87,8 @@ export async function loadRoster(programIds: string[], now: Date = new Date()): 
       [programIds]
     ),
     query(
-      `SELECT user_id, program, COUNT(*)::int AS cnt, MAX(submitted_at) AS last_at
+      `SELECT user_id, program, COUNT(*)::int AS cnt, MAX(submitted_at) AS last_at,
+              COALESCE(array_agg(week), '{}') AS weeks
        FROM program_checkins WHERE program = ANY($1::varchar[]) GROUP BY user_id, program`,
       [programIds]
     ),
@@ -89,18 +102,34 @@ export async function loadRoster(programIds: string[], now: Date = new Date()): 
     query(
       `SELECT c.program_id, c.participant_id,
               MAX(m.created_at) FILTER (WHERE m.sender_id = c.participant_id) AS member_at,
-              MAX(m.created_at) FILTER (WHERE m.sender_id <> c.participant_id) AS coach_at
+              lr.at AS coach_at,
+              MIN(m.created_at) FILTER (
+                WHERE m.sender_id = c.participant_id AND (lr.at IS NULL OR m.created_at > lr.at)
+              ) AS waiting_since
        FROM coach_conversations c
        JOIN coach_messages m ON m.conversation_id = c.id
+       LEFT JOIN LATERAL (
+         SELECT MAX(r.created_at) AS at FROM coach_messages r
+         WHERE r.conversation_id = c.id AND r.sender_id <> c.participant_id AND r.kind = 'message'
+       ) lr ON true
        WHERE c.program_id = ANY($1::varchar[])
-       GROUP BY c.program_id, c.participant_id`,
+       GROUP BY c.id, c.program_id, c.participant_id, lr.at`,
+      [programIds]
+    ),
+    query(
+      `SELECT DISTINCT program_id, participant_id FROM coach_pain_flags
+       WHERE status = 'open' AND program_id = ANY($1::varchar[])`,
       [programIds]
     ),
   ])
 
-  const checkinBy = new Map<string, { cnt: number; last: Date | null }>()
+  const checkinBy = new Map<string, { cnt: number; last: Date | null; weeks: number[] }>()
   for (const r of checkins.rows) {
-    checkinBy.set(key(r.program, r.user_id), { cnt: Number(r.cnt), last: r.last_at ? new Date(r.last_at) : null })
+    checkinBy.set(key(r.program, r.user_id), {
+      cnt: Number(r.cnt),
+      last: r.last_at ? new Date(r.last_at) : null,
+      weeks: ((r.weeks ?? []) as (number | string)[]).map(Number),
+    })
   }
   const sessionBy = new Map<string, { cnt: number; last: Date | null; done: Set<string> }>()
   for (const r of sessions.rows) {
@@ -110,13 +139,17 @@ export async function loadRoster(programIds: string[], now: Date = new Date()): 
       done: new Set<string>(r.done_keys ?? []),
     })
   }
-  const messageBy = new Map<string, { member: Date | null; coach: Date | null }>()
+  const messageBy = new Map<string, { member: Date | null; coach: Date | null; waiting: Date | null }>()
   for (const r of messages.rows) {
     messageBy.set(key(r.program_id, r.participant_id), {
       member: r.member_at ? new Date(r.member_at) : null,
       coach: r.coach_at ? new Date(r.coach_at) : null,
+      waiting: r.waiting_since ? new Date(r.waiting_since) : null,
     })
   }
+  const openPain = new Set<string>(
+    painFlags.rows.map((r: { program_id: string; participant_id: string }) => key(r.program_id, r.participant_id))
+  )
 
   const batchIds = [...new Set(enrollments.rows.map((r) => r.batch_id).filter(Boolean))] as string[]
   const batches = await loadBatches(batchIds)
@@ -180,6 +213,30 @@ export async function loadRoster(programIds: string[], now: Date = new Date()): 
       expectedWeek,
       daysSinceActivity: result.daysSinceActivity,
     })
+    const doneKeys = [...(session?.done ?? [])]
+    const checkinWeeks = checkin?.weeks ?? []
+    const weeks = buildWeekCompliance({
+      content: contentBy.get(r.program),
+      stage: result.stage,
+      expectedWeek,
+      openWeek: state.openWeek,
+      totalWeeks,
+      checkinWeeks,
+      doneKeys,
+    })
+    const openPainFlag = openPain.has(k)
+    const flags = computeFlags({
+      stage: result.stage,
+      quiet: result.quiet,
+      expectedWeek,
+      currentWeek,
+      weeks,
+      hasOpenPainFlag: openPainFlag,
+      waitingSince: message?.waiting ?? null,
+      lastCoachMessageAt: message?.coach ?? null,
+      enrolledAt,
+      now,
+    })
     return {
       userId: r.user_id,
       name: r.name,
@@ -206,6 +263,12 @@ export async function loadRoster(programIds: string[], now: Date = new Date()): 
       engagement,
       lastCoachMessageAt: message?.coach ?? null,
       lastMemberMessageAt: message?.member ?? null,
+      waitingSince: message?.waiting ?? null,
+      checkinWeeks,
+      doneKeys,
+      weeks,
+      openPainFlag,
+      flags,
     }
   })
 }

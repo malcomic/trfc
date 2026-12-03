@@ -25,7 +25,11 @@ import {
 import {
   normalizeMessageBody,
   CoachMessagingError,
+  listInboxForCoach,
+  mapMessage,
+  postMessage,
 } from '../../utils/coachMessaging.js'
+import { loadReplySummary } from '../../utils/replyTime.js'
 
 const COACH_A = '11111111-1111-4111-8111-111111111111'
 const COACH_B = '22222222-2222-4222-8222-222222222222'
@@ -201,6 +205,82 @@ describe('member messaging', () => {
     const res = makeRes()
     await getProgramMessages({ user: { id: USER_ID }, params: { program: 'couch-to-5k' } } as any, res)
     expect(res.status).toHaveBeenCalledWith(403)
+  })
+})
+
+describe('message kinds', () => {
+  const stored = {
+    id: 'm1',
+    sender_id: COACH_A,
+    body: 'Welcome',
+    created_at: '2026-11-10T09:00:00Z',
+    read_at: null,
+  }
+
+  it('treats a message with no kind as a normal message', () => {
+    expect(mapMessage(stored, COACH_A).kind).toBe('message')
+    expect(mapMessage({ ...stored, kind: 'welcome' }, COACH_A).kind).toBe('welcome')
+    expect(mapMessage({ ...stored, kind: 'pain_flag' }, USER_ID).kind).toBe('pain_flag')
+  })
+
+  it('stores a normal message unless told otherwise', async () => {
+    vi.mocked(query).mockResolvedValue({ rows: [stored] } as any)
+    await postMessage({ conversationId: 'c1', senderId: COACH_A, body: 'Hi' })
+    expect(vi.mocked(query).mock.calls[0][1]).toEqual(['c1', COACH_A, 'Hi', 'message'])
+
+    vi.mocked(query).mockClear()
+    vi.mocked(query).mockResolvedValue({ rows: [{ ...stored, kind: 'welcome' }] } as any)
+    const sent = await postMessage({ conversationId: 'c1', senderId: COACH_A, body: 'Hi', kind: 'welcome' })
+    expect(vi.mocked(query).mock.calls[0][1]).toEqual(['c1', COACH_A, 'Hi', 'welcome'])
+    expect(sent.kind).toBe('welcome')
+  })
+})
+
+describe('inbox waiting and overdue', () => {
+  const NOW = new Date('2026-11-10T12:00:00Z')
+  const inboxRow = (overrides: Record<string, unknown>) => ({
+    id: 'c1',
+    program_id: 'foundations',
+    participant_id: USER_ID,
+    last_message_at: '2026-11-10T08:00:00Z',
+    program_slug: 'couch-to-5k',
+    program_name: 'Couch to 5K',
+    participant_name: 'Amina',
+    last_body: 'Hello',
+    unread_count: 1,
+    last_from_member: true,
+    waiting_since: null,
+    ...overrides,
+  })
+
+  it('marks a wait longer than the reply target as overdue', async () => {
+    vi.mocked(query).mockResolvedValue({
+      rows: [
+        inboxRow({ id: 'late', waiting_since: '2026-11-10T04:00:00Z' }),
+        inboxRow({ id: 'fresh', waiting_since: '2026-11-10T10:00:00Z' }),
+        inboxRow({ id: 'answered', last_from_member: false, waiting_since: null }),
+      ],
+    } as any)
+    const inbox = await listInboxForCoach(COACH_A, NOW)
+    expect(inbox.map((i) => [i.conversationId, i.overdue, i.lastFrom])).toEqual([
+      ['late', true, 'member'],
+      ['fresh', false, 'member'],
+      ['answered', false, 'coach'],
+    ])
+    expect(inbox[0].waitingSince).toBe('2026-11-10T04:00:00.000Z')
+    expect(inbox[2].waitingSince).toBeNull()
+  })
+
+  it('only counts real coach messages as answering a member', async () => {
+    vi.mocked(query).mockResolvedValue({ rows: [] } as any)
+    await listInboxForCoach(COACH_A, NOW)
+    expect(String(vi.mocked(query).mock.calls[0][0])).toContain("r.kind = 'message'")
+  })
+
+  it('leaves welcome and pain flag messages out of the reply clock', async () => {
+    vi.mocked(query).mockResolvedValue({ rows: [] } as any)
+    await loadReplySummary(COACH_A, NOW)
+    expect(String(vi.mocked(query).mock.calls[0][0])).toContain("m.kind = 'message' OR m.sender_id = c.participant_id")
   })
 })
 

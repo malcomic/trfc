@@ -63,6 +63,8 @@ export interface AdminSignupFilters {
   payment_status?: string
   from?: string
   to?: string
+  /** One member's signups and payments. */
+  user?: string
 }
 
 export async function createSignup(data: CreateSignupRequest): Promise<CreateSignupResponse> {

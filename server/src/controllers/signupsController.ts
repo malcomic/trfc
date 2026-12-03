@@ -158,7 +158,7 @@ export async function getSignupStatus(req: Request, res: Response) {
 
 export async function getAdminSignups(req: Request, res: Response) {
   try {
-    const { program, tier, payment_status: paymentStatus, from, to } = req.query
+    const { program, tier, payment_status: paymentStatus, from, to, user } = req.query
     const conditions: string[] = []
     const params: unknown[] = []
 
@@ -168,6 +168,11 @@ export async function getAdminSignups(req: Request, res: Response) {
     }
 
     if (typeof program === 'string' && program) addFilter('s.program = ?', program)
+    // One member's payments, for the link from the Users page. Anything that is not an id matches nothing.
+    if (typeof user === 'string' && user) {
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(user)) return res.json([])
+      addFilter('s.user_id = ?', user)
+    }
     if (typeof tier === 'string' && tier) addFilter('s.tier = ?', tier)
     if (typeof paymentStatus === 'string' && paymentStatus) {
       addFilter('s.payment_status = ?', paymentStatus)

@@ -67,6 +67,8 @@ describe('adminNavEntries', () => {
       '/admin/hiring',
       '/admin/coaches',
       '/admin/membership',
+      '/admin/points',
+      '/admin/pain-flags',
       '/admin/testimonials',
       '/admin/equipment',
       '/admin/tickets',

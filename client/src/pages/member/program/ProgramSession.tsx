@@ -43,7 +43,9 @@ export default function ProgramSession() {
   const body = () => {
     if (loading) return <PageSpinner />
     if (error?.notEnrolled) return <NotEnrolledCard programPagePath={programPath(program.slug)} />
-    if (error?.locked) return <LoadError message={PROGRAM_COPY.week.locked} />
+    if (error?.locked) {
+      return <LoadError message={error.message && error.message !== PROGRAM_COPY.loadFailed ? error.message : PROGRAM_COPY.week.locked} />
+    }
     if (error || !data) return <LoadError message={error?.message ?? PROGRAM_COPY.loadFailed} onRetry={reload} />
     if (!day) return <Navigate to={weekPath} replace />
 

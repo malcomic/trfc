@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { Navigate, useParams } from 'react-router-dom'
 import { PartyPopper } from 'lucide-react'
-import { sendCheckin, type CheckinResult } from '../../../api/programs'
+import { isLockedPlan, sendCheckin, type CheckinResult } from '../../../api/programs'
 import { useMemberDashboard } from '../../../context/MemberDashboardContext'
 import { dashboardProgramPath, programPath } from '../../../content/programs'
 import { useMemberProgram } from '../../../hooks/useMemberProgram'
@@ -10,7 +10,13 @@ import { useProgramPlan } from '../../../hooks/useProgramPlan'
 import MemberPageHeader from '../../../components/member/MemberPageHeader'
 import CtaButton from '../../../components/programs/CtaButton'
 import CheckinField from '../../../components/member/program/CheckinField'
-import { BackLink, LoadError, NotEnrolledCard, PageSpinner } from '../../../components/member/program/ProgramBits'
+import {
+  BackLink,
+  LoadError,
+  NotEnrolledCard,
+  PageSpinner,
+  ProgramLockedCard,
+} from '../../../components/member/program/ProgramBits'
 import { dashCard, dashHeading, dashMuted } from '../../../components/member/dashboard/ui'
 import { ctaButton } from '../../../utils/themeClasses'
 import { parseRouteNumber } from './routeParams'
@@ -34,7 +40,7 @@ export default function ProgramCheckin() {
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
-    if (!plan || sending) return
+    if (!plan || isLockedPlan(plan) || sending) return
     const missing = firstMissingAnswer(plan.checkinQuestions, answers)
     if (missing) {
       setFormError(copy.missing(missing.label))
@@ -78,7 +84,9 @@ export default function ProgramCheckin() {
     }
     if (loading) return <PageSpinner />
     if (error?.notEnrolled) return <NotEnrolledCard programPagePath={programPath(program.slug)} />
+    if (error?.locked) return <LoadError message={error.message} />
     if (error || !plan) return <LoadError message={error?.message ?? PROGRAM_COPY.loadFailed} onRetry={reload} />
+    if (isLockedPlan(plan)) return <ProgramLockedCard opensOn={plan.opensOn} />
 
     const { progress } = plan
     if (progress.checkedInWeeks.includes(weekNumber)) {

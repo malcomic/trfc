@@ -1,5 +1,6 @@
 import { query } from '../config/db.js'
 import { ELITE_DAYS, PROGRAM_NAMES, isProgramId } from '../config/onboarding.js'
+import { sendWelcomeMessage } from './coachWelcome.js'
 import { sanitizeQuizAnswers } from './sanitizeFinderAnswers.js'
 import { sendSignupWelcome } from './whatsapp.js'
 
@@ -40,6 +41,8 @@ export async function activateSignup(
            batch_id = COALESCE(program_enrollments.batch_id, EXCLUDED.batch_id)`,
         [userId, program, Number(amount) || 0, answers ? JSON.stringify(answers) : null, batchId ?? null]
       )
+      // The coach's welcome goes out once per member and program. It never throws.
+      await sendWelcomeMessage({ userId, programId: program })
     }
   }
   return result.rowCount || 0

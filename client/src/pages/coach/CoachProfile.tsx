@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Loader } from 'lucide-react'
 import { getCoachMe, type CoachMe } from '../../api/coaches'
+import SavedRepliesManager from '../../components/coach/SavedRepliesManager'
+import WelcomeTemplateEditor from '../../components/coach/WelcomeTemplateEditor'
 import { useAuth } from '../../context/AuthContext'
 
 export default function CoachProfile() {
@@ -21,11 +23,11 @@ export default function CoachProfile() {
   }, [])
 
   return (
-    <div className="space-y-6 max-w-lg">
+    <div className="space-y-8 max-w-2xl">
       <div>
         <h1 className="m-0 font-bebas text-4xl text-chalk light:text-chalk-light">Settings</h1>
         <p className="m-0 mt-2 font-barlow text-fog light:text-fog-light">
-          Your coach account details. Program assignments are managed by an admin.
+          Your coach account details, the welcome message new members get, and your saved replies. Program assignments are managed by an admin.
         </p>
       </div>
 
@@ -56,6 +58,10 @@ export default function CoachProfile() {
           </div>
         </dl>
       )}
+
+      <WelcomeTemplateEditor />
+
+      <SavedRepliesManager />
 
       <button
         type="button"

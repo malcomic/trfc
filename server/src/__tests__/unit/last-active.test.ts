@@ -21,18 +21,32 @@ describe('touchLastActive', () => {
     const start = 1_000_000
     await touchLastActive(USER_ID, start)
     await touchLastActive(USER_ID, start + 60_000)
-    expect(query).toHaveBeenCalledTimes(1)
+    const updates = () => vi.mocked(query).mock.calls.filter(([sql]) => String(sql).includes('UPDATE users')).length
+    expect(updates()).toBe(1)
     expect(String(vi.mocked(query).mock.calls[0][0])).toContain("last_active_at < NOW() - INTERVAL '15 minutes'")
 
     await touchLastActive(USER_ID, start + LAST_ACTIVE_THROTTLE_MS + 1)
-    expect(query).toHaveBeenCalledTimes(2)
+    expect(updates()).toBe(2)
+  })
+
+  it('logs the sign-in day once per day', async () => {
+    const start = Date.parse('2026-11-10T05:00:00Z')
+    await touchLastActive(USER_ID, start)
+    await touchLastActive(USER_ID, start + LAST_ACTIVE_THROTTLE_MS + 1)
+    const logs = () =>
+      vi.mocked(query).mock.calls.filter(([sql]) => String(sql).includes('member_activity_days')).length
+    expect(logs()).toBe(1)
+
+    await touchLastActive(USER_ID, start + 24 * 60 * 60 * 1000)
+    expect(logs()).toBe(2)
   })
 
   it('never throws when the update fails, and retries next time', async () => {
     vi.mocked(query).mockRejectedValueOnce(new Error('db down'))
     await expect(touchLastActive(USER_ID, 5)).resolves.toBeUndefined()
     await touchLastActive(USER_ID, 6)
-    expect(query).toHaveBeenCalledTimes(2)
+    const updates = vi.mocked(query).mock.calls.filter(([sql]) => String(sql).includes('UPDATE users'))
+    expect(updates).toHaveLength(2)
   })
 
   it('ignores missing user ids', async () => {

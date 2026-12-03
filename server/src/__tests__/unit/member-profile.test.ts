@@ -225,6 +225,8 @@ describe('getMyDashboard', () => {
       batch: null,
       nextWeekOpensOn: null,
       frozenUntil: null,
+      locked: false,
+      opensOn: null,
       thisWeekDone: [],
     })
   })

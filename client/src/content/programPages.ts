@@ -64,6 +64,9 @@ export const PROGRAM_COPY = {
     batchStarts: (name: string, date: string) => `Your batch, ${name}, starts on ${date}. Week 1 opens that day.`,
     weekOpensOn: (week: number, date: string) => `Week ${week} opens on ${date}.`,
     frozenUntil: (date: string) => `Your program is paused until ${date}. Your weeks open again after that.`,
+    lockedHeading: (date: string) => `Your program opens on ${date}`,
+    lockedBody: (date: string) =>
+      `You are in. Your plan, weekly workouts and check-ins unlock on ${date}. Until then, you can message your coach.`,
     graduation: 'Graduation',
     captainHeading: 'Your captain is with you',
     captainBody: (name: string) => `${name} checks on you every week. Message them any time.`,

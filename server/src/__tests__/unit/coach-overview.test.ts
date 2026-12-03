@@ -2,7 +2,14 @@ import { describe, it, expect, vi } from 'vitest'
 
 vi.mock('../../config/db.js', () => ({ query: vi.fn(), getClient: vi.fn() }))
 
-import { checkinCounts, isNewThisWeek, isNotMessagedLately } from '../../controllers/coachOverviewController.js'
+import {
+  checkinCounts,
+  isNewThisWeek,
+  isNotMessagedLately,
+  isPhaseEnding,
+  overdueReplies,
+} from '../../controllers/coachOverviewController.js'
+import { buildActivitySeries, mondayOf, weekStarts } from '../../utils/coachActivity.js'
 import { placesFromRoster, summarizeRoster, type RosterMember } from '../../utils/coachRoster.js'
 import { describeDay } from '../../utils/nairobiDate.js'
 
@@ -91,6 +98,86 @@ describe('roster summaries', () => {
     expect(places.limit).toBe(70)
     expect(places.used).toBe(3)
     expect(places.byProgram).toEqual({ p1: 2, p2: 1 })
+  })
+})
+
+describe('isPhaseEnding', () => {
+  const TODAY = '2026-11-10'
+  const base = { totalWeeks: 8, expectedWeek: 3 }
+
+  it('is true in the last two weeks of the program', () => {
+    expect(isPhaseEnding(member({ ...base, expectedWeek: 7 }), TODAY)).toBe(true)
+    expect(isPhaseEnding(member({ ...base, expectedWeek: 8 }), TODAY)).toBe(true)
+    expect(isPhaseEnding(member({ ...base, expectedWeek: 6 }), TODAY)).toBe(false)
+  })
+
+  it('is true within 14 days of graduation', () => {
+    const batch = (graduationDate: string) => ({ graduationDate }) as any
+    expect(isPhaseEnding(member({ ...base, batch: batch('2026-11-20') }), TODAY)).toBe(true)
+    expect(isPhaseEnding(member({ ...base, batch: batch('2026-12-20') }), TODAY)).toBe(false)
+    expect(isPhaseEnding(member({ ...base, batch: batch('2026-11-01') }), TODAY)).toBe(false)
+  })
+
+  it('leaves out members who are not active, finished or in a program with no weeks', () => {
+    expect(isPhaseEnding(member({ ...base, expectedWeek: 8, stage: 'frozen' }), TODAY)).toBe(false)
+    expect(isPhaseEnding(member({ ...base, expectedWeek: 8, graduated: true }), TODAY)).toBe(false)
+    expect(isPhaseEnding(member({ totalWeeks: 0, expectedWeek: 1 }), TODAY)).toBe(false)
+  })
+})
+
+describe('overdueReplies', () => {
+  const hoursAgo = (h: number) => new Date(NOW.getTime() - h * 60 * 60 * 1000)
+
+  it('lists members waiting longer than the reply target, longest wait first', () => {
+    const list = overdueReplies(
+      [
+        member({ userId: 'fresh', waitingSince: hoursAgo(2) } as any),
+        member({ userId: 'late', waitingSince: hoursAgo(8) } as any),
+        member({ userId: 'later', waitingSince: hoursAgo(30) } as any),
+        member({ userId: 'none', waitingSince: null } as any),
+      ],
+      NOW
+    )
+    expect(list.map((m) => m.userId)).toEqual(['later', 'late'])
+  })
+})
+
+describe('activity series', () => {
+  it('finds the Monday of a week', () => {
+    expect(mondayOf('2026-11-10')).toBe('2026-11-09')
+    expect(mondayOf('2026-11-09')).toBe('2026-11-09')
+    expect(mondayOf('2026-11-15')).toBe('2026-11-09')
+  })
+
+  it('lists eight Mondays ending with this week', () => {
+    const starts = weekStarts('2026-11-10')
+    expect(starts).toHaveLength(8)
+    expect(starts[7]).toBe('2026-11-09')
+    expect(starts[0]).toBe('2026-09-21')
+  })
+
+  it('fills weeks with no data with zeros and joins the workouts and sign-ins', () => {
+    const starts = weekStarts('2026-11-10', 3)
+    const series = buildActivitySeries(
+      starts,
+      new Map([['2026-11-02', 12]]),
+      [{ weekStart: '2026-11-02', members: 4, activeDays: 9 }],
+      '2026-10-20',
+      '2026-11-10'
+    )
+    expect(series.weeks).toEqual([
+      { weekStart: '2026-10-26', workouts: 0, signedInMembers: 0, activeDays: 0 },
+      { weekStart: '2026-11-02', workouts: 12, signedInMembers: 4, activeDays: 9 },
+      { weekStart: '2026-11-09', workouts: 0, signedInMembers: 0, activeDays: 0 },
+    ])
+  })
+
+  it('shows the sign-ins line only once 14 days of log exist', () => {
+    const starts = weekStarts('2026-11-10', 2)
+    expect(buildActivitySeries(starts, new Map(), [], null, '2026-11-10').showSignIns).toBe(false)
+    expect(buildActivitySeries(starts, new Map(), [], '2026-11-10', '2026-11-10').showSignIns).toBe(false)
+    expect(buildActivitySeries(starts, new Map(), [], '2026-11-01', '2026-11-10').showSignIns).toBe(false)
+    expect(buildActivitySeries(starts, new Map(), [], '2026-10-27', '2026-11-10').showSignIns).toBe(true)
   })
 })
 

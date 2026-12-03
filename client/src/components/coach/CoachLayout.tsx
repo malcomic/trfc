@@ -7,6 +7,9 @@ import { pageRoot } from '../../utils/themeClasses'
 import { Logo } from '../Logo'
 import { ThemeToggle } from '../ThemeToggle'
 import { coachNavItems, isCoachNavActive } from './coachNav'
+import MemberMenu from './member/MemberMenu'
+import { MemberPageProvider } from './member/MemberPageContext'
+import { parseMemberRoute, resolveMemberTab } from './member/memberTabs'
 
 const linkBase =
   'flex items-center gap-3 px-4 py-3 min-h-[44px] font-barlow-condensed font-bold text-sm tracking-widest uppercase no-underline transition-colors'
@@ -23,8 +26,9 @@ function SidebarContent({
   onLogout: () => void
   inboxUnread: number
 }) {
-  const { pathname } = useLocation()
+  const { pathname, search, hash } = useLocation()
   const { user } = useAuth()
+  const memberRoute = parseMemberRoute(pathname)
 
   return (
     <>
@@ -40,6 +44,9 @@ function SidebarContent({
         </div>
       </div>
 
+      {memberRoute ? (
+        <MemberMenu route={memberRoute} activeTab={resolveMemberTab(search, hash)} onNavigate={onNavigate} />
+      ) : (
       <nav className="flex-1 p-3 space-y-1 overflow-y-auto">
         {coachNavItems.map((item) => {
           const Icon = item.icon
@@ -64,6 +71,7 @@ function SidebarContent({
           )
         })}
       </nav>
+      )}
 
       <div className="p-3 border-t border-white/5 light:border-black/8 space-y-1">
         <Link to="/" onClick={onNavigate} className={`${linkBase} ${linkIdle}`}>
@@ -81,6 +89,14 @@ function SidebarContent({
 }
 
 export default function CoachLayout() {
+  return (
+    <MemberPageProvider>
+      <CoachLayoutShell />
+    </MemberPageProvider>
+  )
+}
+
+function CoachLayoutShell() {
   const { user } = useAuth()
   const location = useLocation()
   const navigate = useNavigate()

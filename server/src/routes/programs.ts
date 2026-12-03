@@ -15,6 +15,16 @@ import {
   postProgramMessage,
 } from '../controllers/programMessagingController.js';
 import { getFreeze, startFreeze } from '../controllers/programFreezeController.js';
+import {
+  deleteProgressConsent,
+  getBodyProgress,
+  getProgressPhotoUrl,
+  postBodyProgress,
+  postProgressConsent,
+  receiveProgressPhotos,
+  removeProgressEntry,
+  removeProgressPhoto,
+} from '../controllers/memberProgressController.js';
 import { getProgramBySlug, getProgramCatalog } from '../controllers/programCatalogController.js';
 import { authMiddleware, optionalAuthMiddleware } from '../middleware/auth.js';
 
@@ -30,6 +40,14 @@ router.get('/:program/messages', authMiddleware, getProgramMessages);
 router.post('/:program/messages', authMiddleware, postProgramMessage);
 router.get('/:program/freeze', authMiddleware, getFreeze);
 router.post('/:program/freeze', authMiddleware, startFreeze);
+// Weigh-ins and photos. The path is body-progress because /progress is the check-in progress above.
+router.get('/:program/body-progress', authMiddleware, getBodyProgress);
+router.post('/:program/body-progress', authMiddleware, receiveProgressPhotos, postBodyProgress);
+router.post('/:program/body-progress/consent', authMiddleware, postProgressConsent);
+router.delete('/:program/body-progress/consent', authMiddleware, deleteProgressConsent);
+router.get('/:program/body-progress/photos/:photoId/url', authMiddleware, getProgressPhotoUrl);
+router.delete('/:program/body-progress/photos/:photoId', authMiddleware, removeProgressPhoto);
+router.delete('/:program/body-progress/:entryId', authMiddleware, removeProgressEntry);
 router.get('/:program/plan', authMiddleware, getProgramPlan);
 router.get('/:program/progress', authMiddleware, getProgramProgress);
 router.get('/:program/weeks/:week', authMiddleware, getProgramWeek);

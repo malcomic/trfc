@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react'
-import { Loader, AlertCircle, UserPlus, Download, MessageCircle } from 'lucide-react'
+import { useSearchParams } from 'react-router-dom'
+import { Loader, AlertCircle, UserPlus, Download, MessageCircle, X } from 'lucide-react'
 import { getAdminSignups, AdminSignup, AdminSignupFilters } from '../../api/signups'
 import AdminPageHeader from '../../components/admin/AdminPageHeader'
 import AdminMobileCard, { AdminMobileCardRow } from '../../components/admin/AdminMobileCard'
@@ -79,17 +80,19 @@ export default function AdminSignups() {
   const [signups, setSignups] = useState<AdminSignup[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [searchParams, setSearchParams] = useSearchParams()
+  const userFilter = searchParams.get('user') || undefined
   const [filters, setFilters] = useState<AdminSignupFilters>({})
 
   useEffect(() => {
     fetchSignups()
-  }, [filters])
+  }, [filters, userFilter])
 
   const fetchSignups = async () => {
     try {
       setLoading(true)
       setError('')
-      const data = await getAdminSignups(filters)
+      const data = await getAdminSignups({ ...filters, user: userFilter })
       setSignups(Array.isArray(data) ? data : [])
     } catch (err) {
       setError('Failed to load signups')
@@ -132,6 +135,21 @@ export default function AdminSignups() {
               Try Again
             </button>
           </div>
+        </div>
+      )}
+
+      {userFilter && (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-blue-200 dark:border-blue-800 bg-blue-50 dark:bg-blue-900/20 px-4 py-3 text-sm text-blue-900 dark:text-blue-200">
+          <span>
+            Showing payments for one member{signups[0]?.name ? `: ${signups[0].name}` : ''}.
+          </span>
+          <button
+            type="button"
+            onClick={() => setSearchParams({})}
+            className="inline-flex items-center gap-1 min-h-[44px] px-3 font-semibold hover:underline"
+          >
+            <X size={14} /> Show everyone
+          </button>
         </div>
       )}
 

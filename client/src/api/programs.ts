@@ -2,6 +2,7 @@ import api from './index';
 import type { FinderAnswers } from '../content/finder/types';
 import type { ProgramId } from '../content/programs';
 import type { DaysAnswer, ExperienceAnswer, GoalAnswer } from '../content/quiz';
+import { PHOTO_ANGLES, type EntryCheckpoint, type MemberProgressState, type PhotoAngle, type ProgressEntry } from './memberProgress';
 
 export interface ProgramEnrollment {
   program: ProgramId;
@@ -93,6 +94,20 @@ export interface ProgramPlan {
   checkinQuestions: CheckinQuestion[];
   weeks: PlanWeekSummary[];
   progress: ProgramProgress;
+  locked?: false;
+}
+
+/** A paid program before its launch day: only the name and the opening date are sent. */
+export interface LockedProgramPlan {
+  program: ProgramId;
+  slug: string;
+  name: string;
+  locked: true;
+  opensOn: string;
+}
+
+export function isLockedPlan(plan: ProgramPlan | LockedProgramPlan): plan is LockedProgramPlan {
+  return plan.locked === true;
 }
 
 export interface ProgramDay {
@@ -134,7 +149,7 @@ export interface CheckinResult {
   progress: ProgramProgress;
 }
 
-export const getProgramPlan = async (program: ProgramId): Promise<ProgramPlan> => {
+export const getProgramPlan = async (program: ProgramId): Promise<ProgramPlan | LockedProgramPlan> => {
   const response = await api.get(`/programs/${encodeURIComponent(program)}/plan`);
   return response.data;
 };
@@ -187,6 +202,8 @@ export interface ProgramCoachMessage {
   body: string
   createdAt: string
   readAt: string | null
+  /** Automatic messages: the coach's welcome, and the notice that a pain flag was raised. */
+  kind?: 'message' | 'welcome' | 'pain_flag'
   mine: boolean
 }
 
@@ -239,4 +256,52 @@ export const getProgramFreeze = async (program: ProgramId): Promise<FreezeStatus
 export const startProgramFreeze = async (program: ProgramId): Promise<FreezeStatus> => {
   const response = await api.post(`/programs/${program}/freeze`);
   return response.data;
+};
+
+// ---------- Weigh-ins and progress photos ----------
+
+export const getBodyProgress = async (program: ProgramId): Promise<MemberProgressState> => {
+  const response = await api.get<MemberProgressState>(`/programs/${program}/body-progress`);
+  return response.data;
+};
+
+export const grantProgressConsent = async (program: ProgramId): Promise<void> => {
+  await api.post(`/programs/${program}/body-progress/consent`);
+};
+
+/** Stopping removes every photo straight away. */
+export const withdrawProgressConsent = async (program: ProgramId): Promise<{ photosDeleted: number }> => {
+  const response = await api.delete<{ photosDeleted: number }>(`/programs/${program}/body-progress/consent`);
+  return response.data;
+};
+
+export const saveBodyProgress = async (
+  program: ProgramId,
+  input: { checkpoint: EntryCheckpoint; weightKg: string; photos: Partial<Record<PhotoAngle, File>> }
+): Promise<ProgressEntry> => {
+  const form = new FormData();
+  form.append('checkpoint', input.checkpoint);
+  if (input.weightKg.trim()) form.append('weightKg', input.weightKg.trim());
+  for (const angle of PHOTO_ANGLES) {
+    const file = input.photos[angle];
+    if (file) form.append(angle, file);
+  }
+  const response = await api.post<{ entry: ProgressEntry }>(`/programs/${program}/body-progress`, form, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+  });
+  return response.data.entry;
+};
+
+export const deleteBodyProgressEntry = async (program: ProgramId, entryId: string): Promise<void> => {
+  await api.delete(`/programs/${program}/body-progress/${entryId}`);
+};
+
+export const deleteBodyProgressPhoto = async (program: ProgramId, photoId: string): Promise<void> => {
+  await api.delete(`/programs/${program}/body-progress/photos/${photoId}`);
+};
+
+/** A short-lived link to one of the member's own photos. */
+export const getBodyProgressPhotoUrl = async (program: ProgramId, photoId: string): Promise<string> => {
+  const response = await api.get<{ url: string }>(`/programs/${program}/body-progress/photos/${photoId}/url`);
+  return response.data.url;
 };

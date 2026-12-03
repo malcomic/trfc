@@ -1,4 +1,5 @@
 import api from './index'
+import type { CheckpointStatus, ProgressEntry } from './memberProgress'
 
 export type ReviewStatus = 'reviewed' | 'needs_clarification' | 'flagged'
 export type ReviewActivityType = 'session' | 'checkin'
@@ -16,6 +17,71 @@ export const STAGE_LABELS: Record<MemberStage, string> = {
 }
 
 export const GENDER_LABELS: Record<MemberGender, string> = { woman: 'Women', man: 'Men' }
+
+export type WeekState = 'done' | 'partial' | 'missed' | 'current' | 'frozen' | 'not_open'
+
+export interface WeekCell {
+  week: number
+  /** Sessions planned for the week, rest days left out. */
+  planned: number
+  done: number
+  checkedIn: boolean
+  state: WeekState
+}
+
+export type FlagLevel = 'red' | 'orange'
+export type FlagCode =
+  | 'dropped'
+  | 'missed_checkins'
+  | 'pain_flag'
+  | 'reply_overdue'
+  | 'quiet'
+  | 'behind'
+  | 'low_sessions'
+  | 'not_messaged'
+
+export interface MemberFlagReason {
+  level: FlagLevel
+  code: FlagCode
+}
+
+export interface MemberFlagSummary {
+  red: number
+  orange: number
+  reasons: MemberFlagReason[]
+}
+
+export const FLAG_LABELS: Record<FlagCode, string> = {
+  dropped: 'Dropped out',
+  missed_checkins: 'No check-in for two weeks in a row',
+  pain_flag: 'Pain or injury flag is open',
+  reply_overdue: 'Message waiting for a reply over 6 hours',
+  quiet: 'Quiet for 7 days or more',
+  behind: 'Behind the calendar by a week or more',
+  low_sessions: 'Under half the sessions last week',
+  not_messaged: 'You have not messaged in 7 days',
+}
+
+export const WEEK_STATE_LABELS: Record<WeekState, string> = {
+  done: 'Done',
+  partial: 'Partly done',
+  missed: 'Missed',
+  current: 'This week',
+  frozen: 'Frozen',
+  not_open: 'Not open yet',
+}
+
+export type PainFlagStatus = 'open' | 'handled'
+
+export interface PainFlagItem {
+  id: string
+  programId: string
+  programName: string | null
+  coachNote: string | null
+  status: PainFlagStatus
+  createdAt: string
+  handledAt: string | null
+}
 
 export interface CoachBatchRef {
   id: string
@@ -94,6 +160,9 @@ export interface CoachRosterParticipant {
   expectedWeek: number
   lastActivityAt: string
   engagementReasons: string[]
+  openPainFlag?: boolean
+  flags?: MemberFlagSummary
+  weeks?: WeekCell[]
 }
 
 export interface CoachProgramDetail {
@@ -147,9 +216,56 @@ export interface EngagementAttentionItem {
   lastActivityAt: string
 }
 
+export type MemberTagCode = 'program_expired' | 'not_signed_in' | 'not_messaged' | 'not_responded'
+export type PhaseWarning = 'ending' | 'expired' | null
+
+export interface MemberTag {
+  code: MemberTagCode
+  label: string
+}
+
+export interface MemberBadge {
+  code: string
+  label: string
+}
+
+export interface MemberProfileSummary {
+  accessTier: string | null
+  totalWorkouts: number
+  lastSignedInAt: string | null
+  lastMessageSentAt: string | null
+  lastMessageReceivedAt: string | null
+  badges: MemberBadge[]
+}
+
+export interface MemberFreezeStatus {
+  used: boolean
+  startsOn: string | null
+  endsOn: string | null
+  frozenNow: boolean
+  available: boolean
+}
+
+export interface FinderLine {
+  label: string
+  value: string
+}
+
+export interface CoachNote {
+  id: string
+  body: string
+  createdAt: string
+  updatedAt: string
+}
+
 export interface CoachParticipantDetail {
   id: string
   name: string
+  profile?: MemberProfileSummary
+  tags?: MemberTag[]
+  phaseWarning?: PhaseWarning
+  freezeStatus?: MemberFreezeStatus
+  finder?: FinderLine[]
   gender?: MemberGender | null
   stage?: MemberStage | null
   quiet?: boolean
@@ -191,6 +307,9 @@ export interface CoachParticipantDetail {
   }[]
   reviews: CoachReview[]
   feedback: CoachFeedbackItem[]
+  weeks?: WeekCell[]
+  flags?: MemberFlagSummary
+  painFlags?: PainFlagItem[]
 }
 
 export interface ReviewQueueItem {
@@ -260,11 +379,29 @@ export interface CoachOverview {
     waitingCount: number
   }
   checkins: { due: number; done: number }
+  activity?: ActivitySeries
   lists: {
     newThisWeek: (OverviewMember & { enrolledAt: string })[]
     quiet: (OverviewMember & { daysSinceActivity: number })[]
     notMessaged: (OverviewMember & { daysSinceCoachMessage: number })[]
+    phaseEnding?: (OverviewMember & { week: number; totalWeeks: number; graduationDate: string | null })[]
+    overdueReplies?: (OverviewMember & { waitingSince: string; hoursWaiting: number })[]
   }
+}
+
+export interface ActivityPoint {
+  /** Monday of the week, 'YYYY-MM-DD'. */
+  weekStart: string
+  workouts: number
+  signedInMembers: number
+  activeDays: number
+}
+
+export interface ActivitySeries {
+  weeks: ActivityPoint[]
+  signInsSince: string | null
+  /** True once the sign-in log covers enough days for the line to mean something. */
+  showSignIns: boolean
 }
 
 export async function getCoachOverview(): Promise<CoachOverview> {
@@ -304,12 +441,15 @@ export async function getEngagementAttention(params?: {
   ).data
 }
 
+export type MessageKind = 'message' | 'welcome' | 'pain_flag'
+
 export interface CoachMessage {
   id: string
   senderId: string
   body: string
   createdAt: string
   readAt: string | null
+  kind?: MessageKind
   mine: boolean
 }
 
@@ -323,6 +463,18 @@ export interface CoachConversationSummary {
   lastMessageAt: string
   lastMessagePreview: string
   unreadCount: number
+  lastFrom?: 'member' | 'coach'
+  /** When the member's oldest unanswered message was sent. */
+  waitingSince?: string | null
+  /** Waiting longer than the reply target. */
+  overdue?: boolean
+}
+
+export interface InboxSummary {
+  total: number
+  waiting: number
+  overdue: number
+  unread: number
 }
 
 export interface CoachThread {
@@ -335,8 +487,8 @@ export interface CoachThread {
   messages: CoachMessage[]
 }
 
-export async function getCoachInbox(): Promise<{ items: CoachConversationSummary[] }> {
-  return (await api.get<{ items: CoachConversationSummary[] }>('/coaches/me/inbox')).data
+export async function getCoachInbox(): Promise<{ items: CoachConversationSummary[]; summary?: InboxSummary }> {
+  return (await api.get<{ items: CoachConversationSummary[]; summary?: InboxSummary }>('/coaches/me/inbox')).data
 }
 
 export async function getCoachInboxUnreadCount(): Promise<number> {
@@ -388,4 +540,182 @@ export async function postCoachFeedback(
       body
     )
   ).data.feedback
+}
+
+// ---------- Wins ----------
+
+export type WinType = 'joined' | 'first_session' | 'checkin' | 'full_week' | 'streak' | 'finished'
+
+export interface CoachWin {
+  key: string
+  type: WinType
+  participantId: string
+  participantName: string
+  programId: string
+  programName: string
+  week: number | null
+  streak: number | null
+  at: string
+}
+
+export async function getCoachWins(): Promise<CoachWin[]> {
+  return (await api.get<{ wins: CoachWin[] }>('/coaches/me/wins')).data.wins
+}
+
+export async function replyToCoachWin(win: CoachWin, body: string): Promise<{ message: CoachMessage }> {
+  return (
+    await api.post<{ message: CoachMessage }>('/coaches/me/wins/reply', {
+      winKey: win.key,
+      participantId: win.participantId,
+      programId: win.programId,
+      body,
+    })
+  ).data
+}
+
+// ---------- Members ----------
+
+export interface CoachMemberRow {
+  participantId: string
+  participantName: string
+  gender: MemberGender | null
+  programId: string
+  programSlug: string
+  programName: string
+  enrolledAt: string
+  stage: MemberStage
+  quiet: boolean
+  batch: CoachBatchRef | null
+  frozenUntil: string | null
+  currentWeek: number
+  expectedWeek: number
+  totalWeeks: number
+  weeks: WeekCell[]
+  flags: MemberFlagSummary
+  openPainFlag: boolean
+  daysSinceActivity: number
+  lastActivityAt: string | null
+  lastCoachMessageAt: string | null
+  lastMemberMessageAt: string | null
+  waitingSince: string | null
+  unreviewedCount: number
+}
+
+export interface CoachMembersResponse {
+  places: CoachPlaces
+  programs: { id: string; slug: string; name: string }[]
+  members: CoachMemberRow[]
+}
+
+export async function getCoachMembers(): Promise<CoachMembersResponse> {
+  return (await api.get<CoachMembersResponse>('/coaches/me/members')).data
+}
+
+// ---------- New message to several members ----------
+
+export interface BroadcastRecipient {
+  programId: string
+  userId: string
+}
+
+export interface BroadcastResult {
+  sent: number
+  failed: { userId: string; programId: string; reason: string }[]
+}
+
+export async function sendCoachBroadcast(recipients: BroadcastRecipient[], body: string): Promise<BroadcastResult> {
+  return (await api.post<BroadcastResult>('/coaches/me/messages/broadcast', { recipients, body })).data
+}
+
+// ---------- Saved replies and the welcome message ----------
+
+export interface SavedReply {
+  id: string
+  title: string
+  body: string
+  sortOrder: number
+}
+
+export async function getSavedReplies(): Promise<SavedReply[]> {
+  return (await api.get<{ replies: SavedReply[] }>('/coaches/me/saved-replies')).data.replies
+}
+
+export async function createSavedReply(input: { title: string; body: string }): Promise<SavedReply> {
+  return (await api.post<{ reply: SavedReply }>('/coaches/me/saved-replies', input)).data.reply
+}
+
+export async function updateSavedReply(id: string, input: { title: string; body: string }): Promise<SavedReply> {
+  return (await api.put<{ reply: SavedReply }>(`/coaches/me/saved-replies/${encodeURIComponent(id)}`, input)).data.reply
+}
+
+export async function deleteSavedReply(id: string): Promise<void> {
+  await api.delete(`/coaches/me/saved-replies/${encodeURIComponent(id)}`)
+}
+
+export interface WelcomeTemplateInfo {
+  template: string
+  isDefault: boolean
+  defaultTemplate: string
+  placeholders: string[]
+  maxLength: number
+  preview: string
+}
+
+export async function getWelcomeTemplate(): Promise<WelcomeTemplateInfo> {
+  return (await api.get<WelcomeTemplateInfo>('/coaches/me/welcome-template')).data
+}
+
+/** Saves the welcome message. Empty text resets it. With `preview` nothing is saved. */
+export async function saveWelcomeTemplate(template: string, preview = false): Promise<WelcomeTemplateInfo> {
+  return (await api.put<WelcomeTemplateInfo>('/coaches/me/welcome-template', { template, preview })).data
+}
+
+// ---------- Pain flag ----------
+
+export async function flagPain(
+  program: string,
+  userId: string,
+  note?: string
+): Promise<{ flag: PainFlagItem; created: boolean }> {
+  return (
+    await api.post<{ flag: PainFlagItem; created: boolean }>(
+      `/coaches/me/programs/${encodeURIComponent(program)}/participants/${encodeURIComponent(userId)}/pain-flag`,
+      { note: note?.trim() || undefined }
+    )
+  ).data
+}
+
+// ---------- Member page: notes and progress ----------
+
+function participantPath(program: string, userId: string) {
+  return `/coaches/me/programs/${encodeURIComponent(program)}/participants/${encodeURIComponent(userId)}`
+}
+
+/** Notes are private to the coach who wrote them. */
+export async function getCoachNotes(program: string, userId: string): Promise<CoachNote[]> {
+  return (await api.get<{ notes: CoachNote[] }>(`${participantPath(program, userId)}/notes`)).data.notes
+}
+
+export async function addCoachNote(program: string, userId: string, body: string): Promise<CoachNote> {
+  return (await api.post<{ note: CoachNote }>(`${participantPath(program, userId)}/notes`, { body })).data.note
+}
+
+export async function editCoachNote(program: string, userId: string, noteId: string, body: string): Promise<CoachNote> {
+  return (await api.put<{ note: CoachNote }>(`${participantPath(program, userId)}/notes/${noteId}`, { body })).data.note
+}
+
+export async function removeCoachNote(program: string, userId: string, noteId: string): Promise<void> {
+  await api.delete(`${participantPath(program, userId)}/notes/${noteId}`)
+}
+
+export interface CoachMemberProgress {
+  /** Whether the member currently agrees to share photos. */
+  consent: boolean
+  checkpoints: CheckpointStatus[]
+  entries: ProgressEntry[]
+}
+
+/** Weigh-ins and photos, read only. Photo links expire within minutes. */
+export async function getCoachMemberProgress(program: string, userId: string): Promise<CoachMemberProgress> {
+  return (await api.get<CoachMemberProgress>(`${participantPath(program, userId)}/progress`)).data
 }

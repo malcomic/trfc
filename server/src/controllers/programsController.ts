@@ -11,8 +11,10 @@ import {
   type ProgramProgress,
 } from '../utils/programProgress.js';
 import { notifyCaptainOfCheckin } from '../utils/programCheckinNotify.js';
+import { sendWelcomeMessage } from '../utils/coachWelcome.js';
 import { batchSummary, planJoin, sendJoinError } from '../utils/programJoin.js';
-import { describeDay } from '../utils/nairobiDate.js';
+import { describeDay, nairobiToday } from '../utils/nairobiDate.js';
+import { lockedBody, paidProgramLock, type ProgramLock } from '../config/programLaunch.js';
 export { sanitizeQuizAnswers } from '../utils/sanitizeFinderAnswers.js';
 import { sanitizeQuizAnswers } from '../utils/sanitizeFinderAnswers.js';
 
@@ -47,6 +49,8 @@ export const enrollProgram = async (req: Request, res: Response) => {
        RETURNING program, status, amount, enrolled_at`,
       [req.user!.id, row.id, answers ? JSON.stringify(answers) : null, plan.batch?.id ?? null]
     );
+    // The coach's welcome goes out once, when the member first joins. It never throws.
+    if (!plan.alreadyEnrolled) await sendWelcomeMessage({ userId: req.user!.id, programId: row.id });
     res.status(201).json({ ...result.rows[0], batch: batchSummary(plan.batch) });
   } catch (error) {
     if (sendJoinError(res, error)) return;
@@ -77,13 +81,21 @@ const MAX_ROUNDS = 100;
 interface EnrolledProgram {
   row: ProgramRow;
   content: ProgramContent;
+  /** Set only when `allowLocked` is passed and the paid program has not opened yet. */
+  lock: ProgramLock | null;
 }
 
 /**
  * Sends the error response and returns null unless the program exists, the user has joined it
  * and it has published content. Archived programs stay open to members who already joined.
+ * A paid program before the launch day answers 423, unless the caller passes `allowLocked`
+ * and handles `lock` itself.
  */
-async function enrolledProgram(req: Request, res: Response): Promise<EnrolledProgram | null> {
+async function enrolledProgram(
+  req: Request,
+  res: Response,
+  options: { allowLocked?: boolean } = {}
+): Promise<EnrolledProgram | null> {
   const row = await findProgram(req.params.program);
   if (!row) {
     res.status(400).json({ error: 'Unknown program' });
@@ -98,7 +110,12 @@ async function enrolledProgram(req: Request, res: Response): Promise<EnrolledPro
     res.status(404).json({ error: 'This program is not ready yet' });
     return null;
   }
-  return { row, content };
+  const lock = paidProgramLock(content.page?.price, nairobiToday());
+  if (lock && !options.allowLocked) {
+    res.status(423).json(lockedBody(lock));
+    return null;
+  }
+  return { row, content, lock };
 }
 
 function lockedMessage(progress: ProgramProgress): string {
@@ -145,9 +162,13 @@ export const getCoachingFeedback = async (req: Request, res: Response) => {
 
 export const getProgramPlan = async (req: Request, res: Response) => {
   try {
-    const found = await enrolledProgram(req, res);
+    const found = await enrolledProgram(req, res, { allowLocked: true });
     if (!found) return;
-    const { row, content } = found;
+    const { row, content, lock } = found;
+    if (lock) {
+      // Nothing about the plan is sent until the program opens.
+      return res.json({ program: row.id, slug: row.slug, name: row.name, locked: true, opensOn: lock.opensOn });
+    }
     const progress = await loadProgress(req.user!.id, row.id, content.weeks.length);
     res.json({
       program: row.id,

@@ -5,6 +5,8 @@ import { findCaptainSummary } from '../utils/captainSummary.js';
 import { CaptainChangeError, changeMyCaptain, getCaptainOptions } from '../utils/memberCaptain.js';
 import { deleteMemberAnswers, getMemberAnswers, parseAnswers, saveMemberAnswers } from '../utils/memberAnswers.js';
 import { loadProgress } from '../utils/programProgress.js';
+import { getPublishedContent } from '../utils/programCatalog.js';
+import { paidProgramLock } from '../config/programLaunch.js';
 import { membershipDashboardExtras } from '../utils/membership.js';
 import { nairobiToday } from '../utils/nairobiDate.js';
 
@@ -149,6 +151,9 @@ export const getMyDashboard = async (req: Request, res: Response) => {
     );
     const programRow = enrollment.rows[0];
     const progress = programRow ? await loadProgress(userId, programRow.program) : null;
+    // A paid program stays locked until the launch day; the dashboard shows the opening date instead of progress.
+    const programContent = programRow ? await getPublishedContent(programRow.program) : null;
+    const programLock = paidProgramLock(programContent?.page?.price, nairobiToday());
 
     const captain = await findCaptainSummary(userId);
     const membershipExtra = await membershipDashboardExtras(userId, memberUntil);
@@ -170,6 +175,8 @@ export const getMyDashboard = async (req: Request, res: Response) => {
               batch: progress.batch,
               nextWeekOpensOn: progress.nextWeekOpensOn,
               frozenUntil: progress.frozenUntil,
+              locked: programLock !== null,
+              opensOn: programLock?.opensOn ?? null,
               thisWeekDone: progress.completed
                 .filter((c) => c.week === progress.currentWeek && c.done)
                 .map((c) => c.day),

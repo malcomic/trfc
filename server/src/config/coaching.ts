@@ -26,3 +26,41 @@ export const REPLY_WINDOW_DAYS = 30
 
 /** A member who joined within this many days is "new this week". */
 export const NEW_MEMBER_DAYS = 7
+
+/** Wins feed: how far back to look and how many to show. */
+export const WIN_WINDOW_DAYS = 14
+export const WINS_LIMIT = 30
+
+/** Check-ins in this many weeks in a row count as a streak win. */
+export const STREAK_WEEKS = 3
+
+/** Members in their last this-many weeks show under "phase ending". */
+export const PHASE_ENDING_WEEKS = 2
+
+/** The sign-ins line on Home waits until the log covers this many days. */
+export const SIGNIN_MIN_DAYS = 14
+
+export const SAVED_REPLY_LIMIT = 30
+export const SAVED_REPLY_MAX_LENGTH = 1000
+
+/** Most members one "new message" can reach. */
+export const BROADCAST_MAX = 70
+
+/** Weeks shown in the Home activity chart and the Members compliance cells. */
+export const ACTIVITY_CHART_WEEKS = 8
+export const COMPLIANCE_WEEKS = 4
+
+/** The coach wrote last and the member has not answered for this many days: "not responded lately". */
+export const NOT_RESPONDED_DAYS = 5
+
+/** Private coach notes about one member. */
+export const COACH_NOTE_MAX_LENGTH = 2000
+export const COACH_NOTES_LIMIT = 200
+
+/** Progress entries: weigh-ins and photos. */
+export const PROGRESS_MAX_PHOTOS = 3
+export const PROGRESS_EXTRA_ENTRIES_LIMIT = 60
+export const PROGRESS_MIN_WEIGHT_KG = 25
+export const PROGRESS_MAX_WEIGHT_KG = 400
+/** How long a signed photo link works. */
+export const PROGRESS_PHOTO_LINK_SECONDS = 300

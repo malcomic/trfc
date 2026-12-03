@@ -75,6 +75,7 @@ export async function loadReplySummary(coachId: string, now: Date = new Date()):
      JOIN coach_conversations c ON c.id = m.conversation_id
      JOIN coach_program_assignments a ON a.program_id = c.program_id AND a.coach_id = $1
      WHERE m.created_at >= $2
+       AND (m.kind = 'message' OR m.sender_id = c.participant_id)
      ORDER BY m.conversation_id, m.created_at`,
     [coachId, since]
   )

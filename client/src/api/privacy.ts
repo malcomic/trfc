@@ -9,7 +9,7 @@ export interface PrivacyCaptain {
   whatsapp_shared: boolean;
 }
 
-export type ConsentType = 'terms_privacy' | 'age_18_plus' | 'marketing_email' | 'captain_whatsapp' | 'applicant_privacy';
+export type ConsentType = 'terms_privacy' | 'age_18_plus' | 'marketing_email' | 'captain_whatsapp' | 'applicant_privacy' | 'progress_data';
 
 export interface ConsentHistoryEntry {
   consent_type: ConsentType;
@@ -74,6 +74,7 @@ const CONSENT_LABELS: Record<ConsentType, [string, string]> = {
   marketing_email: ['Promotion emails on', 'Promotion emails off'],
   captain_whatsapp: ['WhatsApp shared with captain', 'WhatsApp access removed'],
   applicant_privacy: ['Agreed to the applicant terms', 'Withdrew agreement to the applicant terms'],
+  progress_data: ['Agreed to share weight and photos with the coach', 'Stopped sharing weight and photos'],
 };
 
 const SOURCE_LABELS: Record<string, string> = {
@@ -84,6 +85,7 @@ const SOURCE_LABELS: Record<string, string> = {
   unsubscribe_link: 'from an email link',
   account_deleted: 'when the account was deleted',
   coach_form: 'on the coach application',
+  progress: 'on the progress page',
 };
 
 export function describeConsent(entry: ConsentHistoryEntry): string {

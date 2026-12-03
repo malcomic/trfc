@@ -18,13 +18,17 @@ import {
   LoadError,
   NotEnrolledCard,
   PageSpinner,
+  ProgramLockedCard,
   ProgressBar,
 } from '../../../components/member/program/ProgramBits'
 import { dashCard, dashHeading, dashLink, dashMuted } from '../../../components/member/dashboard/ui'
 import { ctaButton } from '../../../utils/themeClasses'
+import { dueCheckpoint, dueCheckpointText, type Checkpoint } from '../../../api/memberProgress'
 import {
+  getBodyProgress,
   getCoachingFeedback,
   getProgramMessages,
+  isLockedPlan,
   postProgramMessage,
   type CoachingFeedbackItem,
   type ProgramCoachMessage,
@@ -64,6 +68,33 @@ function CoachFeedbackSection({ programId }: { programId: string }) {
           ))}
         </ul>
       )}
+    </section>
+  )
+}
+
+/** A prompt when the start, halfway or finish weigh-in is open. Shows nothing when nothing is due. */
+function ProgressDueSection({ programId, slug }: { programId: string; slug: string }) {
+  const [due, setDue] = useState<Checkpoint | null>(null)
+
+  useEffect(() => {
+    let cancelled = false
+    getBodyProgress(programId)
+      .then((state) => !cancelled && setDue(dueCheckpoint(state.checkpoints)?.checkpoint ?? null))
+      .catch(() => !cancelled && setDue(null))
+    return () => {
+      cancelled = true
+    }
+  }, [programId])
+
+  if (!due) return null
+
+  return (
+    <section className={dashCard}>
+      <h2 className={dashHeading}>{dueCheckpointText(due)}</h2>
+      <p className={`${dashMuted} mt-2`}>Add your weight and photos if you want to. Only you and your coach can see them.</p>
+      <CtaButton to={`${dashboardProgramPath(slug)}/progress`} size="sm" className="mt-4">
+        Add now
+      </CtaButton>
     </section>
   )
 }
@@ -147,6 +178,16 @@ function MessageYourCoachSection({ programId }: { programId: string }) {
                 >
                   <div className="font-barlow text-xs uppercase tracking-widest text-fog light:text-fog-light">
                     {m.mine ? 'You' : coach.name} · {new Date(m.createdAt).toLocaleString()}
+                    {m.kind === 'welcome' && (
+                      <span className="ml-2 px-1.5 py-0.5 normal-case tracking-normal bg-white/10 light:bg-black/10">
+                        Welcome
+                      </span>
+                    )}
+                    {m.kind === 'pain_flag' && (
+                      <span className="ml-2 px-1.5 py-0.5 normal-case tracking-normal font-semibold bg-amber-500/20 text-amber-200 light:text-amber-800">
+                        Important
+                      </span>
+                    )}
                   </div>
                   <p className="m-0 mt-1 font-barlow text-chalk light:text-chalk-light whitespace-pre-wrap">{m.body}</p>
                 </li>
@@ -185,6 +226,15 @@ export default function ProgramHome() {
     if (loading) return <PageSpinner />
     if (error?.notEnrolled) return <NotEnrolledCard programPagePath={programPath(program.slug)} />
     if (error || !plan) return <LoadError message={error?.message ?? PROGRAM_COPY.loadFailed} onRetry={reload} />
+    if (isLockedPlan(plan)) {
+      // A paid program before its launch day: no plan, weeks or progress, only the opening date and the coach chat.
+      return (
+        <div className="space-y-6">
+          <ProgramLockedCard opensOn={plan.opensOn} />
+          <MessageYourCoachSection programId={plan.program} />
+        </div>
+      )
+    }
 
     const { progress } = plan
     const percent = programPercent(progress.checkedInWeeks.length, progress.totalWeeks)
@@ -225,8 +275,16 @@ export default function ProgramHome() {
           )}
         </section>
 
+        <ProgressDueSection programId={plan.program} slug={program.slug} />
         <CoachFeedbackSection programId={plan.program} />
         <MessageYourCoachSection programId={plan.program} />
+        <section className={dashCard}>
+          <h2 className={dashHeading}>Weight and photos</h2>
+          <p className={`${dashMuted} mt-2`}>See what you have added, or add a new one.</p>
+          <Link to={`${dashboardProgramPath(program.slug)}/progress`} className={`${dashLink} inline-block mt-3`}>
+            Open weight and photos
+          </Link>
+        </section>
         {!progress.graduated && <FreezeCard programId={plan.program} onChanged={reload} />}
 
         <div className="grid gap-6 md:grid-cols-2">

@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useState } from 'react'
-import { getProgramPlan, type ProgramPlan } from '../api/programs'
+import { getProgramPlan, type LockedProgramPlan, type ProgramPlan } from '../api/programs'
 import type { ProgramId } from '../content/programs'
 import { toLoadError, type WeekLoadError } from './useProgramWeek'
 
 export function useProgramPlan(program: ProgramId | null) {
-  const [plan, setPlan] = useState<ProgramPlan | null>(null)
+  const [plan, setPlan] = useState<ProgramPlan | LockedProgramPlan | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<WeekLoadError | null>(null)
 
