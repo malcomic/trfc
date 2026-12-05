@@ -1,6 +1,7 @@
 import { query } from '../config/db.js'
 import { ELITE_DAYS, PROGRAM_NAMES, isProgramId } from '../config/onboarding.js'
 import { sendWelcomeMessage } from './coachWelcome.js'
+import { snapshotDecemberBonuses } from './decemberOfferSchedule.js'
 import { sanitizeQuizAnswers } from './sanitizeFinderAnswers.js'
 import { sendSignupWelcome } from './whatsapp.js'
 
@@ -30,16 +31,25 @@ export async function activateSignup(
     await grantTier(userId, tier)
     if (typeof program === 'string' && program) {
       const answers = sanitizeQuizAnswers(quizAnswers)
+      const bonusesGranted = snapshotDecemberBonuses()
       await query(
-        `INSERT INTO program_enrollments (user_id, program, amount, quiz_answers, status, batch_id)
-         VALUES ($1, $2, $3, $4, 'active', $5)
+        `INSERT INTO program_enrollments (user_id, program, amount, quiz_answers, status, batch_id, bonuses_granted)
+         VALUES ($1, $2, $3, $4, 'active', $5, $6)
          ON CONFLICT (user_id, program)
          DO UPDATE SET
            status = 'active',
            amount = EXCLUDED.amount,
            quiz_answers = COALESCE(EXCLUDED.quiz_answers, program_enrollments.quiz_answers),
-           batch_id = COALESCE(program_enrollments.batch_id, EXCLUDED.batch_id)`,
-        [userId, program, Number(amount) || 0, answers ? JSON.stringify(answers) : null, batchId ?? null]
+           batch_id = COALESCE(program_enrollments.batch_id, EXCLUDED.batch_id),
+           bonuses_granted = COALESCE(program_enrollments.bonuses_granted, EXCLUDED.bonuses_granted)`,
+        [
+          userId,
+          program,
+          Number(amount) || 0,
+          answers ? JSON.stringify(answers) : null,
+          batchId ?? null,
+          bonusesGranted ? JSON.stringify(bonusesGranted) : null,
+        ]
       )
       // The coach's welcome goes out once per member and program. It never throws.
       await sendWelcomeMessage({ userId, programId: program })

@@ -12,10 +12,12 @@ function pad(n: number): string {
   return String(Math.max(0, n)).padStart(2, '0')
 }
 
-/** End of the local calendar day for YYYY-MM-DD (offer still open that day). */
+const NAIROBI_OFFSET_MS = 3 * 60 * 60 * 1000
+
+/** End of the Nairobi calendar day for YYYY-MM-DD (offer still open through 23:59:59.999 EAT). */
 export function offerEndMs(endsAt: string): number {
   const [y, m, d] = endsAt.split('-').map(Number)
-  return new Date(y, m - 1, d, 23, 59, 59, 999).getTime()
+  return Date.UTC(y, m - 1, d + 1) - NAIROBI_OFFSET_MS - 1
 }
 
 export function calcOfferCountdown(endsAt: string, now: Date = new Date()): OfferCountdown {

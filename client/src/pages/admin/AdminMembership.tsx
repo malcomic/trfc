@@ -2,6 +2,7 @@ import { useSearchParams } from 'react-router-dom'
 import { Crown } from 'lucide-react'
 import AdminPageHeader from '../../components/admin/AdminPageHeader'
 import GuidesTab from '../../components/admin/membership/GuidesTab'
+import DecemberBonusesTab from '../../components/admin/membership/DecemberBonusesTab'
 import LiveQaTab from '../../components/admin/membership/LiveQaTab'
 import MembersTab from '../../components/admin/membership/MembersTab'
 import PerksTab from '../../components/admin/membership/PerksTab'
@@ -12,6 +13,7 @@ const TABS = [
   { id: 'members', label: 'Members' },
   { id: 'perks', label: 'Perks' },
   { id: 'guides', label: 'Guides' },
+  { id: 'december-bonuses', label: 'December bonuses' },
   { id: 'live-qa', label: 'Live Q&A' },
   { id: 'polls', label: 'Member vote' },
   { id: 'settings', label: 'Settings' },
@@ -50,6 +52,7 @@ export default function AdminMembership() {
       {tab === 'members' && <MembersTab />}
       {tab === 'perks' && <PerksTab />}
       {tab === 'guides' && <GuidesTab />}
+      {tab === 'december-bonuses' && <DecemberBonusesTab />}
       {tab === 'live-qa' && <LiveQaTab />}
       {tab === 'polls' && <PollsTab />}
       {tab === 'settings' && <SettingsTab />}

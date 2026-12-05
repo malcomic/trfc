@@ -46,6 +46,7 @@ import * as painFlags from '../controllers/adminPainFlagsController.js'
 import * as membership from '../controllers/adminMembershipController.js'
 import * as points from '../controllers/adminPointsController.js'
 import * as guides from '../controllers/adminGuidesController.js'
+import * as decemberBonuses from '../controllers/adminDecemberBonusGuidesController.js'
 import * as liveQa from '../controllers/adminLiveQaController.js'
 import * as polls from '../controllers/adminPollsController.js'
 import * as policies from '../controllers/policiesController.js'
@@ -242,6 +243,13 @@ router.post('/membership/guides', guides.receiveGuideFile, guides.createGuide)
 router.post('/membership/guides/reorder', guides.reorderGuides)
 router.put('/membership/guides/:id', guides.receiveGuideFile, guides.updateGuide)
 router.delete('/membership/guides/:id', guides.deleteGuide)
+router.get('/membership/december-bonuses', decemberBonuses.listDecemberBonusGuides)
+router.put(
+  '/membership/december-bonuses/:n',
+  decemberBonuses.receiveBonusGuideFile,
+  decemberBonuses.upsertDecemberBonusGuide
+)
+router.delete('/membership/december-bonuses/:n', decemberBonuses.deleteDecemberBonusGuide)
 router.get('/membership/live-qa', liveQa.getLiveQaAdmin)
 router.put('/membership/live-qa', liveQa.updateLiveQa)
 router.get('/membership/polls', polls.listPolls)

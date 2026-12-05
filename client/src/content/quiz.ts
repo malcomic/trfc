@@ -121,10 +121,10 @@ export function clearQuizResult(): void {
 
 export const FIND_COPY = {
   promo: {
-    line: 'Offer ends Friday 1 January. One bonus leaves every Monday.',
+    line: 'Offer ends Friday 1 January. One bonus leaves every Friday at 11:59pm.',
   },
   hero: {
-    chip: 'December offer · Keep all 6 bonuses. Next one leaves every Monday',
+    chip: 'December offer · Keep all 6 bonuses. Next one leaves every Friday at 11:59pm',
     eyebrow: 'See which program fits you',
     headline: "Starting over every Monday? Let's stop that.",
     subline:
@@ -137,18 +137,17 @@ export const FIND_COPY = {
   offer: {
     badge: 'Offer ends Friday 1 January',
     heading: 'Join early and keep all 6 bonuses',
-    body: 'Find your program, join before 1 January and get 6 guides with it. Every Monday at midnight one bonus is removed, and you keep every bonus that is open on the day you join. The guides arrive inside your program from 11 January, week by week.',
+    body: 'Find your program, join before 1 January and get 6 guides with it. Every Friday at 11:59pm one bonus is removed, and you keep every bonus that is open on the day you join. The guides arrive inside your program from 11 January, week by week.',
     weeksLabel: 'Bonuses open each week',
     button: 'See which program fits you',
-    footnote: 'Dates and counter shown are for the 1 December start. The counter updates every Monday.',
+    footnote: 'Dates and counter shown are for the 4 December start (Nairobi time). The counter updates every Friday at 11:59pm.',
     schedule: {
       endsAt: '2027-01-01',
       weekWindows: [
-        { count: 6, label: '1 to 7 Dec', start: '2026-12-01', end: '2026-12-07' },
-        { count: 5, label: '8 to 14 Dec', start: '2026-12-08', end: '2026-12-14' },
-        { count: 4, label: '15 to 21 Dec', start: '2026-12-15', end: '2026-12-21' },
-        { count: 3, label: '22 to 28 Dec', start: '2026-12-22', end: '2026-12-28' },
-        { count: 2, label: '29 Dec to 1 Jan', start: '2026-12-29', end: '2027-01-01' },
+        { count: 6, label: '4 to 11 Dec', start: '2026-12-04', end: '2026-12-11' },
+        { count: 5, label: '12 to 18 Dec', start: '2026-12-12', end: '2026-12-18' },
+        { count: 4, label: '19 to 25 Dec', start: '2026-12-19', end: '2026-12-25' },
+        { count: 3, label: '26 Dec to 1 Jan', start: '2026-12-26', end: '2027-01-01' },
       ],
       bonuses: [
         {
@@ -163,21 +162,21 @@ export const FIND_COPY = {
           title: 'Packed-Schedule Busy Members Weekly Planner',
           body: 'How to fit every session into your week from day one, even with work, family and traffic, without giving up your family time.',
           arrives: 'Arrives in week 1',
-          closesAt: '2026-12-28',
+          closesAt: '2027-01-01',
         },
         {
           number: 3,
           title: 'Proof-Of-Progress Busy Members Weekly Tracker',
           body: 'How to see your progress every week and know it is working, with one 5-minute sheet, even on weeks when your numbers look flat.',
           arrives: 'Arrives in week 1',
-          closesAt: '2026-12-21',
+          closesAt: '2026-12-25',
         },
         {
           number: 4,
           title: 'Less-Sore Busy Members 10-Minute Recovery Guide',
           body: 'How to recover faster after every session and feel less sore the next day, with 10 minutes of stretches and simple food, no supplements needed.',
           arrives: 'Arrives in week 2',
-          closesAt: '2026-12-14',
+          closesAt: '2026-12-18',
         },
         {
           number: 5,
@@ -191,7 +190,7 @@ export const FIND_COPY = {
           title: 'Finish-Line Busy Members Graduation Day Plan',
           body: 'How to finish your program and cross the line at the second-Saturday run feeling strong, with a clear plan for the week before and race morning, so there is no stress and no guessing.',
           arrives: 'Arrives in your last 2 weeks',
-          closesAt: '2026-12-07',
+          closesAt: '2026-12-11',
         },
       ],
     },
@@ -262,7 +261,7 @@ export const FIND_COPY = {
   },
   stickyBar: {
     line: 'December offer:',
-    highlight: '6 bonuses, one leaves every Monday',
+    highlight: '6 bonuses, one leaves every Friday at 11:59pm',
     endsLabel: 'Ends in',
     button: 'See which program fits you',
   },
@@ -297,7 +296,7 @@ export const FIND_COPY = {
     },
     {
       q: 'Which bonuses do I keep?',
-      a: 'Every bonus that is open on the day you join. One bonus is removed every Monday at midnight until the offer ends on 1 January.',
+      a: 'Every bonus that is open on the day you join. One bonus is removed every Friday at 11:59pm (Nairobi time) until the offer ends on 1 January.',
     },
     {
       q: 'When do the bonus guides arrive?',

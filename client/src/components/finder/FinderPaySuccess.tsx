@@ -1,7 +1,8 @@
+import { useEffect, useState } from 'react'
 import { formatKsh, type CatalogProgram } from '../../content/programs'
 import { DEFAULT_COHORT_START } from '../../content/finder/goalWindow'
-import { resolveOfferSchedule } from '../../content/finder/offerSchedule'
-import { FIND_COPY } from '../../content/quiz'
+import { detailsForGrantedBonuses } from '../../content/finder/grantedBonuses'
+import { getMyDashboard, type BonusesGranted } from '../../api/users'
 
 function startLine(program: CatalogProgram): string {
   if (program.page.startsLabel?.trim()) return program.page.startsLabel.trim()
@@ -23,7 +24,26 @@ export default function FinderPaySuccess({
   amount: number
   onInvite?: () => void
 }) {
-  const openCount = resolveOfferSchedule(FIND_COPY.offer.schedule).openCount
+  const [granted, setGranted] = useState<BonusesGranted | null | undefined>(undefined)
+
+  useEffect(() => {
+    let cancelled = false
+    getMyDashboard()
+      .then((dash) => {
+        if (!cancelled) setGranted(dash.program?.bonusesGranted ?? null)
+      })
+      .catch(() => {
+        if (!cancelled) setGranted(null)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  const details =
+    granted && granted.bonusNumbers.length > 0
+      ? detailsForGrantedBonuses(granted.bonusNumbers)
+      : []
 
   return (
     <div className="w-full flex flex-col items-center justify-center gap-3.5 text-center py-4">
@@ -43,9 +63,26 @@ export default function FinderPaySuccess({
         </svg>
       </div>
       <p className="m-0 text-[15px] leading-relaxed text-fog">
-        {program.name} starts {startLine(program)}. Your {openCount || 6} December bonuses are saved
-        to your account.
+        {program.name} starts {startLine(program)}.
+        {details.length > 0
+          ? ` Your ${details.length} December bonus${details.length === 1 ? '' : 'es'} are locked in.`
+          : ''}
       </p>
+      {details.length > 0 && (
+        <div className="w-full bg-black/[0.06] rounded-xl p-3.5 text-left text-[14px] space-y-2">
+          <div className="text-[12px] font-bold tracking-wide uppercase text-[#7a5a10]">
+            Locked in when you joined
+          </div>
+          <ul className="m-0 pl-4 space-y-1.5 list-disc">
+            {details.map((bonus) => (
+              <li key={bonus.number} className="text-night leading-snug">
+                <span className="font-semibold">{bonus.title}</span>
+                <span className="block text-[12px] text-fog font-normal">{bonus.arrives}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       <div className="w-full bg-black/[0.06] rounded-xl p-3.5 text-left text-[14px] space-y-1.5">
         <div className="flex justify-between gap-2">
           <span className="text-fog">Paid</span>
@@ -60,7 +97,11 @@ export default function FinderPaySuccess({
           <b className="text-night">Sent to your email</b>
         </div>
       </div>
-      <p className="m-0 text-[13px] text-fog">Next: your First-Week Guide arrives before week 1.</p>
+      {details.length > 0 && (
+        <p className="m-0 text-[13px] text-fog">
+          Next: your First-Week Guide arrives before week 1, with your program from 11 January.
+        </p>
+      )}
       {onInvite && (
         <button
           type="button"

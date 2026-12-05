@@ -9,6 +9,7 @@ import { getPublishedContent } from '../utils/programCatalog.js';
 import { paidProgramLock } from '../config/programLaunch.js';
 import { membershipDashboardExtras } from '../utils/membership.js';
 import { nairobiToday } from '../utils/nairobiDate.js';
+import { parseBonusesGranted } from '../utils/decemberOfferSchedule.js';
 
 const USER_FIELDS = 'id, name, email, phone, role, created_at';
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -142,7 +143,7 @@ export const getMyDashboard = async (req: Request, res: Response) => {
     );
 
     const enrollment = await query(
-      `SELECT e.program, e.enrolled_at, p.slug, p.name
+      `SELECT e.program, e.enrolled_at, e.bonuses_granted, p.slug, p.name
        FROM program_enrollments e
        LEFT JOIN programs p ON p.id = e.program
        WHERE e.user_id = $1 AND e.status = 'active'
@@ -154,6 +155,7 @@ export const getMyDashboard = async (req: Request, res: Response) => {
     // A paid program stays locked until the launch day; the dashboard shows the opening date instead of progress.
     const programContent = programRow ? await getPublishedContent(programRow.program) : null;
     const programLock = paidProgramLock(programContent?.page?.price, nairobiToday());
+    const bonusesGranted = parseBonusesGranted(programRow?.bonuses_granted);
 
     const captain = await findCaptainSummary(userId);
     const membershipExtra = await membershipDashboardExtras(userId, memberUntil);
@@ -180,6 +182,7 @@ export const getMyDashboard = async (req: Request, res: Response) => {
               thisWeekDone: progress.completed
                 .filter((c) => c.week === progress.currentWeek && c.done)
                 .map((c) => c.day),
+              bonusesGranted,
             }
           : null,
       membership: { ...membershipFrom(memberUntil), ...membershipExtra },

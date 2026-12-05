@@ -117,6 +117,21 @@ export const getMemberGuides = async (): Promise<MemberGuide[]> => (await api.ge
 export const getGuideDownloadUrl = async (id: string): Promise<string> =>
   (await api.get<{ url: string }>(`/membership/guides/${id}/download`)).data.url
 
+export interface DecemberBonusGuide {
+  bonusNumber: number
+  title: string
+  description: string
+  fileName: string | null
+  bytes: number
+  downloadable: boolean
+}
+
+export const getDecemberBonuses = async (): Promise<DecemberBonusGuide[]> =>
+  (await api.get('/membership/december-bonuses')).data
+
+export const getDecemberBonusDownloadUrl = async (bonusNumber: number): Promise<string> =>
+  (await api.get<{ url: string }>(`/membership/december-bonuses/${bonusNumber}/download`)).data.url
+
 export interface LiveQa {
   nextAt: string | null
   title: string

@@ -11,6 +11,7 @@ import { isUpcoming } from '../../components/member/TicketRow'
 import DashboardGreeting from '../../components/member/dashboard/DashboardGreeting'
 import DashboardStats from '../../components/member/dashboard/DashboardStats'
 import ProgramProgressCard from '../../components/member/dashboard/ProgramProgressCard'
+import DecemberBonusesCard from '../../components/member/dashboard/DecemberBonusesCard'
 import TicketsSummaryCard from '../../components/member/dashboard/TicketsSummaryCard'
 import ComingUpList, { upcomingEvents } from '../../components/member/dashboard/ComingUpList'
 import ExploreBanner from '../../components/member/dashboard/ExploreBanner'
@@ -281,6 +282,7 @@ export default function MemberOverview() {
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           <div className="lg:col-span-2 space-y-6">
             <ProgramProgressCard />
+            <DecemberBonusesCard />
             <TicketsSummaryCard tickets={upcomingTickets} onCancel={cancelTicket} />
             <ComingUpList events={events} bookedEventIds={bookedEventIds} />
           </div>

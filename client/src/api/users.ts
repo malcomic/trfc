@@ -76,6 +76,13 @@ export interface MemberMembership {
   renewalUntil?: string | null;
 }
 
+/** December offer bonuses locked in at paid Finder activation. */
+export interface BonusesGranted {
+  grantedAt: string;
+  bonusNumbers: number[];
+  offerEndsAt: string;
+}
+
 export interface MemberDashboard {
   profile: MemberProfile;
   captain: MemberCaptainSummary | null;
@@ -98,6 +105,8 @@ export interface MemberDashboard {
     opensOn?: string | null;
     /** Days (1 = Monday) ticked off in the current week. */
     thisWeekDone: number[];
+    /** Bonuses locked when the member paid during the December offer. */
+    bonusesGranted?: BonusesGranted | null;
   } | null;
   membership: MemberMembership;
 }

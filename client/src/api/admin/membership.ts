@@ -161,6 +161,58 @@ export const deleteGuide = async (id: string) => (await api.delete(`/admin/membe
 export const reorderGuides = async (ids: string[]): Promise<AdminGuide[]> =>
   (await api.post('/admin/membership/guides/reorder', { ids })).data
 
+export interface AdminDecemberBonusSlot {
+  bonusNumber: number
+  title: string
+  description: string
+  fileName: string | null
+  bytes: number
+  isPublished: boolean
+  uploaded: boolean
+  createdAt: string | null
+  updatedAt: string | null
+}
+
+export interface DecemberBonusFields {
+  title?: string
+  description?: string
+  isPublished?: boolean
+}
+
+function decemberBonusForm(fields: DecemberBonusFields, file?: File | null): FormData {
+  const body = new FormData()
+  for (const [key, value] of Object.entries(fields)) {
+    if (value !== undefined) body.append(key, String(value))
+  }
+  if (file) body.append('file', file)
+  return body
+}
+
+export const getAdminDecemberBonuses = async (): Promise<AdminDecemberBonusSlot[]> =>
+  (await api.get('/admin/membership/december-bonuses')).data
+
+export async function upsertDecemberBonus(
+  bonusNumber: number,
+  fields: DecemberBonusFields,
+  file?: File | null,
+  onProgress?: (percent: number) => void
+): Promise<AdminDecemberBonusSlot> {
+  const response = await api.put<AdminDecemberBonusSlot>(
+    `/admin/membership/december-bonuses/${bonusNumber}`,
+    decemberBonusForm(fields, file),
+    {
+      headers: { 'Content-Type': 'multipart/form-data' },
+      onUploadProgress: (event) => {
+        if (onProgress && event.total) onProgress(Math.round((event.loaded / event.total) * 100))
+      },
+    }
+  )
+  return response.data
+}
+
+export const deleteDecemberBonus = async (bonusNumber: number) =>
+  (await api.delete(`/admin/membership/december-bonuses/${bonusNumber}`)).data
+
 export interface AdminLiveQa {
   on: boolean
   nextAt: string | null

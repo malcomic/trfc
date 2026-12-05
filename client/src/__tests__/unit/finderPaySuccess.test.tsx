@@ -1,7 +1,13 @@
-import { describe, it, expect, vi } from 'vitest'
-import { render, screen, fireEvent } from '@testing-library/react'
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import FinderPaySuccess from '../../components/finder/FinderPaySuccess'
 import type { CatalogProgram } from '../../content/programs'
+
+vi.mock('../../api/users', () => ({
+  getMyDashboard: vi.fn(),
+}))
+
+import { getMyDashboard } from '../../api/users'
 
 const program: CatalogProgram = {
   id: 'fat_loss',
@@ -33,17 +39,45 @@ const program: CatalogProgram = {
 }
 
 describe('FinderPaySuccess', () => {
-  it('renders invite action when onInvite is provided', () => {
+  beforeEach(() => {
+    vi.mocked(getMyDashboard).mockResolvedValue({
+      profile: {} as never,
+      captain: null,
+      stats: {} as never,
+      membership: {} as never,
+      program: {
+        id: 'fat_loss',
+        slug: 'fat-loss',
+        name: 'Fat Loss & Fitness',
+        enrolled_at: '2026-12-05T00:00:00.000Z',
+        currentWeek: 1,
+        totalWeeks: 12,
+        graduated: false,
+        thisWeekDone: [],
+        bonusesGranted: {
+          grantedAt: '2026-12-05T17:14:00.000Z',
+          bonusNumbers: [1, 2, 3, 4, 5, 6],
+          offerEndsAt: '2027-01-01',
+        },
+      },
+    })
+  })
+
+  it('renders invite action when onInvite is provided', async () => {
     const onInvite = vi.fn()
     render(<FinderPaySuccess program={program} amount={3497} onInvite={onInvite} />)
-    const invite = screen.getByRole('button', { name: /invite a friend/i })
+    const invite = await screen.findByRole('button', { name: /invite a friend/i })
     fireEvent.click(invite)
     expect(onInvite).toHaveBeenCalledTimes(1)
   })
 
-  it('keeps success summary visible', () => {
+  it('keeps success summary visible and lists locked bonuses', async () => {
     render(<FinderPaySuccess program={program} amount={3497} />)
     expect(screen.getByText(/fat loss & fitness starts/i)).toBeTruthy()
     expect(screen.getByText(/ksh 3,497/i)).toBeTruthy()
+    await waitFor(() => {
+      expect(screen.getByText(/your 6 december bonuses are locked in/i)).toBeTruthy()
+    })
+    expect(screen.getByText(/locked in when you joined/i)).toBeTruthy()
   })
 })

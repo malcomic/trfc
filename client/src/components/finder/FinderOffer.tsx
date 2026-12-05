@@ -49,14 +49,16 @@ export default function FinderOffer({
 
       <div className="w-full flex flex-col items-center gap-3 text-center">
         <span className="text-[11px] tracking-[1.5px] font-bold text-[#7a5a10] bg-[#f3ead0] px-2.5 py-1 rounded-[10px] uppercase">
-          6 bonuses, one leaves every week
+          {schedule.openCount} bonuses, one leaves every Friday
         </span>
         <h2 className="m-0 text-[24px] font-bold leading-snug text-night font-barlow-condensed">
           Join early and keep all{' '}
-          <span className="bg-cta/25 px-1 rounded-sm whitespace-nowrap">6 bonuses</span>
+          <span className="bg-cta/25 px-1 rounded-sm whitespace-nowrap">
+            {schedule.openCount} bonus{schedule.openCount === 1 ? '' : 'es'}
+          </span>
         </h2>
         <p className="m-0 text-[15px] leading-relaxed text-fog">
-          Every Monday at midnight one bonus is removed. You keep every bonus that is open on the day
+          Every Friday at 11:59pm one bonus is removed. You keep every bonus that is open on the day
           you join. The guides arrive inside your program, week by week, from 11 January.
         </p>
 
@@ -87,12 +89,10 @@ export default function FinderOffer({
           </div>
         </div>
 
-        {schedule.bonuses.map((bonus) => (
+        {schedule.bonuses.filter((b) => b.open).map((bonus) => (
           <div
             key={bonus.number}
-            className={`w-full box-border border border-black/10 rounded-[14px] p-3.5 text-left flex flex-col gap-2 ${
-              bonus.open ? '' : 'opacity-55'
-            }`}
+            className="w-full box-border border border-black/10 rounded-[14px] p-3.5 text-left flex flex-col gap-2"
           >
             <div className="flex items-center justify-between gap-2">
               <span className="w-6 h-6 rounded-full bg-cta text-cta-ink font-bold text-[13px] inline-flex items-center justify-center">

@@ -8,7 +8,7 @@ export const HOME_COPY = {
   offerBar: {
     badge: 'December offer',
     line: 'Ends Friday 1 January.',
-    highlight: 'One bonus leaves every Monday.',
+    highlight: 'One bonus leaves every Friday at 11:59pm.',
     link: 'See the offer →',
     to: '/find-my-program',
   },
@@ -21,8 +21,8 @@ export const HOME_COPY = {
     button: 'Find my program',
     trust: 'About four minutes. Free to see your plan.',
     offerEndsLabel: 'Offer ends in',
-    nextBonusFallback: 'One bonus leaves every Monday',
-    overlayBadge: '6 bonuses.\nOne leaves every Monday.',
+    nextBonusFallback: 'One bonus leaves every Friday at 11:59pm',
+    overlayBadge: '6 bonuses.\nOne leaves every Friday at 11:59pm.',
     goalsLabel: 'Pick your goal',
     goals: [
       { label: 'Lose fat and get fit', to: '/find-my-program' },
@@ -49,34 +49,43 @@ export const HOME_COPY = {
   offerSection: {
     eyebrow: 'The December offer',
     heading: 'Join a program in December and get 6 bonuses',
-    body: 'Every Monday at midnight one bonus is removed. You keep every bonus that is open on the day you join. The guides arrive inside your program, week by week, from 11 January.',
+    body: 'Every Friday at 11:59pm one bonus is removed. You keep every bonus that is open on the day you join. The guides arrive inside your program, week by week, from 11 January.',
     darkTitle: 'Your 6 December bonuses',
     darkBadge: 'Join early, keep all 6',
-    darkFootnote: 'One bonus is removed every Monday at midnight. You keep every bonus that is open the day you join.',
-    shortTitles: [
-      'First-Week Guide',
-      'Weekly Planner',
-      'Weekly Tracker',
-      '10-Minute Recovery Guide',
-      'Stay-On-Track Plan',
-      'Graduation Day Plan',
-    ],
-    shortTags: [
-      'No-Nerves Busy Members',
-      'Packed-Schedule Busy Members',
-      'Proof-Of-Progress Busy Members',
-      'Less-Sore Busy Members',
-      'Life-Happens Busy Members',
-      'Finish-Line Busy Members',
-    ],
-    shortBodies: [
-      'How to start strong and get your first week right, step by step',
-      'How to fit every session into your week, even with work, family and traffic',
-      'How to see your progress every week with one 5-minute sheet',
-      'How to recover faster and feel less sore, with 10 minutes of stretches and simple food',
-      'How to get back on track the day after a missed session, without starting over',
-      'How to finish your program and cross the line feeling strong',
-    ],
+    darkFootnote: 'One bonus is removed every Friday at 11:59pm (Nairobi time). You keep every bonus that is open the day you join.',
+    /** Keyed by bonus.number so filtering closed bonuses cannot misalign copy. */
+    byNumber: {
+      1: {
+        shortTitle: 'First-Week Guide',
+        shortTag: 'No-Nerves Busy Members',
+        shortBody: 'How to start strong and get your first week right, step by step',
+      },
+      2: {
+        shortTitle: 'Weekly Planner',
+        shortTag: 'Packed-Schedule Busy Members',
+        shortBody: 'How to fit every session into your week, even with work, family and traffic',
+      },
+      3: {
+        shortTitle: 'Weekly Tracker',
+        shortTag: 'Proof-Of-Progress Busy Members',
+        shortBody: 'How to see your progress every week with one 5-minute sheet',
+      },
+      4: {
+        shortTitle: '10-Minute Recovery Guide',
+        shortTag: 'Less-Sore Busy Members',
+        shortBody: 'How to recover faster and feel less sore, with 10 minutes of stretches and simple food',
+      },
+      5: {
+        shortTitle: 'Stay-On-Track Plan',
+        shortTag: 'Life-Happens Busy Members',
+        shortBody: 'How to get back on track the day after a missed session, without starting over',
+      },
+      6: {
+        shortTitle: 'Graduation Day Plan',
+        shortTag: 'Finish-Line Busy Members',
+        shortBody: 'How to finish your program and cross the line feeling strong',
+      },
+    } as Record<number, { shortTitle: string; shortTag: string; shortBody: string }>,
   },
   programs: {
     eyebrow: 'Our programs',
@@ -144,7 +153,7 @@ export const HOME_COPY = {
   faqs: [
     {
       q: 'When does the December offer end?',
-      a: 'Friday 1 January. One bonus leaves every Monday at midnight, so the sooner you join, the more bonuses you keep.',
+      a: 'Friday 1 January. One bonus leaves every Friday at 11:59pm (Nairobi time), so the sooner you join, the more bonuses you keep.',
     },
     {
       q: 'When do the programs start?',

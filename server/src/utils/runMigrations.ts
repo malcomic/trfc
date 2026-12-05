@@ -2464,6 +2464,32 @@ const MIGRATIONS: { name: string; sql: string }[] = [
         ));
     `,
   },
+  {
+    name: '085_december_bonuses_granted',
+    sql: `
+      -- Snapshot of December offer bonuses locked in at paid Finder activation.
+      ALTER TABLE program_enrollments
+        ADD COLUMN IF NOT EXISTS bonuses_granted JSONB;
+    `,
+  },
+  {
+    name: '086_december_bonus_guides',
+    sql: `
+      -- PDF assets for the six December offer bonuses (separate from member_guides).
+      CREATE TABLE IF NOT EXISTS december_bonus_guides (
+        bonus_number SMALLINT PRIMARY KEY CHECK (bonus_number BETWEEN 1 AND 6),
+        title VARCHAR(160) NOT NULL,
+        description TEXT NOT NULL DEFAULT '',
+        public_id TEXT NOT NULL,
+        file_name VARCHAR(200) NOT NULL,
+        bytes INT NOT NULL DEFAULT 0,
+        is_published BOOLEAN NOT NULL DEFAULT false,
+        created_by UUID REFERENCES users(id) ON DELETE SET NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+    `,
+  },
 ]
 
 export async function runMigrations() {

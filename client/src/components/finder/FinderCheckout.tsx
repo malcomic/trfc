@@ -60,8 +60,10 @@ export default function FinderCheckout({
           <span className="font-bold text-night shrink-0">{formatKsh(price)}</span>
         </div>
         <div className="text-[13px] text-fog leading-snug">
-          Starts {starts}. Includes all {openCount || 6} December bonuses, worth{' '}
-          {formatKsh(DECEMBER_BONUS_VALUE_KSH)}.
+          Starts {starts}.
+          {openCount > 0
+            ? ` Includes all ${openCount} December bonuses, worth ${formatKsh(DECEMBER_BONUS_VALUE_KSH)}.`
+            : ''}
         </div>
       </div>
 

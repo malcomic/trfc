@@ -49,10 +49,10 @@ export default function OfferSection() {
         </div>
 
         <div className="w-full grid grid-cols-1 md:grid-cols-2 gap-5 mt-2">
-          {schedule.bonuses.map((bonus) => (
+          {schedule.bonuses.filter((b) => b.open).map((bonus) => (
             <div
               key={bonus.number}
-              className={`${cardSurface} rounded-xl p-6 flex flex-col gap-2.5 ${bonus.open ? '' : 'opacity-55'}`}
+              className={`${cardSurface} rounded-xl p-6 flex flex-col gap-2.5`}
             >
               <div className="flex items-center justify-between gap-3">
                 <div className="w-9 h-9 rounded-full bg-chalk text-night light:bg-chalk-light light:text-night-light flex items-center justify-center font-barlow-condensed font-bold text-xl">

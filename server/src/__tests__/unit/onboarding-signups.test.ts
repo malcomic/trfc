@@ -431,7 +431,12 @@ describe('signup activation', () => {
 
     const [sql, params] = mockQuery.mock.calls[2]
     expect(String(sql)).toContain('batch_id')
+    expect(String(sql)).toContain('bonuses_granted')
+    expect(String(sql)).toContain('COALESCE(program_enrollments.bonuses_granted, EXCLUDED.bonuses_granted)')
     expect((params as any[])[4]).toBe('batch-9')
+    const granted = JSON.parse(String((params as any[])[5]))
+    expect(granted.bonusNumbers).toEqual(expect.arrayContaining([1, 2, 3, 4, 5, 6]))
+    expect(granted.offerEndsAt).toBe('2027-01-01')
   })
 
   it('does nothing when the signup is no longer pending', async () => {

@@ -1,25 +1,27 @@
-/** Date-only (YYYY-MM-DD) helpers for the Find My Program early-join offer. */
+/** Nairobi (UTC+3) date helpers for the Find My Program early-join offer. */
+
+const NAIROBI_OFFSET_MS = 3 * 60 * 60 * 1000
 
 export interface OfferBonusConfig {
   number: number
   title: string
   body: string
   arrives: string
-  /** Local calendar day the bonus is removed at midnight. Null = open through offer end. */
+  /** Nairobi calendar day the bonus stays open through 23:59:59.999. Null = open through offer end. */
   closesAt: string | null
 }
 
 export interface OfferWeekWindow {
   count: number
   label: string
-  /** Inclusive local start YYYY-MM-DD */
+  /** Inclusive Nairobi start YYYY-MM-DD */
   start: string
-  /** Inclusive local end YYYY-MM-DD */
+  /** Inclusive Nairobi end YYYY-MM-DD */
   end: string
 }
 
 export interface OfferScheduleConfig {
-  /** Last calendar day of the offer (inclusive), YYYY-MM-DD */
+  /** Last Nairobi calendar day of the offer (inclusive), YYYY-MM-DD */
   endsAt: string
   weekWindows: OfferWeekWindow[]
   bonuses: OfferBonusConfig[]
@@ -42,48 +44,70 @@ export interface OfferSchedule {
   bonuses: ResolvedBonus[]
 }
 
-function parseLocalDate(iso: string): Date {
-  const [y, m, d] = iso.split('-').map(Number)
-  return new Date(y, m - 1, d)
+/** Nairobi calendar date YYYY-MM-DD at the given instant. */
+export function nairobiDayString(now: Date = new Date()): string {
+  return new Date(now.getTime() + NAIROBI_OFFSET_MS).toISOString().slice(0, 10)
 }
 
-function startOfLocalDay(date: Date): Date {
-  return new Date(date.getFullYear(), date.getMonth(), date.getDate())
+/**
+ * Instant when the Nairobi calendar day after `iso` starts.
+ * A bonus with closesAt = iso stays open while now < this value (through 23:59:59.999 EAT).
+ */
+export function nairobiDayEndExclusiveMs(iso: string): number {
+  const [y, m, d] = iso.split('-').map(Number)
+  return Date.UTC(y, m - 1, d + 1) - NAIROBI_OFFSET_MS
+}
+
+function utcNoonFromDay(iso: string): Date {
+  const [y, m, d] = iso.split('-').map(Number)
+  return new Date(Date.UTC(y, m - 1, d, 12))
 }
 
 function formatShortDate(iso: string): string {
-  const date = parseLocalDate(iso)
-  return date.toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })
+  return utcNoonFromDay(iso).toLocaleDateString('en-GB', {
+    day: 'numeric',
+    month: 'long',
+    timeZone: 'UTC',
+  })
+}
+
+function formatWeekdayLong(iso: string): string {
+  return utcNoonFromDay(iso).toLocaleDateString('en-GB', {
+    weekday: 'long',
+    timeZone: 'UTC',
+  })
 }
 
 function formatClosesPill(iso: string): string {
-  const date = parseLocalDate(iso)
-  const weekday = date.toLocaleDateString('en-GB', { weekday: 'short' })
-  const dayMonth = date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
+  const date = utcNoonFromDay(iso)
+  const weekday = date.toLocaleDateString('en-GB', { weekday: 'short', timeZone: 'UTC' })
+  const dayMonth = date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })
   return `Closes ${weekday} ${dayMonth}`
 }
 
 function formatOpenUntilPill(endsAt: string): string {
-  const date = parseLocalDate(endsAt)
-  const dayMonth = date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
+  const dayMonth = utcNoonFromDay(endsAt).toLocaleDateString('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    timeZone: 'UTC',
+  })
   return `Open until ${dayMonth}`
 }
 
-/** Bonus is still available before its close midnight (or through offer end). */
-function isBonusOpen(bonus: OfferBonusConfig, today: Date, endsAt: string): boolean {
+/** Bonus is still available through end of its close day in Nairobi (or through offer end). */
+function isBonusOpen(bonus: OfferBonusConfig, now: Date, endsAt: string): boolean {
   if (bonus.closesAt) {
-    return today.getTime() < parseLocalDate(bonus.closesAt).getTime()
+    return now.getTime() < nairobiDayEndExclusiveMs(bonus.closesAt)
   }
-  return today.getTime() <= parseLocalDate(endsAt).getTime()
+  return now.getTime() < nairobiDayEndExclusiveMs(endsAt)
 }
 
 export function resolveOfferSchedule(config: OfferScheduleConfig, now: Date = new Date()): OfferSchedule {
-  const today = startOfLocalDay(now)
-  const end = parseLocalDate(config.endsAt)
-  const ended = today.getTime() > end.getTime()
+  const today = nairobiDayString(now)
+  const ended = now.getTime() >= nairobiDayEndExclusiveMs(config.endsAt)
 
   const bonuses: ResolvedBonus[] = config.bonuses.map((bonus) => {
-    const open = !ended && isBonusOpen(bonus, today, config.endsAt)
+    const open = !ended && isBonusOpen(bonus, now, config.endsAt)
     if (bonus.closesAt) {
       return {
         ...bonus,
@@ -105,19 +129,17 @@ export function resolveOfferSchedule(config: OfferScheduleConfig, now: Date = ne
 
   const nextLeaving = openBonuses
     .filter((b) => b.closesAt)
-    .sort((a, b) => parseLocalDate(a.closesAt!).getTime() - parseLocalDate(b.closesAt!).getTime())[0]
+    .sort((a, b) => a.closesAt!.localeCompare(b.closesAt!))[0]
 
   let activeWeekIndex = -1
   for (let i = 0; i < config.weekWindows.length; i++) {
     const window = config.weekWindows[i]
-    const start = parseLocalDate(window.start)
-    const windowEnd = parseLocalDate(window.end)
-    if (today.getTime() >= start.getTime() && today.getTime() <= windowEnd.getTime()) {
+    if (today >= window.start && today <= window.end) {
       activeWeekIndex = i
       break
     }
   }
-  if (!ended && activeWeekIndex < 0 && today.getTime() < parseLocalDate(config.weekWindows[0].start).getTime()) {
+  if (!ended && activeWeekIndex < 0 && today < config.weekWindows[0].start) {
     activeWeekIndex = 0
   }
   if (!ended && activeWeekIndex < 0) {
@@ -136,7 +158,8 @@ export function resolveOfferSchedule(config: OfferScheduleConfig, now: Date = ne
         ? `Today: all ${openCount} bonuses are open`
         : `Today: ${openCount} bonus${openCount === 1 ? '' : 'es'} ${openCount === 1 ? 'is' : 'are'} open`
     if (nextLeaving?.closesAt) {
-      statusSubline = `Next to go on Monday ${formatShortDate(nextLeaving.closesAt)}: ${nextLeaving.title}`
+      const weekday = formatWeekdayLong(nextLeaving.closesAt)
+      statusSubline = `Next to go on ${weekday} ${formatShortDate(nextLeaving.closesAt)}: ${nextLeaving.title}`
     }
   }
 
