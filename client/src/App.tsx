@@ -74,6 +74,7 @@ import AdminTickets from './pages/admin/AdminTickets'
 import AdminPartnerships from './pages/admin/AdminPartnerships'
 import AdminSponsorshipTiers from './pages/admin/AdminSponsorshipTiers'
 import AdminSignups from './pages/admin/AdminSignups'
+import AdminFinderLeads from './pages/admin/AdminFinderLeads'
 import AdminReachOut from './pages/admin/AdminReachOut'
 import AdminWallets from './pages/admin/AdminWallets'
 import AdminMedals from './pages/admin/AdminMedals'
@@ -224,6 +225,7 @@ const router = createBrowserRouter(
           <Route path="partnerships" element={<AdminPartnerships />} />
           <Route path="sponsorship-tiers" element={<AdminSponsorshipTiers />} />
           <Route path="signups" element={<AdminSignups />} />
+          <Route path="finder-leads" element={<AdminFinderLeads />} />
           <Route path="reach-out" element={<AdminReachOut />} />
           <Route path="hiring" element={<AdminHiring />} />
           <Route path="coaches" element={<AdminCoaches />} />

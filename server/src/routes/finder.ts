@@ -1,6 +1,15 @@
 import { Router } from 'express'
-import { createFinderAccount } from '../controllers/finderController.js'
+import {
+  lookupFinderIdentity,
+  unsubscribeFinderLead,
+  upsertFinderLead,
+} from '../controllers/finderController.js'
+import { simpleRateLimit } from '../middleware/simpleRateLimit.js'
 
 const router = Router()
-router.post('/account', createFinderAccount)
+
+router.post('/lookup', simpleRateLimit(30, 10 * 60_000), lookupFinderIdentity)
+router.post('/leads', simpleRateLimit(20, 10 * 60_000), upsertFinderLead)
+router.post('/leads/unsubscribe', simpleRateLimit(10, 15 * 60_000), unsubscribeFinderLead)
+
 export default router

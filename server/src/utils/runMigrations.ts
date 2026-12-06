@@ -2490,6 +2490,28 @@ const MIGRATIONS: { name: string; sql: string }[] = [
       );
     `,
   },
+  {
+    name: '087_finder_leads',
+    sql: `
+      -- Lean capture for people who finish Find My Program but do not pay.
+      CREATE TABLE IF NOT EXISTS finder_leads (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        email VARCHAR(150) NOT NULL,
+        name VARCHAR(100),
+        program VARCHAR(40),
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        last_seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        reminder_count SMALLINT NOT NULL DEFAULT 0,
+        last_reminded_at TIMESTAMPTZ,
+        converted_at TIMESTAMPTZ,
+        unsubscribed_at TIMESTAMPTZ
+      );
+      -- Email is always stored lowercased by the API.
+      CREATE UNIQUE INDEX IF NOT EXISTS uq_finder_leads_email ON finder_leads (email);
+      CREATE INDEX IF NOT EXISTS idx_finder_leads_remind
+        ON finder_leads (converted_at, unsubscribed_at, reminder_count, created_at);
+    `,
+  },
 ]
 
 export async function runMigrations() {

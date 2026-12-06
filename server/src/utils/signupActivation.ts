@@ -2,6 +2,7 @@ import { query } from '../config/db.js'
 import { ELITE_DAYS, PROGRAM_NAMES, isProgramId } from '../config/onboarding.js'
 import { sendWelcomeMessage } from './coachWelcome.js'
 import { snapshotDecemberBonuses } from './decemberOfferSchedule.js'
+import { markFinderLeadConverted } from './finderLeads.js'
 import { sanitizeQuizAnswers } from './sanitizeFinderAnswers.js'
 import { sendSignupWelcome } from './whatsapp.js'
 
@@ -54,6 +55,8 @@ export async function activateSignup(
       // The coach's welcome goes out once per member and program. It never throws.
       await sendWelcomeMessage({ userId, programId: program })
     }
+    const emailRow = await query(`SELECT email FROM users WHERE id = $1`, [userId])
+    await markFinderLeadConverted(emailRow.rows[0]?.email)
   }
   return result.rowCount || 0
 }

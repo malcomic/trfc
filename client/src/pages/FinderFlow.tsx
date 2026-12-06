@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { FINDER_BODY_SLOTS, FINDER_STORY_SLOTS, getSiteImages, type SiteImages } from '../api/siteImages'
 import { resolveResultSlides } from '../content/finder/storySlides'
-import { createFinderAccount, createFinderCheckout } from '../api/finder'
+import { createFinderCheckout, lookupFinderIdentity, upsertFinderLead } from '../api/finder'
 import { initiateSTKPush } from '../api/payments'
 import { enrollProgram } from '../api/programs'
 import { joinErrorCode, joinErrorMessage } from '../utils/joinError'
@@ -223,16 +223,13 @@ export default function FinderFlow() {
     setBusy(true)
     setError('')
     try {
-      const res = await createFinderAccount({
-        name: answers.name || 'Member',
+      const res = await lookupFinderIdentity({
         email: answers.email,
         phone: answers.phone,
-        answers,
       })
       setDraft((prev) => ({
         ...prev,
         identity: {
-          userId: res.userId,
           isReturning: res.isReturning,
           email: res.email ?? answers.email,
           phone: res.phone ?? answers.phone,
@@ -240,7 +237,7 @@ export default function FinderFlow() {
       }))
       go(res.isReturning ? 'EmailBack' : 'Chart')
     } catch (err: any) {
-      setError(err?.response?.data?.error || 'Could not save your details')
+      setError(err?.response?.data?.error || 'Could not check your details')
     } finally {
       setBusy(false)
     }
@@ -305,6 +302,18 @@ export default function FinderFlow() {
       requireAuthForFinder('Checkout')
     }
   }, [stepId, user, authLoading, requireAuthForFinder])
+
+  // Lean lead capture once the member reaches Offer (finished onboarding, not paid yet).
+  useEffect(() => {
+    if (stepId !== 'Offer' || !match) return
+    const email = (answers.email || draft.identity?.email || '').trim()
+    if (!email) return
+    void upsertFinderLead({
+      email,
+      name: answers.name?.trim() || undefined,
+      program: match.program.id,
+    }).catch(() => undefined)
+  }, [stepId, match, answers.email, answers.name, draft.identity?.email])
 
   const submitOffer = async () => {
     if (!match) return

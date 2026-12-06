@@ -6,6 +6,7 @@ import pool from './config/db.js';
 import { runMigrations } from './utils/runMigrations.js';
 import { verifyEmailTransporter } from './utils/emailService.js';
 import { startFlashReminderScheduler } from './jobs/flashReminders.js';
+import { startFinderLeadReminderScheduler } from './jobs/finderLeadReminders.js';
 import { startInstallmentScheduler } from './jobs/installmentJobs.js';
 import { startCreditScheduler } from './jobs/creditJobs.js';
 import { startAnnouncementEmailScheduler } from './jobs/announcementEmails.js';
@@ -125,6 +126,7 @@ const startServer = async () => {
       console.log(`✓ Server running on http://localhost:${PORT}`);
       console.log(`✓ API base: http://localhost:${PORT}/api`);
       startFlashReminderScheduler();
+      startFinderLeadReminderScheduler();
       startInstallmentScheduler();
       startCreditScheduler();
       startAnnouncementEmailScheduler();

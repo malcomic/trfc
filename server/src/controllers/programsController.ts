@@ -17,6 +17,7 @@ import { describeDay, nairobiToday } from '../utils/nairobiDate.js';
 import { lockedBody, paidProgramLock, type ProgramLock } from '../config/programLaunch.js';
 export { sanitizeQuizAnswers } from '../utils/sanitizeFinderAnswers.js';
 import { sanitizeQuizAnswers } from '../utils/sanitizeFinderAnswers.js';
+import { markFinderLeadConverted } from '../utils/finderLeads.js';
 
 /** Free published programs can be joined straight away. Paid programs open with M-Pesa joining. */
 export function isEnrollable(row: ProgramRow, content: ProgramContent | null): boolean {
@@ -51,6 +52,7 @@ export const enrollProgram = async (req: Request, res: Response) => {
     );
     // The coach's welcome goes out once, when the member first joins. It never throws.
     if (!plan.alreadyEnrolled) await sendWelcomeMessage({ userId: req.user!.id, programId: row.id });
+    await markFinderLeadConverted(req.user!.email);
     res.status(201).json({ ...result.rows[0], batch: batchSummary(plan.batch) });
   } catch (error) {
     if (sendJoinError(res, error)) return;

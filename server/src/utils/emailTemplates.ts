@@ -2001,6 +2001,73 @@ export function buildPointsAdminDigestEmailText(data: PointsAdminDigestEmailData
   ].join('\n\n')
 }
 
+export type FinderLeadReminderStage = 1 | 2
+
+export const FINDER_LEAD_REMINDER_SUBJECTS: Record<FinderLeadReminderStage, string> = {
+  1: 'Your TRFC program plan is still ready',
+  2: 'Last reminder: finish joining your TRFC program',
+}
+
+export interface FinderLeadReminderEmailData {
+  name: string | null
+  programName: string | null
+  resumeUrl: string
+  unsubscribeToken: string
+}
+
+function finderLeadUnsubscribeUrl(token: string): string {
+  return siteUrl(`/unsubscribe?scope=finder-lead&token=${encodeURIComponent(token)}`)
+}
+
+function finderLeadReminderLines(
+  stage: FinderLeadReminderStage,
+  data: FinderLeadReminderEmailData
+): string[] {
+  const programBit = data.programName ? ` for ${data.programName}` : ''
+  if (stage === 1) {
+    return [
+      `You finished Find My Program${programBit}, but you have not checked out yet.`,
+      'Your answers are still on your device. Open the link below to pick up where you left off and join.',
+    ]
+  }
+  return [
+    `This is a last reminder about the TRFC program we matched you with${programBit}.`,
+    'Spots and December bonuses do not wait forever. Resume your plan and finish checkout when you are ready.',
+  ]
+}
+
+export function buildFinderLeadReminderEmailHTML(
+  stage: FinderLeadReminderStage,
+  data: FinderLeadReminderEmailData
+): string {
+  const unsub = finderLeadUnsubscribeUrl(data.unsubscribeToken)
+  return accountEmailShell(
+    FINDER_LEAD_REMINDER_SUBJECTS[stage],
+    stage === 1 ? 'Your plan is ready' : 'Last reminder',
+    `
+      ${paragraph(escapeHtml(greeting(data.name)))}
+      ${finderLeadReminderLines(stage, data).map((line) => paragraph(escapeHtml(line))).join('\n      ')}
+      ${actionButton('SEE MY PROGRAM', data.resumeUrl)}
+      <p style="margin:24px 0 0;font-size:12px;line-height:1.5;color:#6b7280;">
+        You get these because you asked where to send your TRFC plan.
+        <a href="${escapeHtml(unsub)}" style="color:#b45309;">Stop these emails</a>
+      </p>`
+  )
+}
+
+export function buildFinderLeadReminderEmailText(
+  stage: FinderLeadReminderStage,
+  data: FinderLeadReminderEmailData
+): string {
+  return [
+    greeting(data.name),
+    ...finderLeadReminderLines(stage, data),
+    `See my program: ${data.resumeUrl}`,
+    `Stop these emails: ${finderLeadUnsubscribeUrl(data.unsubscribeToken)}`,
+    footerText(),
+  ].join('\n\n')
+}
+
 export default {
   buildTicketEmailHTML,
   buildTicketEmailText,
@@ -2012,4 +2079,6 @@ export default {
   buildOrderConfirmationEmailText,
   buildFlashReminderEmailHTML,
   buildFlashReminderEmailText,
+  buildFinderLeadReminderEmailHTML,
+  buildFinderLeadReminderEmailText,
 }
