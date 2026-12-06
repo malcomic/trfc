@@ -300,7 +300,7 @@ CREATE INDEX IF NOT EXISTS idx_medal_purchases_redeemed ON medal_purchases(redee
 CREATE TABLE IF NOT EXISTS signups (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id UUID REFERENCES users(id) ON DELETE SET NULL,
-  program VARCHAR(20) NOT NULL,
+  program VARCHAR(40) NOT NULL,
   tier VARCHAR(10) NOT NULL,
   is_returning BOOLEAN DEFAULT false,
   amount INT NOT NULL DEFAULT 0,

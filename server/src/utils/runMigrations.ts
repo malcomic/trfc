@@ -2512,6 +2512,13 @@ const MIGRATIONS: { name: string; sql: string }[] = [
         ON finder_leads (converted_at, unsubscribed_at, reminder_count, created_at);
     `,
   },
+  {
+    // programs.id and enrollments already allow 40; signups was left at 20 and broke Finder checkout.
+    name: '088_signups_program_varchar',
+    sql: `
+      ALTER TABLE signups ALTER COLUMN program TYPE VARCHAR(40);
+    `,
+  },
 ]
 
 export async function runMigrations() {
