@@ -1,7 +1,14 @@
 import api from './index'
 
 export type CommissionStatus = 'pending' | 'approved' | 'paid' | 'reversed'
-export type CommissionSourceType = 'order' | 'medal' | 'equipment_hire' | 'ticket' | 'event_share'
+export type CommissionSourceType =
+  | 'order'
+  | 'medal'
+  | 'equipment_hire'
+  | 'program'
+  | 'membership'
+  | 'ticket'
+  | 'event_share'
 
 /** Resolved referral: a zone link, or a captain's personal link (which also joins that zone). */
 export interface Referrer {
@@ -206,6 +213,8 @@ export const SOURCE_LABELS: Record<CommissionSourceType, string> = {
   order: 'Shop order',
   medal: 'Medal',
   equipment_hire: 'Equipment hire',
+  program: 'Program',
+  membership: 'Membership',
   ticket: 'Event ticket',
   event_share: 'Event profit share',
 }

@@ -172,9 +172,12 @@ export const reverseCommission = async (id: string) => {
   return response.data
 }
 
-export const syncCommissions = async (days = 90) => {
-  const response = await api.post('/admin/captain-commissions/sync', { days })
-  return response.data as { created: number; days: number }
+export const syncCommissions = async (days = 90, options: { backfillPrograms?: boolean } = {}) => {
+  const response = await api.post('/admin/captain-commissions/sync', {
+    days,
+    backfillPrograms: options.backfillPrograms === true,
+  })
+  return response.data as { created: number; days: number; programsBackfilled: number }
 }
 
 export const getCaptainAccessLog = async (filters: AccessLogFilters = {}): Promise<CaptainAccessLogEntry[]> => {

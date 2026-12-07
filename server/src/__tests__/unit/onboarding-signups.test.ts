@@ -17,12 +17,17 @@ vi.mock('../../utils/programCatalog.js', () => ({
 
 vi.mock('../../utils/coachWelcome.js', () => ({ sendWelcomeMessage: vi.fn().mockResolvedValue(true) }))
 
+vi.mock('../../utils/captainCommissions.js', () => ({
+  recordCaptainCommission: vi.fn().mockResolvedValue(true),
+}))
+
 vi.mock('../../utils/programJoin.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../utils/programJoin.js')>()),
   planJoin: vi.fn(),
 }))
 
 import { query } from '../../config/db.js'
+import { recordCaptainCommission } from '../../utils/captainCommissions.js'
 import { sendWelcomeMessage } from '../../utils/coachWelcome.js'
 import { planJoin } from '../../utils/programJoin.js'
 import { toKenyanMsisdn, phonesMatch } from '../../utils/phone.js'
@@ -359,37 +364,36 @@ describe('signup activation', () => {
   beforeEach(() => {
     mockQuery.mockReset()
     vi.mocked(sendWelcomeMessage).mockClear()
+    vi.mocked(recordCaptainCommission).mockClear()
   })
 
-  it('sends the coach welcome message when the paid member is enrolled', async () => {
+  function mockPaidSignup(row: Record<string, unknown>) {
     mockQuery
-      .mockResolvedValueOnce({
-        rows: [{ user_id: 'user-1', tier: 'plus', program: 'fat_loss', amount: 497, quiz_answers: null }],
-        rowCount: 1,
-      } as any)
-      .mockResolvedValueOnce({ rows: [], rowCount: 1 } as any)
-      .mockResolvedValueOnce({ rows: [], rowCount: 1 } as any)
+      .mockResolvedValueOnce({ rows: [row], rowCount: 1 } as any)
+      .mockResolvedValueOnce({ rows: [], rowCount: 1 } as any) // grantTier
+      .mockResolvedValueOnce({ rows: [], rowCount: 1 } as any) // enrollments
+      .mockResolvedValueOnce({ rows: [{ email: 'a@b.com' }] } as any) // finder email
+  }
+
+  it('sends the coach welcome message when the paid member is enrolled', async () => {
+    mockPaidSignup({ user_id: 'user-1', tier: 'plus', program: 'fat_loss', amount: 497, quiz_answers: null })
 
     await activateSignup('signup-1', 'chk-1', 'RCPT1')
 
     expect(sendWelcomeMessage).toHaveBeenCalledTimes(1)
     expect(sendWelcomeMessage).toHaveBeenCalledWith({ userId: 'user-1', programId: 'fat_loss' })
+    expect(recordCaptainCommission).toHaveBeenCalledWith('program', 'signup-1')
   })
 
   it('does not send a welcome when the signup was already processed', async () => {
     mockQuery.mockResolvedValueOnce({ rows: [], rowCount: 0 } as any)
     await activateSignup('signup-1', 'chk-1', null)
     expect(sendWelcomeMessage).not.toHaveBeenCalled()
+    expect(recordCaptainCommission).not.toHaveBeenCalled()
   })
 
   it('grants TRFC+ without downgrading an existing Elite member', async () => {
-    mockQuery
-      .mockResolvedValueOnce({
-        rows: [{ user_id: 'user-1', tier: 'plus', program: 'fat_loss', amount: 497, quiz_answers: null }],
-        rowCount: 1,
-      } as any)
-      .mockResolvedValueOnce({ rows: [], rowCount: 1 } as any)
-      .mockResolvedValueOnce({ rows: [], rowCount: 1 } as any)
+    mockPaidSignup({ user_id: 'user-1', tier: 'plus', program: 'fat_loss', amount: 497, quiz_answers: null })
 
     const count = await activateSignup('signup-1', 'chk-1', 'RCPT1')
 
@@ -401,13 +405,7 @@ describe('signup activation', () => {
   })
 
   it('extends an Elite pass from the later of now and the current expiry', async () => {
-    mockQuery
-      .mockResolvedValueOnce({
-        rows: [{ user_id: 'user-1', tier: 'elite', program: 'fat_loss', amount: 2000, quiz_answers: null }],
-        rowCount: 1,
-      } as any)
-      .mockResolvedValueOnce({ rows: [], rowCount: 1 } as any)
-      .mockResolvedValueOnce({ rows: [], rowCount: 1 } as any)
+    mockPaidSignup({ user_id: 'user-1', tier: 'elite', program: 'fat_loss', amount: 2000, quiz_answers: null })
 
     await activateSignup('signup-1', 'chk-1', 'RCPT1')
 
@@ -417,15 +415,14 @@ describe('signup activation', () => {
   })
 
   it('puts the member in the batch they signed up for', async () => {
-    mockQuery
-      .mockResolvedValueOnce({
-        rows: [
-          { user_id: 'user-1', tier: 'plus', program: 'fat_loss', amount: 497, quiz_answers: null, batch_id: 'batch-9' },
-        ],
-        rowCount: 1,
-      } as any)
-      .mockResolvedValueOnce({ rows: [], rowCount: 1 } as any)
-      .mockResolvedValueOnce({ rows: [], rowCount: 1 } as any)
+    mockPaidSignup({
+      user_id: 'user-1',
+      tier: 'plus',
+      program: 'fat_loss',
+      amount: 497,
+      quiz_answers: null,
+      batch_id: 'batch-9',
+    })
 
     await activateSignup('signup-1', 'chk-1', 'RCPT1')
 
@@ -449,10 +446,16 @@ describe('signup activation', () => {
   it('activates every pending signup for a checkout id', async () => {
     mockQuery
       .mockResolvedValueOnce({ rows: [{ id: 'signup-1' }] } as any)
-      .mockResolvedValueOnce({ rows: [{ user_id: 'user-1', tier: 'plus' }], rowCount: 1 } as any)
+      .mockResolvedValueOnce({
+        rows: [{ user_id: 'user-1', tier: 'plus', program: 'fat_loss', amount: 497, quiz_answers: null }],
+        rowCount: 1,
+      } as any)
       .mockResolvedValueOnce({ rows: [], rowCount: 1 } as any)
+      .mockResolvedValueOnce({ rows: [], rowCount: 1 } as any)
+      .mockResolvedValueOnce({ rows: [{ email: 'a@b.com' }] } as any)
 
     const count = await activateSignupsByCheckoutId('chk-1', 'RCPT1')
     expect(count).toBe(1)
+    expect(recordCaptainCommission).toHaveBeenCalledWith('program', 'signup-1')
   })
 })

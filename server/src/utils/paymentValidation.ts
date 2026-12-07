@@ -191,7 +191,12 @@ export async function markEntitiesPaidByCheckoutId(
   const membershipCount = await settleMembershipByCheckoutId(checkoutRequestId, mpesaReceipt || null)
 
   const commissionableCount =
-    (orderResult.rowCount || 0) + (ticketResult.rowCount || 0) + (hireResult.rowCount || 0) + (medalResult.rowCount || 0)
+    (orderResult.rowCount || 0) +
+    (ticketResult.rowCount || 0) +
+    (hireResult.rowCount || 0) +
+    (medalResult.rowCount || 0) +
+    signupCount +
+    membershipCount
   if (commissionableCount > 0) {
     await recordCaptainCommissionsForCheckout(checkoutRequestId)
   }

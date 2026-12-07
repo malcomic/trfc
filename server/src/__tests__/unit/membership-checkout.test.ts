@@ -9,9 +9,13 @@ vi.mock('../../controllers/paymentsController.js', () => ({
 }))
 vi.mock('../../utils/membershipEmail.js', () => ({ sendMembershipWelcome: vi.fn(async () => true) }))
 vi.mock('../../utils/paymentLogger.js', () => ({ logError: vi.fn() }))
+vi.mock('../../utils/captainCommissions.js', () => ({
+  recordCaptainCommission: vi.fn().mockResolvedValue(true),
+}))
 
 import { query } from '../../config/db.js'
 import { sendStkPush } from '../../controllers/paymentsController.js'
+import { recordCaptainCommission } from '../../utils/captainCommissions.js'
 import { sendMembershipWelcome } from '../../utils/membershipEmail.js'
 import {
   failMembershipByCheckoutId,
@@ -116,13 +120,17 @@ describe('startMembershipCheckout', () => {
 })
 
 describe('settleMembershipByCheckoutId', () => {
-  beforeEach(() => vi.clearAllMocks())
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.mocked(recordCaptainCommission).mockResolvedValue(true)
+  })
 
   it('does nothing when there is no unsettled membership, so repeats are safe', async () => {
     setup({ settleRow: null })
     expect(await settleMembershipByCheckoutId('ws_CO_1', 'RCPT1')).toBe(0)
     expect(client.query).not.toHaveBeenCalled()
     expect(sendMembershipWelcome).not.toHaveBeenCalled()
+    expect(recordCaptainCommission).not.toHaveBeenCalled()
   })
 
   it('recomputes the dates from the latest paid year and extends member_until', async () => {
@@ -137,6 +145,7 @@ describe('settleMembershipByCheckoutId', () => {
     expect(update[4]).toBe('RCPT1')
     expect(sqlCalls(client.query, 'GREATEST')).toHaveLength(1)
     expect(sendMembershipWelcome).toHaveBeenCalledWith(MEMBERSHIP)
+    expect(recordCaptainCommission).toHaveBeenCalledWith('membership', MEMBERSHIP)
   })
 
   it('honours a founding payment that lands after the places are full and flags it', async () => {

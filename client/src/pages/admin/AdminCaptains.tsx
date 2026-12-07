@@ -1239,12 +1239,19 @@ export default function AdminCaptains() {
   const runSync = async () => {
     try {
       setSyncing(true)
-      const result = await syncCommissions(90)
-      setNotice(
-        result.created
-          ? `${result.created} missing commission${result.created === 1 ? '' : 's'} recorded from the last ${result.days} days`
-          : `No missing commissions in the last ${result.days} days`
-      )
+      const result = await syncCommissions(90, { backfillPrograms: true })
+      const parts: string[] = []
+      if (result.created) {
+        parts.push(
+          `${result.created} missing commission${result.created === 1 ? '' : 's'} from the last ${result.days} days`
+        )
+      }
+      if (result.programsBackfilled) {
+        parts.push(
+          `${result.programsBackfilled} past program commission${result.programsBackfilled === 1 ? '' : 's'}`
+        )
+      }
+      setNotice(parts.length ? `Recorded ${parts.join(' and ')}` : `No missing commissions in the last ${result.days} days`)
       loadRegions()
     } catch (err: any) {
       setError(err.response?.data?.error || 'Failed to sync commissions')

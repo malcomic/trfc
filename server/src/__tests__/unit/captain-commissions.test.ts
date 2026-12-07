@@ -7,6 +7,7 @@ vi.mock('../../config/db.js', () => ({
 
 import { query, getClient } from '../../config/db.js'
 import {
+  backfillProgramCommissions,
   isCommissionSourceType,
   recordCaptainCommission,
   recordCaptainCommissionsForCheckout,
@@ -201,6 +202,55 @@ describe('recordCaptainCommission', () => {
     expect(isCommissionSourceType('event_share')).toBe(false)
     expect(isCommissionSourceType('ticket')).toBe(false)
     expect(isCommissionSourceType('order')).toBe(true)
+    expect(isCommissionSourceType('program')).toBe(true)
+    expect(isCommissionSourceType('membership')).toBe(true)
+  })
+
+  it('uses a fixed 30% rate for paid programs and keeps the captain_chosen_at gate', async () => {
+    routeQueries((sql) => {
+      if (sql.includes('FROM signups s')) {
+        return { rows: [{ user_id: CUSTOMER_ID, email: null, phone: null, base_amount: 497 }] }
+      }
+      if (sql.includes('INSERT INTO captain_commissions')) return { rows: [{ id: 'c1' }] }
+      return undefined
+    })
+
+    expect(await recordCaptainCommission('program', ORDER_ID)).toBe(true)
+    const [sql, params] = insertCall()!
+    expect(params).toEqual([CUSTOMER_ID, 'program', 'account', 497, ORDER_ID, 0.3])
+    expect(String(sql)).toContain('ROUND($4::numeric * $6::numeric, 2)')
+    expect(String(sql)).toContain('s.created_at >= COALESCE(u.captain_chosen_at')
+    expect(String(sql)).toContain('JOIN signups s ON s.id = $5')
+  })
+
+  it('uses a fixed 10% rate for paid memberships', async () => {
+    routeQueries((sql) => {
+      if (sql.includes('FROM memberships m')) {
+        return { rows: [{ user_id: CUSTOMER_ID, email: null, phone: null, base_amount: 1997 }] }
+      }
+      if (sql.includes('INSERT INTO captain_commissions')) return { rows: [{ id: 'c1' }] }
+      return undefined
+    })
+
+    expect(await recordCaptainCommission('membership', ORDER_ID)).toBe(true)
+    const [sql, params] = insertCall()!
+    expect(params).toEqual([CUSTOMER_ID, 'membership', 'account', 1997, ORDER_ID, 0.1])
+    expect(String(sql)).toContain('COALESCE(s.paid_at, s.created_at) >= COALESCE(u.captain_chosen_at')
+  })
+
+  it('can ignore captain_chosen_at when backfilling past program purchases', async () => {
+    routeQueries((sql) => {
+      if (sql.includes('FROM signups s')) {
+        return { rows: [{ user_id: CUSTOMER_ID, email: null, phone: null, base_amount: 497 }] }
+      }
+      if (sql.includes('INSERT INTO captain_commissions')) return { rows: [{ id: 'c1' }] }
+      return undefined
+    })
+
+    await recordCaptainCommission('program', ORDER_ID, { ignoreCaptainChosenAt: true })
+    const sql = String(insertCall()![0])
+    expect(sql).not.toContain('captain_chosen_at')
+    expect(sql).toContain('AND (TRUE)')
   })
 
   it('skips unpaid purchases, zero-value purchases and unmatched guests', async () => {
@@ -233,6 +283,8 @@ describe('recordCaptainCommissionsForCheckout', () => {
       if (sql.includes('SELECT id FROM orders')) return { rows: [{ id: 'o1' }] }
       if (sql.includes('SELECT id FROM medal_purchases')) return { rows: [{ id: 'm1' }, { id: 'm2' }] }
       if (sql.includes('SELECT id FROM equipment_hire')) return { rows: [] }
+      if (sql.includes('SELECT id FROM signups')) return { rows: [] }
+      if (sql.includes('SELECT id FROM memberships')) return { rows: [] }
       if (sql.includes('FROM orders o') || sql.includes('FROM medal_purchases p')) {
         return { rows: [{ user_id: CUSTOMER_ID, email: null, phone: null, base_amount: 100 }] }
       }
@@ -242,6 +294,49 @@ describe('recordCaptainCommissionsForCheckout', () => {
 
     expect(await recordCaptainCommissionsForCheckout('ws_CO_1')).toBe(3)
     expect(sqlCalls().some((sql) => sql.includes('FROM tickets'))).toBe(false)
+  })
+
+  it('also records program and membership commissions on the same checkout', async () => {
+    routeQueries((sql) => {
+      if (sql.includes('SELECT id FROM orders')) return { rows: [] }
+      if (sql.includes('SELECT id FROM medal_purchases')) return { rows: [] }
+      if (sql.includes('SELECT id FROM equipment_hire')) return { rows: [] }
+      if (sql.includes('SELECT id FROM signups')) return { rows: [{ id: 's1' }] }
+      if (sql.includes('SELECT id FROM memberships')) return { rows: [{ id: 'mem1' }] }
+      if (sql.includes('FROM signups s')) {
+        return { rows: [{ user_id: CUSTOMER_ID, email: null, phone: null, base_amount: 497 }] }
+      }
+      if (sql.includes('FROM memberships m')) {
+        return { rows: [{ user_id: CUSTOMER_ID, email: null, phone: null, base_amount: 1997 }] }
+      }
+      if (sql.includes('INSERT INTO captain_commissions')) return { rows: [{ id: 'c' }] }
+      return undefined
+    })
+
+    expect(await recordCaptainCommissionsForCheckout('ws_CO_1')).toBe(2)
+  })
+})
+
+describe('backfillProgramCommissions', () => {
+  beforeEach(() => vi.clearAllMocks())
+
+  it('records missing program commissions with ignoreCaptainChosenAt', async () => {
+    routeQueries((sql) => {
+      if (sql.includes("source_type = 'program'") && sql.includes('LEFT JOIN captain_commissions')) {
+        return { rows: [{ id: ORDER_ID }] }
+      }
+      if (sql.includes('FROM signups s') && sql.includes('base_amount')) {
+        return { rows: [{ user_id: CUSTOMER_ID, email: null, phone: null, base_amount: 497 }] }
+      }
+      if (sql.includes('INSERT INTO captain_commissions')) {
+        expect(sql).toContain('AND (TRUE)')
+        expect(sql).not.toContain('captain_chosen_at')
+        return { rows: [{ id: 'c1' }] }
+      }
+      return undefined
+    })
+
+    expect(await backfillProgramCommissions()).toBe(1)
   })
 })
 
@@ -307,12 +402,15 @@ describe('referrals', () => {
     }
     routeQueries((sql, params) => {
       if (sql.includes('FROM regions r')) return { rows: [zone] }
-      expect(sql).toContain('SET referred_by_region_id = $2')
-      expect(sql).toContain('u.referred_by_region_id IS NULL')
-      expect(sql).toContain('c.user_id = u.id AND c.region_id = $2')
-      expect(sql).not.toContain('SET captain_id')
-      expect(params).toEqual([CUSTOMER_ID, 'zone-nrb'])
-      return { rows: [{ id: CUSTOMER_ID }] }
+      if (sql.includes('SET referred_by_region_id = $2')) {
+        expect(sql).toContain('u.referred_by_region_id IS NULL')
+        expect(sql).toContain('c.user_id = u.id AND c.region_id = $2')
+        expect(sql).not.toContain('SET captain_id')
+        expect(params).toEqual([CUSTOMER_ID, 'zone-nrb'])
+        return { rows: [{ id: CUSTOMER_ID }] }
+      }
+      // Member-referral attach and other side queries
+      return { rows: [] }
     })
     expect(await applyReferral(CUSTOMER_ID, 'nrb')).toEqual(zone)
     expect(sqlCalls().some((sql) => sql.includes('SET captain_id'))).toBe(false)

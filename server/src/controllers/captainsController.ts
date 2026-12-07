@@ -3,7 +3,7 @@ import { query, getClient } from '../config/db.js'
 import { findActiveZoneByCode, findReferralByCode, normalizeReferralCode } from '../utils/referrals.js'
 import { toKenyanMsisdn } from '../utils/phone.js'
 import { slugify } from '../utils/slugify.js'
-import { syncCaptainCommissions } from '../utils/captainCommissions.js'
+import { backfillProgramCommissions, syncCaptainCommissions } from '../utils/captainCommissions.js'
 import { generateTextQRCodeDataUrl } from '../utils/qrCodeGenerator.js'
 import { loadZoneCaptains, splitZoneCommissions } from '../utils/payoutSplit.js'
 import {
@@ -924,7 +924,9 @@ export async function syncCommissions(req: Request, res: Response) {
   try {
     const days = Math.min(3650, Math.max(1, parseInt(String(req.body?.days ?? '90'), 10) || 90))
     const created = await syncCaptainCommissions(days)
-    res.json({ created, days })
+    const backfillPrograms = req.body?.backfillPrograms === true
+    const programsBackfilled = backfillPrograms ? await backfillProgramCommissions() : 0
+    res.json({ created, days, programsBackfilled })
   } catch (error) {
     console.error(error)
     res.status(500).json({ error: 'Failed to sync commissions' })

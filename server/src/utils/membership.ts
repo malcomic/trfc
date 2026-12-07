@@ -3,6 +3,7 @@ import { getClient, query } from '../config/db.js'
 import { InvalidMpesaPhoneError, sendStkPush, stkErrorMessage } from '../controllers/paymentsController.js'
 import { describeMpesaError } from './mpesa.js'
 import { logError } from './paymentLogger.js'
+import { recordCaptainCommission } from './captainCommissions.js'
 import { sendMembershipWelcome } from './membershipEmail.js'
 import { ensureFullyPaidAt } from './pointsEligibility.js'
 import { grantReferralRewardIfDue } from './rewardLedger.js'
@@ -345,6 +346,7 @@ export async function settleMembershipByCheckoutId(
   })
   if (!settled) return 0
   void sendMembershipWelcome(settled)
+  await recordCaptainCommission('membership', settled)
   return 1
 }
 
