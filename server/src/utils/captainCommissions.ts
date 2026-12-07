@@ -4,7 +4,7 @@ import { toKenyanMsisdn } from './phone.js'
 /**
  * Shop purchases earn commission for the buyer's chosen captain alone; it is never shared with the zone.
  * Tickets earn no referral commission; zones are paid for tickets through the event profit share.
- * Paid programs (30%) and memberships (10%) use fixed rates, still paid to the chosen captain.
+ * Paid programs and memberships use a fixed 10% rate, still paid to the chosen captain.
  */
 export type CommissionSourceType = 'order' | 'medal' | 'equipment_hire' | 'program' | 'membership'
 export type CommissionMatchMethod = 'account' | 'email' | 'phone'
@@ -64,7 +64,7 @@ const SOURCES: Record<CommissionSourceType, SourceConfig> = {
     SELECT s.user_id, NULL AS email, NULL AS phone, COALESCE(s.amount, 0) AS base_amount
     FROM signups s
     WHERE s.id = $1 AND s.payment_status = 'paid'`,
-    fixedRate: 0.3,
+    fixedRate: 0.1,
     paidFilter: `payment_status = 'paid'`,
     paidFilterAliased: `s.payment_status = 'paid'`,
     timingExpr: 's.created_at',
@@ -130,7 +130,7 @@ export async function resolveReferredCustomer(
 
 /**
  * Creates the commission for one paid purchase for the buyer's chosen captain.
- * Shop sources use the zone rate; programs use 30% and memberships 10%.
+ * Shop sources use the zone rate; programs and memberships use a fixed 10%.
  * Buyers without an active chosen captain earn nobody a commission, captains never earn
  * on their own purchases, and (unless `ignoreCaptainChosenAt`) purchases made before the
  * captain was chosen don't count.

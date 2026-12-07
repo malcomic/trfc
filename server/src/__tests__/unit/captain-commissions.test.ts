@@ -206,7 +206,7 @@ describe('recordCaptainCommission', () => {
     expect(isCommissionSourceType('membership')).toBe(true)
   })
 
-  it('uses a fixed 30% rate for paid programs and keeps the captain_chosen_at gate', async () => {
+  it('uses a fixed 10% rate for paid programs and keeps the captain_chosen_at gate', async () => {
     routeQueries((sql) => {
       if (sql.includes('FROM signups s')) {
         return { rows: [{ user_id: CUSTOMER_ID, email: null, phone: null, base_amount: 497 }] }
@@ -217,7 +217,7 @@ describe('recordCaptainCommission', () => {
 
     expect(await recordCaptainCommission('program', ORDER_ID)).toBe(true)
     const [sql, params] = insertCall()!
-    expect(params).toEqual([CUSTOMER_ID, 'program', 'account', 497, ORDER_ID, 0.3])
+    expect(params).toEqual([CUSTOMER_ID, 'program', 'account', 497, ORDER_ID, 0.1])
     expect(String(sql)).toContain('ROUND($4::numeric * $6::numeric, 2)')
     expect(String(sql)).toContain('s.created_at >= COALESCE(u.captain_chosen_at')
     expect(String(sql)).toContain('JOIN signups s ON s.id = $5')

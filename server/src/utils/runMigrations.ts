@@ -2519,6 +2519,17 @@ const MIGRATIONS: { name: string; sql: string }[] = [
       ALTER TABLE signups ALTER COLUMN program TYPE VARCHAR(40);
     `,
   },
+  {
+    name: '089_program_commission_10_percent',
+    sql: `
+      -- Program commission rate moved from 30% to 10%. Reprice unpaid rows; leave paid history alone.
+      UPDATE captain_commissions
+      SET rate = 0.10,
+          amount = ROUND(base_amount * 0.10, 2)
+      WHERE source_type = 'program'
+        AND status IN ('pending', 'approved');
+    `,
+  },
 ]
 
 export async function runMigrations() {
