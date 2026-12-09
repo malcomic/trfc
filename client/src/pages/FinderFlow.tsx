@@ -1,8 +1,15 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { FINDER_BODY_SLOTS, FINDER_STORY_SLOTS, getSiteImages, type SiteImages } from '../api/siteImages'
 import { resolveResultSlides } from '../content/finder/storySlides'
-import { createFinderCheckout, lookupFinderIdentity, upsertFinderLead } from '../api/finder'
+import {
+  beaconFinderFunnelEvent,
+  createFinderCheckout,
+  lookupFinderIdentity,
+  postFinderFunnelEvent,
+  upsertFinderLead,
+} from '../api/finder'
+import { buildFinderFunnelEvent } from '../content/finder/funnel'
 import { initiateSTKPush } from '../api/payments'
 import { enrollProgram } from '../api/programs'
 import { joinErrorCode, joinErrorMessage } from '../utils/joinError'
@@ -168,7 +175,49 @@ export default function FinderFlow() {
   const setAnswers = (patch: Partial<FinderAnswers>) =>
     setDraft((prev) => ({ ...prev, answers: { ...prev.answers, ...patch } }))
 
+  const funnelCtx = useCallback(
+    () => ({
+      answers,
+      programId: draft.derived?.programId ?? match?.program.id ?? null,
+      isReturning: draft.identity?.isReturning,
+    }),
+    [answers, draft.derived?.programId, draft.identity?.isReturning, match]
+  )
+
+  const trackFunnel = useCallback(
+    (trackedStep: FinderStepId, event: 'view' | 'complete' | 'abandon') => {
+      const payload = buildFinderFunnelEvent(trackedStep, event, funnelCtx())
+      if (event === 'abandon') {
+        beaconFinderFunnelEvent(payload)
+        return
+      }
+      void postFinderFunnelEvent(payload).catch(() => undefined)
+    },
+    [funnelCtx]
+  )
+
+  const abandonRef = useRef({ stepId, trackFunnel })
+  abandonRef.current = { stepId, trackFunnel }
+
+  useEffect(() => {
+    trackFunnel(stepId, 'view')
+  }, [stepId, trackFunnel])
+
+  useEffect(() => {
+    const onHide = () => {
+      const { stepId: current, trackFunnel: track } = abandonRef.current
+      if (current === 'Success') return
+      track(current, 'abandon')
+    }
+    window.addEventListener('pagehide', onHide)
+    return () => {
+      window.removeEventListener('pagehide', onHide)
+      onHide()
+    }
+  }, [])
+
   const go = (next: FinderStepId) => {
+    trackFunnel(stepId, 'complete')
     setError('')
     setHistory((h) => [...h, next])
     setDraft((prev) => ({ ...prev, stepId: next }))
@@ -176,6 +225,7 @@ export default function FinderFlow() {
 
   /** Jump back to Checkout without stacking duplicate history entries. */
   const returnToCheckout = () => {
+    trackFunnel(stepId, 'complete')
     setError('')
     setHistory((h) => {
       const idx = h.lastIndexOf('Checkout')

@@ -2,6 +2,10 @@ import { Request, Response } from 'express'
 import { query } from '../config/db.js'
 import { toKenyanMsisdn } from '../utils/phone.js'
 import {
+  FINDER_FUNNEL_MILESTONES,
+  parseFinderFunnelBatch,
+} from '../utils/finderFunnel.js'
+import {
   isFinderLeadEmail,
   markFinderLeadConverted,
   normalizeFinderLeadEmail,
@@ -170,6 +174,120 @@ export async function getAdminFinderLeads(req: Request, res: Response) {
   } catch (error) {
     console.error('Admin finder leads error:', error)
     res.status(500).json({ error: 'Failed to load finder leads' })
+  }
+}
+
+/**
+ * Public ingest for anonymous Find My Program step events.
+ * Accepts a single event or `{ events: [...] }` (max 20). Never stores quiz answers.
+ */
+export async function ingestFinderFunnel(req: Request, res: Response) {
+  try {
+    const events = parseFinderFunnelBatch(req.body)
+    if (!events.length) {
+      return res.status(400).json({ error: 'No valid funnel events' })
+    }
+
+    const values: unknown[] = []
+    const rowsSql: string[] = []
+    for (const event of events) {
+      const base = values.length
+      rowsSql.push(
+        `($${base + 1}, $${base + 2}, $${base + 3}, $${base + 4}, $${base + 5}, $${base + 6}, $${base + 7}, $${base + 8})`
+      )
+      values.push(
+        event.sessionId,
+        event.stepId,
+        event.event,
+        event.phase,
+        event.goal,
+        event.sex,
+        event.programId,
+        event.isReturning
+      )
+    }
+
+    await query(
+      `INSERT INTO finder_funnel_events
+         (session_id, step_id, event, phase, goal, sex, program_id, is_returning)
+       VALUES ${rowsSql.join(', ')}`,
+      values
+    )
+    res.status(204).send()
+  } catch (error) {
+    console.error('Finder funnel ingest error:', error)
+    res.status(500).json({ error: 'Could not record funnel event' })
+  }
+}
+
+/** Admin aggregate: milestone unique sessions + per-step views/abandons. */
+export async function getAdminFinderFunnel(req: Request, res: Response) {
+  try {
+    const params: unknown[] = []
+    const clauses: string[] = []
+    const add = (sql: string, value: unknown) => {
+      params.push(value)
+      clauses.push(sql.replace('?', `$${params.length}`))
+    }
+
+    if (typeof req.query.from === 'string' && req.query.from.trim()) {
+      add('occurred_at >= ?::date', req.query.from.trim())
+    }
+    if (typeof req.query.to === 'string' && req.query.to.trim()) {
+      add(`occurred_at < (?::date + INTERVAL '1 day')`, req.query.to.trim())
+    }
+    if (typeof req.query.goal === 'string' && req.query.goal.trim()) {
+      add('goal = ?', req.query.goal.trim())
+    }
+    if (req.query.sex === 'men' || req.query.sex === 'women') {
+      add('sex = ?', req.query.sex)
+    }
+
+    const where = clauses.length ? `WHERE ${clauses.join(' AND ')}` : ''
+
+    const [milestonesResult, stepsResult] = await Promise.all([
+      query(
+        `SELECT step_id,
+                COUNT(DISTINCT session_id)::int AS sessions
+         FROM finder_funnel_events
+         ${where ? `${where} AND` : 'WHERE'} step_id = ANY($${params.length + 1}::text[])
+           AND event IN ('view', 'complete')
+         GROUP BY step_id`,
+        [...params, FINDER_FUNNEL_MILESTONES as unknown as string[]]
+      ),
+      query(
+        `SELECT step_id,
+                COUNT(DISTINCT session_id) FILTER (WHERE event = 'view')::int AS views,
+                COUNT(*) FILTER (WHERE event = 'abandon')::int AS abandons,
+                MAX(phase) AS phase
+         FROM finder_funnel_events
+         ${where}
+         GROUP BY step_id`,
+        params
+      ),
+    ])
+
+    const milestoneMap = new Map(
+      milestonesResult.rows.map((row) => [row.step_id as string, Number(row.sessions) || 0])
+    )
+    const milestones = FINDER_FUNNEL_MILESTONES.map((stepId) => ({
+      stepId,
+      sessions: milestoneMap.get(stepId) ?? 0,
+    }))
+
+    const steps = stepsResult.rows
+      .map((row) => ({
+        stepId: row.step_id as string,
+        views: Number(row.views) || 0,
+        abandons: Number(row.abandons) || 0,
+        phase: (row.phase as string | null) ?? null,
+      }))
+      .sort((a, b) => b.abandons - a.abandons || b.views - a.views)
+
+    res.json({ milestones, steps })
+  } catch (error) {
+    console.error('Admin finder funnel error:', error)
+    res.status(500).json({ error: 'Failed to load finder funnel' })
   }
 }
 

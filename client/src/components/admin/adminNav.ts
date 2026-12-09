@@ -90,6 +90,7 @@ export const adminNavEntries: AdminNavEntry[] = [
       { path: '/admin/programs', label: 'Programs', icon: Dumbbell },
       { path: '/admin/signups', label: 'Signups', icon: UserPlus },
       { path: '/admin/finder-leads', label: 'Finder leads', icon: Mail },
+      { path: '/admin/finder-funnel', label: 'Finder funnel', icon: BarChart3 },
       { path: '/admin/reach-out', label: 'Reach Out', icon: HeartHandshake },
       { path: '/admin/users', label: 'Users', icon: Users },
       { path: '/admin/announcements', label: 'Announcements', icon: Megaphone },

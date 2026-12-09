@@ -75,6 +75,7 @@ import AdminPartnerships from './pages/admin/AdminPartnerships'
 import AdminSponsorshipTiers from './pages/admin/AdminSponsorshipTiers'
 import AdminSignups from './pages/admin/AdminSignups'
 import AdminFinderLeads from './pages/admin/AdminFinderLeads'
+import AdminFinderFunnel from './pages/admin/AdminFinderFunnel'
 import AdminReachOut from './pages/admin/AdminReachOut'
 import AdminWallets from './pages/admin/AdminWallets'
 import AdminMedals from './pages/admin/AdminMedals'
@@ -85,6 +86,7 @@ import AdminRegions from './pages/admin/AdminRegions'
 import AdminAnnouncements from './pages/admin/AdminAnnouncements'
 import AdminPrograms from './pages/admin/AdminPrograms'
 import AdminProgramEditor from './pages/admin/AdminProgramEditor'
+import AdminProgramMembers from './pages/admin/AdminProgramMembers'
 import AdminHiring from './pages/admin/AdminHiring'
 import AdminCoaches from './pages/admin/AdminCoaches'
 import AdminPainFlags from './pages/admin/AdminPainFlags'
@@ -218,6 +220,7 @@ const router = createBrowserRouter(
           <Route path="announcements" element={<AdminAnnouncements />} />
           <Route path="programs" element={<AdminPrograms />} />
           <Route path="programs/:id" element={<AdminProgramEditor />} />
+          <Route path="programs/:id/members" element={<AdminProgramMembers />} />
           <Route path="testimonials" element={<AdminTestimonials />} />
           <Route path="equipment" element={<AdminEquipment />} />
           <Route path="tickets" element={<AdminTickets />} />
@@ -226,6 +229,7 @@ const router = createBrowserRouter(
           <Route path="sponsorship-tiers" element={<AdminSponsorshipTiers />} />
           <Route path="signups" element={<AdminSignups />} />
           <Route path="finder-leads" element={<AdminFinderLeads />} />
+          <Route path="finder-funnel" element={<AdminFinderFunnel />} />
           <Route path="reach-out" element={<AdminReachOut />} />
           <Route path="hiring" element={<AdminHiring />} />
           <Route path="coaches" element={<AdminCoaches />} />

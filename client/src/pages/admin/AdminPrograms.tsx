@@ -90,7 +90,14 @@ export default function AdminPrograms() {
                   </td>
                   <td className="px-4 py-3">{p.week_count}</td>
                   <td className="px-4 py-3 whitespace-nowrap">{formatKsh(p.price)}</td>
-                  <td className="px-4 py-3">{p.enrolled_count}</td>
+                  <td className="px-4 py-3">
+                    <Link
+                      to={`/admin/programs/${p.id}/members`}
+                      className="font-semibold text-primary dark:text-primary-dark hover:underline"
+                    >
+                      {p.enrolled_count}
+                    </Link>
+                  </td>
                   <td className="px-4 py-3 whitespace-nowrap">{formatDate(p.published_at)}</td>
                 </tr>
               ))}

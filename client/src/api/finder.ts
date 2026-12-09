@@ -33,6 +33,38 @@ export async function unsubscribeFinderLead(token: string): Promise<void> {
   await api.post('/finder/leads/unsubscribe', { token })
 }
 
+export interface FinderFunnelEventBody {
+  sessionId: string
+  stepId: string
+  event: 'view' | 'complete' | 'abandon'
+  phase?: string
+  goal?: string
+  sex?: string
+  programId?: string
+  isReturning?: boolean
+}
+
+/** Fire-and-forget anonymous step event. Prefer sendBeacon on page hide. */
+export async function postFinderFunnelEvent(body: FinderFunnelEventBody): Promise<void> {
+  await api.post('/finder/funnel', body)
+}
+
+/** Best-effort send when the tab is closing (no await). */
+export function beaconFinderFunnelEvent(body: FinderFunnelEventBody): void {
+  try {
+    const base = api.defaults.baseURL || '/api'
+    const url = `${String(base).replace(/\/$/, '')}/finder/funnel`
+    const blob = new Blob([JSON.stringify(body)], { type: 'application/json' })
+    if (typeof navigator !== 'undefined' && typeof navigator.sendBeacon === 'function') {
+      navigator.sendBeacon(url, blob)
+      return
+    }
+  } catch {
+    /* fall through */
+  }
+  void postFinderFunnelEvent(body).catch(() => undefined)
+}
+
 export interface FinderCheckoutRequest {
   name: string
   phone: string

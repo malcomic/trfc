@@ -233,3 +233,34 @@ export const cancelProgramBatch = async (id: string, batchId: string): Promise<A
   const response = await api.post(`${base(id)}/batches/${batchId}/cancel`)
   return response.data.batch
 }
+
+export interface AdminProgramMemberFinderLine {
+  label: string
+  value: string
+}
+
+export interface AdminProgramMember {
+  userId: string
+  name: string | null
+  email: string | null
+  phone: string | null
+  whatsapp: string | null
+  enrolledAt: string
+  amount: number
+  batchId: string | null
+  batchName: string | null
+  finder: AdminProgramMemberFinderLine[]
+}
+
+export interface AdminProgramMembersResponse {
+  program: { id: string; name: string }
+  members: AdminProgramMember[]
+}
+
+export const listAdminProgramMembers = async (
+  id: string,
+  filters: { batch?: string } = {}
+): Promise<AdminProgramMembersResponse> => {
+  const response = await api.get(`${base(id)}/members`, { params: filters })
+  return response.data
+}

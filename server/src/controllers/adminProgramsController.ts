@@ -19,6 +19,7 @@ import {
   type PublishCheck,
 } from '../utils/programContentValidation.js';
 import { parsePositiveInt } from '../utils/programProgress.js';
+import { describeFinder } from '../utils/memberFinder.js';
 
 type DbClient = Awaited<ReturnType<typeof getClient>>;
 
@@ -549,6 +550,54 @@ export const listProgramVersions = async (req: Request, res: Response) => {
 };
 
 /** Copies an older version into the draft. Nothing changes for members until it is published. */
+/** Active enrollments for a program — who bought / joined, with a short finder summary. */
+export const listAdminProgramMembers = async (req: Request, res: Response) => {
+  try {
+    const programId = req.params.id;
+    const exists = await query(`SELECT id, name FROM programs WHERE id = $1`, [programId]);
+    if (!exists.rows[0]) return res.status(404).json({ error: 'Program not found' });
+
+    const batchId = typeof req.query.batch === 'string' && req.query.batch.trim() ? req.query.batch.trim() : null;
+    const params: unknown[] = [programId];
+    let batchClause = '';
+    if (batchId) {
+      params.push(batchId);
+      batchClause = ` AND pe.batch_id = $${params.length}`;
+    }
+
+    const result = await query(
+      `SELECT pe.user_id, u.name, u.email, u.phone_normalized AS phone, u.whatsapp,
+              pe.enrolled_at, pe.amount, pe.batch_id, pe.quiz_answers,
+              b.name AS batch_name
+       FROM program_enrollments pe
+       JOIN users u ON u.id = pe.user_id
+       LEFT JOIN program_batches b ON b.id = pe.batch_id
+       WHERE pe.program = $1 AND pe.status = 'active'${batchClause}
+       ORDER BY pe.enrolled_at DESC
+       LIMIT 2000`,
+      params
+    );
+
+    res.json({
+      program: { id: exists.rows[0].id, name: exists.rows[0].name },
+      members: result.rows.map((row) => ({
+        userId: row.user_id,
+        name: row.name,
+        email: row.email,
+        phone: row.phone,
+        whatsapp: row.whatsapp,
+        enrolledAt: row.enrolled_at,
+        amount: Number(row.amount) || 0,
+        batchId: row.batch_id,
+        batchName: row.batch_name,
+        finder: describeFinder(row.quiz_answers),
+      })),
+    });
+  } catch (error) {
+    sendError(res, error, 'Failed to load program members');
+  }
+};
+
 export const restoreProgramVersion = async (req: Request, res: Response) => {
   try {
     if (!/^[0-9a-f-]{36}$/i.test(req.params.versionId)) return res.status(404).json({ error: 'Version not found' });

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { Loader, Plus } from 'lucide-react'
 import AdminConfirmDialog from '../../AdminConfirmDialog'
 import type { ProgramEditorApi } from '../../../hooks/useProgramEditor'
@@ -238,7 +239,12 @@ export default function BatchesTab({ api }: { api: ProgramEditorApi }) {
                     Starts {formatDay(b.startDate)} · enrolment closes {formatDay(b.enrolClosesOn)} · graduation {formatDay(b.graduationDate)}
                   </p>
                   <p className={hintClass}>
-                    {b.enrolledCount} member{b.enrolledCount === 1 ? '' : 's'}
+                    <Link
+                      to={`/admin/programs/${programId}/members?batch=${encodeURIComponent(b.id)}`}
+                      className="font-semibold text-primary dark:text-primary-dark hover:underline"
+                    >
+                      {b.enrolledCount} member{b.enrolledCount === 1 ? '' : 's'}
+                    </Link>
                   </p>
                 </div>
                 <button

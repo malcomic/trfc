@@ -37,7 +37,7 @@ import {
   resetTypography,
 } from '../controllers/siteSettingsController.js'
 import { getAdminSignups } from '../controllers/signupsController.js'
-import { getAdminFinderLeads } from '../controllers/finderController.js'
+import { getAdminFinderFunnel, getAdminFinderLeads } from '../controllers/finderController.js'
 import * as reachOut from '../controllers/reachOutController.js'
 import * as programs from '../controllers/adminProgramsController.js'
 import * as batches from '../controllers/adminBatchesController.js'
@@ -140,6 +140,7 @@ router.patch('/partnerships/:id', updatePartnershipStatus)
 router.get('/sponsorship-tiers', getAdminSponsorshipTiers)
 router.get('/signups', getAdminSignups)
 router.get('/finder-leads', getAdminFinderLeads)
+router.get('/finder-funnel', getAdminFinderFunnel)
 router.get('/reach-out/stats', reachOut.getStats)
 router.get('/reach-out/members', reachOut.getMembers)
 router.get('/reach-out/members/:id/log', reachOut.getMemberLog)
@@ -187,6 +188,7 @@ router.post('/announcements/:id/archive', archiveAnnouncement)
 router.get('/programs', programs.listAdminPrograms)
 router.post('/programs', programs.createAdminProgram)
 router.get('/programs/:id', programs.getAdminProgram)
+router.get('/programs/:id/members', programs.listAdminProgramMembers)
 router.put('/programs/:id/settings', programs.updateProgramSettings)
 router.put('/programs/:id/draft/weeks/:week', programs.saveDraftWeek)
 router.post('/programs/:id/draft/weeks/:week/move', programs.moveDraftWeek)

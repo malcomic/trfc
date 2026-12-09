@@ -2530,6 +2530,27 @@ const MIGRATIONS: { name: string; sql: string }[] = [
         AND status IN ('pending', 'approved');
     `,
   },
+  {
+    name: '090_finder_funnel_events',
+    sql: `
+      -- Anonymous Find My Program step traffic for drop-off charts (no quiz answers).
+      CREATE TABLE IF NOT EXISTS finder_funnel_events (
+        id BIGSERIAL PRIMARY KEY,
+        session_id UUID NOT NULL,
+        step_id VARCHAR(40) NOT NULL,
+        event VARCHAR(16) NOT NULL CHECK (event IN ('view', 'complete', 'abandon')),
+        phase VARCHAR(24),
+        goal VARCHAR(40),
+        sex VARCHAR(10),
+        program_id VARCHAR(40),
+        is_returning BOOLEAN,
+        occurred_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS idx_finder_funnel_occurred ON finder_funnel_events (occurred_at);
+      CREATE INDEX IF NOT EXISTS idx_finder_funnel_step ON finder_funnel_events (step_id, occurred_at);
+      CREATE INDEX IF NOT EXISTS idx_finder_funnel_session ON finder_funnel_events (session_id, occurred_at);
+    `,
+  },
 ]
 
 export async function runMigrations() {
