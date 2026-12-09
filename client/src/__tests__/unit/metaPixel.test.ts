@@ -1,5 +1,13 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { buildPurchaseParams, metaPurchaseEventId, trackMetaPurchase } from '../../utils/metaPixel'
+import {
+  buildPurchaseParams,
+  metaInitiateCheckoutEventId,
+  metaLeadEventId,
+  metaPurchaseEventId,
+  trackMetaInitiateCheckout,
+  trackMetaLead,
+  trackMetaPurchase,
+} from '../../utils/metaPixel'
 
 describe('buildPurchaseParams', () => {
   it('always sends KES and a numeric value', () => {
@@ -36,6 +44,50 @@ describe('trackMetaPurchase', () => {
     trackMetaPurchase('ref-a', 0, [])
     trackMetaPurchase('ref-b', undefined, [])
     trackMetaPurchase('ref-c', Number.NaN, [])
+    expect(window.fbq).not.toHaveBeenCalled()
+  })
+})
+
+describe('trackMetaLead', () => {
+  beforeEach(() => {
+    sessionStorage.clear()
+    window.fbq = vi.fn()
+  })
+
+  it('fires once per lead id with the shared event id', () => {
+    trackMetaLead('lead-42', 'fat_loss')
+    trackMetaLead('lead-42', 'fat_loss')
+    expect(window.fbq).toHaveBeenCalledTimes(1)
+    expect(window.fbq).toHaveBeenCalledWith(
+      'track',
+      'Lead',
+      { content_category: 'onboarding', content_name: 'fat_loss' },
+      { eventID: metaLeadEventId('lead-42') }
+    )
+  })
+})
+
+describe('trackMetaInitiateCheckout', () => {
+  beforeEach(() => {
+    sessionStorage.clear()
+    window.fbq = vi.fn()
+  })
+
+  it('fires once per signup id with KES params and shared event id', () => {
+    trackMetaInitiateCheckout('sig-99', 3500, [{ id: 'program_fat_loss_plus', quantity: 1, item_price: 3500 }])
+    trackMetaInitiateCheckout('sig-99', 3500, [{ id: 'program_fat_loss_plus', quantity: 1, item_price: 3500 }])
+    expect(window.fbq).toHaveBeenCalledTimes(1)
+    expect(window.fbq).toHaveBeenCalledWith(
+      'track',
+      'InitiateCheckout',
+      expect.objectContaining({ currency: 'KES', value: 3500, content_ids: ['program_fat_loss_plus'] }),
+      { eventID: metaInitiateCheckoutEventId('sig-99') }
+    )
+  })
+
+  it('skips free or invalid totals', () => {
+    trackMetaInitiateCheckout('sig-free', 0, [])
+    trackMetaInitiateCheckout('sig-bad', undefined, [])
     expect(window.fbq).not.toHaveBeenCalled()
   })
 })

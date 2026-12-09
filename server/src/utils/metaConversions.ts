@@ -12,6 +12,16 @@ export function metaPurchaseEventId(reference: string): string {
   return `purchase_${reference}`
 }
 
+/** Shared with the browser pixel (`lead_<leadId>`) so Meta counts browser and server leads as one. */
+export function metaLeadEventId(leadId: string): string {
+  return `lead_${leadId}`
+}
+
+/** Shared with the browser pixel (`ic_<signupId>`) so Meta counts browser and server checkouts as one. */
+export function metaInitiateCheckoutEventId(signupId: string): string {
+  return `ic_${signupId}`
+}
+
 export function isMetaCapiConfigured(): boolean {
   return Boolean(config.meta.pixelId && config.meta.capiAccessToken)
 }
@@ -39,6 +49,24 @@ function header(req: Request, name: string): string | null {
   return first ? String(first).slice(0, 2000) : null
 }
 
+const META_PII_PARAMS = new Set(['email', 'phone', 'name'])
+
+/** Strips personal details from URLs before storing or sending event_source_url to Meta CAPI. */
+export function sanitizeMetaUrl(rawUrl: string | null): string | null {
+  if (!rawUrl) return null
+  try {
+    const parsed = new URL(rawUrl)
+    for (const key of [...parsed.searchParams.keys()]) {
+      if (META_PII_PARAMS.has(key.toLowerCase())) {
+        parsed.searchParams.delete(key)
+      }
+    }
+    return parsed.toString().slice(0, 2000)
+  } catch {
+    return rawUrl.split('?')[0].slice(0, 2000)
+  }
+}
+
 /** Reads what Meta needs to attribute a server event to the visitor's browser. */
 export function captureMetaContext(req: Request): MetaBrowserContext {
   const forwarded = header(req, 'x-forwarded-for')?.split(',')[0]?.trim()
@@ -47,7 +75,7 @@ export function captureMetaContext(req: Request): MetaBrowserContext {
     userAgent: header(req, 'user-agent'),
     fbp: header(req, 'x-meta-fbp') || cookieValue(req.headers?.cookie, '_fbp'),
     fbc: header(req, 'x-meta-fbc') || cookieValue(req.headers?.cookie, '_fbc'),
-    sourceUrl: header(req, 'x-meta-source-url') || header(req, 'referer'),
+    sourceUrl: sanitizeMetaUrl(header(req, 'x-meta-source-url') || header(req, 'referer')),
   }
 }
 
@@ -255,32 +283,88 @@ export function buildPurchaseEvent(reference: string, purchase: CollectedPurchas
   }
 }
 
-/**
- * Reports a paid checkout to the Meta Conversions API, at most once per reference.
- * Never throws: tracking must not affect payments.
- */
-export async function sendMetaPurchase(reference: string, contextOverride?: MetaBrowserContext): Promise<boolean> {
-  if (!isMetaCapiConfigured() || !reference) return false
-  const eventId = metaPurchaseEventId(reference)
-  try {
-    const purchase = await collectPurchase(reference)
-    if (!purchase) return false
+export interface MetaLeadInput {
+  leadId: string
+  email?: string | null
+  name?: string | null
+  program?: string | null
+}
 
+export function buildLeadEvent(input: MetaLeadInput, context: MetaBrowserContext | null) {
+  const isWebsite = Boolean(context?.userAgent)
+  return {
+    event_name: 'Lead',
+    event_time: Math.floor(Date.now() / 1000),
+    event_id: metaLeadEventId(input.leadId),
+    action_source: isWebsite ? 'website' : 'system_generated',
+    ...(isWebsite && context?.sourceUrl ? { event_source_url: context.sourceUrl } : {}),
+    user_data: buildUserData({ email: input.email, name: input.name }, context),
+    custom_data: {
+      content_category: 'onboarding',
+      ...(input.program ? { content_name: input.program } : {}),
+    },
+  }
+}
+
+export interface MetaInitiateCheckoutInput {
+  signupId: string
+  userId?: string | null
+  email?: string | null
+  phone?: string | null
+  name?: string | null
+  program: string
+  tier: string
+  value: number
+}
+
+export function buildInitiateCheckoutEvent(input: MetaInitiateCheckoutInput, context: MetaBrowserContext | null) {
+  const isWebsite = Boolean(context?.userAgent)
+  const contentId = `program_${input.program}_${input.tier}`
+  const value = round2(input.value)
+  return {
+    event_name: 'InitiateCheckout',
+    event_time: Math.floor(Date.now() / 1000),
+    event_id: metaInitiateCheckoutEventId(input.signupId),
+    action_source: isWebsite ? 'website' : 'system_generated',
+    ...(isWebsite && context?.sourceUrl ? { event_source_url: context.sourceUrl } : {}),
+    user_data: buildUserData(
+      { userId: input.userId, email: input.email, phone: input.phone, name: input.name },
+      context
+    ),
+    custom_data: {
+      currency: META_CURRENCY,
+      value,
+      content_type: 'product',
+      content_ids: [contentId],
+      contents: [{ id: contentId, quantity: 1, item_price: value }],
+      num_items: 1,
+    },
+  }
+}
+
+async function dispatchMetaEvent(
+  eventId: string,
+  eventName: string,
+  value: number,
+  payload: Record<string, unknown>,
+  logLabel: string
+): Promise<boolean> {
+  if (!isMetaCapiConfigured() || !eventId) return false
+  try {
     const claimed = await query(
-      `INSERT INTO meta_events (event_id, event_name, value) VALUES ($1, 'Purchase', $2)
+      `INSERT INTO meta_events (event_id, event_name, value) VALUES ($1, $2, $3)
        ON CONFLICT (event_id) DO UPDATE SET status = 'pending', error = NULL
          WHERE meta_events.status = 'failed'
        RETURNING event_id`,
-      [eventId, purchase.value]
+      [eventId, eventName, value]
     )
     if (claimed.rows.length === 0) return false
 
-    const context = contextOverride ?? (await loadMetaContext(reference))
     const { pixelId, capiAccessToken, apiVersion, testEventCode } = config.meta
     await axios.post(
       `https://graph.facebook.com/${apiVersion}/${pixelId}/events`,
       {
-        data: [buildPurchaseEvent(reference, purchase, context)],
+        data: [payload],
         ...(testEventCode ? { test_event_code: testEventCode } : {}),
       },
       { params: { access_token: capiAccessToken }, timeout: 15000 }
@@ -289,10 +373,36 @@ export async function sendMetaPurchase(reference: string, contextOverride?: Meta
     return true
   } catch (error: any) {
     const message = error?.response?.data?.error?.message || error?.message || String(error)
-    console.error(`Meta Conversions API purchase failed for ${reference}: ${message}`)
-    await query(`UPDATE meta_events SET status = 'failed', error = $2 WHERE event_id = $1`, [eventId, message.slice(0, 1000)]).catch(
-      () => undefined
+    console.error(`Meta Conversions API ${eventName} failed for ${logLabel}: ${message}`)
+    try {
+      await query(`UPDATE meta_events SET status = 'failed', error = $2 WHERE event_id = $1`, [eventId, message.slice(0, 1000)])
+    } catch {
+      /* ignore */
+    }
+    return false
+  }
+}
+
+/**
+ * Reports a paid checkout to the Meta Conversions API, at most once per reference.
+ * Never throws: tracking must not affect payments.
+ */
+export async function sendMetaPurchase(reference: string, contextOverride?: MetaBrowserContext): Promise<boolean> {
+  if (!isMetaCapiConfigured() || !reference) return false
+  try {
+    const purchase = await collectPurchase(reference)
+    if (!purchase) return false
+    const context = contextOverride ?? (await loadMetaContext(reference))
+    return await dispatchMetaEvent(
+      metaPurchaseEventId(reference),
+      'Purchase',
+      purchase.value,
+      buildPurchaseEvent(reference, purchase, context),
+      reference
     )
+  } catch (error: any) {
+    const message = error?.response?.data?.error?.message || error?.message || String(error)
+    console.error(`Meta Conversions API purchase failed for ${reference}: ${message}`)
     return false
   }
 }
@@ -300,4 +410,50 @@ export async function sendMetaPurchase(reference: string, contextOverride?: Meta
 /** Fire-and-forget wrapper for payment code paths. */
 export function reportMetaPurchase(reference: string, contextOverride?: MetaBrowserContext): void {
   void sendMetaPurchase(reference, contextOverride)
+}
+
+/**
+ * Reports an onboarding completion (`Lead`) to the Meta Conversions API, at most once per lead.
+ * Never throws.
+ */
+export async function sendMetaLead(input: MetaLeadInput, context: MetaBrowserContext | null): Promise<boolean> {
+  if (!isMetaCapiConfigured() || !input.leadId) return false
+  return dispatchMetaEvent(
+    metaLeadEventId(input.leadId),
+    'Lead',
+    0,
+    buildLeadEvent(input, context),
+    input.leadId
+  )
+}
+
+/** Fire-and-forget wrapper for onboarding lead capture. */
+export function reportMetaLead(input: MetaLeadInput, context: MetaBrowserContext | null): void {
+  void sendMetaLead(input, context)
+}
+
+/**
+ * Reports a paid checkout initiation (`InitiateCheckout`) to the Meta Conversions API, at most once per signup.
+ * Never throws.
+ */
+export async function sendMetaInitiateCheckout(
+  input: MetaInitiateCheckoutInput,
+  context: MetaBrowserContext | null
+): Promise<boolean> {
+  if (!isMetaCapiConfigured() || !input.signupId || !Number.isFinite(input.value) || input.value <= 0) return false
+  return dispatchMetaEvent(
+    metaInitiateCheckoutEventId(input.signupId),
+    'InitiateCheckout',
+    round2(input.value),
+    buildInitiateCheckoutEvent(input, context),
+    input.signupId
+  )
+}
+
+/** Fire-and-forget wrapper for signup checkout initiation. */
+export function reportMetaInitiateCheckout(
+  input: MetaInitiateCheckoutInput,
+  context: MetaBrowserContext | null
+): void {
+  void sendMetaInitiateCheckout(input, context)
 }

@@ -2551,6 +2551,60 @@ const MIGRATIONS: { name: string; sql: string }[] = [
       CREATE INDEX IF NOT EXISTS idx_finder_funnel_session ON finder_funnel_events (session_id, occurred_at);
     `,
   },
+  {
+    name: '091_coach_groups',
+    sql: `
+      -- One shared group chat per program and gender, led by the assigned coach.
+      CREATE TABLE IF NOT EXISTS coach_groups (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        program_id VARCHAR(40) NOT NULL REFERENCES programs(id) ON DELETE CASCADE,
+        gender VARCHAR(5) NOT NULL CHECK (gender IN ('woman', 'man')),
+        posting_mode VARCHAR(12) NOT NULL DEFAULT 'everyone' CHECK (posting_mode IN ('everyone', 'coaches_only')),
+        auto_post_settings JSONB NOT NULL DEFAULT '{"first_session":true,"full_week":true,"streak":true,"finished":true}'::jsonb,
+        pinned_message_id UUID,
+        archived_at TIMESTAMPTZ,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        UNIQUE (program_id, gender)
+      );
+      CREATE INDEX IF NOT EXISTS idx_coach_groups_program ON coach_groups(program_id);
+
+      CREATE TABLE IF NOT EXISTS coach_group_messages (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        group_id UUID NOT NULL REFERENCES coach_groups(id) ON DELETE CASCADE,
+        sender_id UUID REFERENCES users(id) ON DELETE SET NULL,
+        kind VARCHAR(16) NOT NULL DEFAULT 'text' CHECK (kind IN ('text', 'week_sheet', 'auto_win')),
+        body TEXT NOT NULL,
+        meta JSONB,
+        removed_at TIMESTAMPTZ,
+        removed_by UUID REFERENCES users(id) ON DELETE SET NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS idx_coach_group_messages_group ON coach_group_messages(group_id, created_at DESC);
+
+      CREATE TABLE IF NOT EXISTS coach_group_reactions (
+        message_id UUID NOT NULL REFERENCES coach_group_messages(id) ON DELETE CASCADE,
+        user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        emoji VARCHAR(16) NOT NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        PRIMARY KEY (message_id, user_id, emoji)
+      );
+
+      CREATE TABLE IF NOT EXISTS coach_group_reads (
+        group_id UUID NOT NULL REFERENCES coach_groups(id) ON DELETE CASCADE,
+        user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        last_read_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        PRIMARY KEY (group_id, user_id)
+      );
+
+      -- Backfill women's and men's groups for every program already assigned to a coach.
+      INSERT INTO coach_groups (program_id, gender)
+      SELECT DISTINCT cpa.program_id, g.gender
+      FROM coach_program_assignments cpa
+      CROSS JOIN (VALUES ('woman'), ('man')) AS g(gender)
+      ON CONFLICT (program_id, gender) DO NOTHING;
+    `,
+  },
 ]
 
 export async function runMigrations() {

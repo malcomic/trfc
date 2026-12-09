@@ -6,25 +6,13 @@ export interface GuestDetails {
   phone?: string | null
 }
 
-function guestQuery(details: GuestDetails, redirect: string): string {
-  const params = new URLSearchParams()
-  for (const key of ['name', 'email', 'phone'] as const) {
-    const value = details[key]?.trim()
-    if (value) params.set(key, value)
-  }
-  params.set('redirect', redirect)
-  return params.toString()
+export function buildGuestSignupUrl(_details?: GuestDetails, redirect = '/dashboard'): string {
+  const params = new URLSearchParams({ redirect })
+  return `/register?${params.toString()}`
 }
 
-export function buildGuestSignupUrl(details: GuestDetails, redirect = '/dashboard'): string {
-  return `/register?${guestQuery(details, redirect)}`
-}
-
-export function buildGuestLoginUrl(details: GuestDetails, redirect = '/dashboard'): string {
-  const params = new URLSearchParams()
-  const email = details.email?.trim()
-  if (email) params.set('email', email)
-  params.set('redirect', redirect)
+export function buildGuestLoginUrl(_details?: GuestDetails, redirect = '/dashboard'): string {
+  const params = new URLSearchParams({ redirect })
   return `/login?${params.toString()}`
 }
 

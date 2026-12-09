@@ -100,6 +100,7 @@ import CoachMembers from './pages/coach/CoachMembers'
 import CoachPrograms from './pages/coach/CoachPrograms'
 import CoachProgramDetailPage from './pages/coach/CoachProgramDetail'
 import CoachParticipantPage from './pages/coach/CoachParticipant'
+import CoachGroupsPage from './pages/coach/CoachGroups'
 import CoachProfile from './pages/coach/CoachProfile'
 import AdminPolicies from './pages/admin/AdminPolicies'
 import AdminPrivacySettings from './pages/admin/AdminPrivacySettings'
@@ -122,6 +123,7 @@ import ProgramWeek from './pages/member/program/ProgramWeek'
 import ProgramSession from './pages/member/program/ProgramSession'
 import ProgramCheckin from './pages/member/program/ProgramCheckin'
 import ProgramProgress from './pages/member/program/ProgramProgress'
+import ProgramGroupChat from './pages/member/program/ProgramGroupChat'
 import MemberZone from './pages/member/MemberZone'
 import MemberMembership from './pages/member/MemberMembership'
 import MemberPoints from './pages/member/MemberPoints'
@@ -259,6 +261,8 @@ const router = createBrowserRouter(
           <Route path="programs/:slug/participants/:userId" element={<CoachParticipantPage />} />
           <Route path="members" element={<CoachMembers />} />
           <Route path="members/:slug/:userId" element={<CoachParticipantPage />} />
+          <Route path="groups" element={<CoachGroupsPage />} />
+          <Route path="groups/:groupId" element={<CoachGroupsPage />} />
           <Route path="inbox" element={<CoachInbox />} />
           <Route path="profile" element={<CoachProfile />} />
           <Route path="*" element={<Navigate to="/dashboard/coach" replace />} />
@@ -284,6 +288,7 @@ const router = createBrowserRouter(
           <Route path="programs" element={<MemberPrograms />} />
           <Route path="programs/:slug" element={<ProgramHome />} />
           <Route path="programs/:slug/progress" element={<ProgramProgress />} />
+          <Route path="programs/:slug/group" element={<ProgramGroupChat />} />
           <Route path="programs/:slug/week/:week" element={<ProgramWeek />} />
           <Route path="programs/:slug/week/:week/day/:day" element={<ProgramSession />} />
           <Route path="programs/:slug/week/:week/check-in" element={<ProgramCheckin />} />

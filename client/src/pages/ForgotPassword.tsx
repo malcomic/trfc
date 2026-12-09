@@ -1,19 +1,18 @@
 import { useState } from 'react'
 import { useForm } from 'react-hook-form'
-import { useSearchParams } from 'react-router-dom'
 import { MailCheck } from 'lucide-react'
 import { requestPasswordReset } from '../api/auth'
 import { Button, FormInput } from '../components/ui'
 import AuthLayout, { AuthAlert, BackToSignIn } from '../components/AuthLayout'
+import { readAuthPrefill } from '../utils/authPrefill'
 
 interface ForgotPasswordForm {
   email: string
 }
 
 export default function ForgotPassword() {
-  const [searchParams] = useSearchParams()
   const { register, handleSubmit, formState: { errors } } = useForm<ForgotPasswordForm>({
-    defaultValues: { email: searchParams.get('email')?.trim() ?? '' },
+    defaultValues: { email: readAuthPrefill().email ?? '' },
   })
   const [loading, setLoading] = useState(false)
   const [errorMessage, setErrorMessage] = useState('')

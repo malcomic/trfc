@@ -10,10 +10,16 @@ vi.mock('../../config/env.js', () => ({
 import axios from 'axios'
 import { query } from '../../config/db.js'
 import {
+  buildInitiateCheckoutEvent,
+  buildLeadEvent,
   buildPurchaseEvent,
   buildUserData,
   captureMetaContext,
+  metaInitiateCheckoutEventId,
+  metaLeadEventId,
   metaPurchaseEventId,
+  sendMetaInitiateCheckout,
+  sendMetaLead,
   sendMetaPurchase,
   summarisePurchase,
   type MetaBrowserContext,
@@ -112,6 +118,17 @@ describe('captureMetaContext', () => {
       sourceUrl: 'https://trfc.example/checkout',
     })
   })
+
+  it('strips PII query parameters from sourceUrl while keeping non-PII params', () => {
+    const context = captureMetaContext({
+      headers: {
+        'x-meta-source-url':
+          'https://trfc.example/login?redirect=%2Ffind-my-program%2Fstart&email=a%40b.co&phone=0712345678&name=Jane',
+      },
+      socket: { remoteAddress: '127.0.0.1' },
+    } as any)
+    expect(context.sourceUrl).toBe('https://trfc.example/login?redirect=%2Ffind-my-program%2Fstart')
+  })
 })
 
 describe('sendMetaPurchase', () => {
@@ -144,5 +161,97 @@ describe('sendMetaPurchase', () => {
     mockDb({ claimed: true })
     vi.mocked(axios.post).mockRejectedValue({ response: { data: { error: { message: 'Invalid token' } } } })
     await expect(sendMetaPurchase('ref', BROWSER)).resolves.toBe(false)
+  })
+})
+
+describe('buildLeadEvent & sendMetaLead', () => {
+  it('builds a Lead event with hashed user data and shared event id', () => {
+    const event = buildLeadEvent(
+      { leadId: 'lead-42', email: 'Jane@Example.com', name: 'Jane Doe', program: 'fat_loss' },
+      BROWSER
+    )
+    expect(event.event_name).toBe('Lead')
+    expect(event.event_id).toBe(metaLeadEventId('lead-42'))
+    expect(event.event_id).toBe('lead_lead-42')
+    expect(event.action_source).toBe('website')
+    expect(event.user_data.em).toEqual([sha('jane@example.com')])
+    expect(event.custom_data).toEqual({ content_category: 'onboarding', content_name: 'fat_loss' })
+  })
+
+  it('posts one Lead event and deduplicates already-claimed leads', async () => {
+    vi.mocked(query).mockImplementation((async (sql: string) => {
+      if (sql.includes('INSERT INTO meta_events')) return { rows: [{ event_id: 'lead_lead-42' }] }
+      return { rows: [] }
+    }) as any)
+    vi.mocked(axios.post).mockResolvedValue({ data: { events_received: 1 } })
+
+    expect(
+      await sendMetaLead({ leadId: 'lead-42', email: 'jane@example.com', name: 'Jane', program: 'fat_loss' }, BROWSER)
+    ).toBe(true)
+    expect(axios.post).toHaveBeenCalledTimes(1)
+    const [, body] = vi.mocked(axios.post).mock.calls[0] as [string, any]
+    expect(body.data[0]).toMatchObject({ event_name: 'Lead', event_id: 'lead_lead-42' })
+
+    vi.mocked(query).mockResolvedValueOnce({ rows: [] } as any)
+    expect(await sendMetaLead({ leadId: 'lead-42', email: 'jane@example.com' }, BROWSER)).toBe(false)
+    expect(axios.post).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('buildInitiateCheckoutEvent & sendMetaInitiateCheckout', () => {
+  it('builds an InitiateCheckout event with KES value, product content id, and shared event id', () => {
+    const event = buildInitiateCheckoutEvent(
+      {
+        signupId: 'sig-99',
+        userId: 'u-1',
+        email: 'jane@example.com',
+        phone: '0712345678',
+        name: 'Jane Doe',
+        program: 'fat_loss',
+        tier: 'plus',
+        value: 3500,
+      },
+      BROWSER
+    )
+    expect(event.event_name).toBe('InitiateCheckout')
+    expect(event.event_id).toBe(metaInitiateCheckoutEventId('sig-99'))
+    expect(event.event_id).toBe('ic_sig-99')
+    expect(event.custom_data).toMatchObject({
+      currency: 'KES',
+      value: 3500,
+      content_type: 'product',
+      content_ids: ['program_fat_loss_plus'],
+      num_items: 1,
+    })
+  })
+
+  it('skips zero-value signups and posts paid checkouts once', async () => {
+    expect(
+      await sendMetaInitiateCheckout(
+        { signupId: 'sig-free', program: 'free_run', tier: 'free', value: 0 },
+        BROWSER
+      )
+    ).toBe(false)
+    expect(axios.post).not.toHaveBeenCalled()
+
+    vi.mocked(query).mockImplementation((async (sql: string) => {
+      if (sql.includes('INSERT INTO meta_events')) return { rows: [{ event_id: 'ic_sig-99' }] }
+      return { rows: [] }
+    }) as any)
+    vi.mocked(axios.post).mockResolvedValue({ data: { events_received: 1 } })
+
+    expect(
+      await sendMetaInitiateCheckout(
+        { signupId: 'sig-99', program: 'fat_loss', tier: 'plus', value: 3500 },
+        BROWSER
+      )
+    ).toBe(true)
+    expect(axios.post).toHaveBeenCalledTimes(1)
+    const [, body] = vi.mocked(axios.post).mock.calls[0] as [string, any]
+    expect(body.data[0]).toMatchObject({
+      event_name: 'InitiateCheckout',
+      event_id: 'ic_sig-99',
+      custom_data: { currency: 'KES', value: 3500 },
+    })
   })
 })

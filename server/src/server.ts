@@ -1,3 +1,4 @@
+import http from 'node:http';
 import express, { Request, Response } from 'express';
 import cors from 'cors';
 import dotenv from 'dotenv';
@@ -54,6 +55,7 @@ import pointsRoutes from './routes/points.js';
 import policiesRoutes from './routes/policies.js';
 import privacyRoutes from './routes/privacy.js';
 import { startPointsScheduler } from './jobs/pointsJobs.js';
+import { attachGroupWebSocketServer } from './utils/groupWsHub.js';
 
 dotenv.config();
 
@@ -122,9 +124,13 @@ const startServer = async () => {
       console.warn('Email transporter check skipped:', err?.message || err);
     });
 
-    app.listen(PORT, () => {
+    const httpServer = http.createServer(app);
+    attachGroupWebSocketServer(httpServer);
+
+    httpServer.listen(PORT, () => {
       console.log(`✓ Server running on http://localhost:${PORT}`);
       console.log(`✓ API base: http://localhost:${PORT}/api`);
+      console.log(`✓ Group WebSocket: ws://localhost:${PORT}/ws/groups`);
       startFlashReminderScheduler();
       startFinderLeadReminderScheduler();
       startInstallmentScheduler();

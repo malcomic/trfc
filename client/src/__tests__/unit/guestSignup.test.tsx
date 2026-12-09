@@ -9,6 +9,7 @@ vi.mock('../../context/AuthContext', () => ({
 
 import GuestSignupCard from '../../components/guest/GuestSignupCard'
 import { readPrefill } from '../../components/register/RegisterForm'
+import { clearAuthPrefill, readAuthPrefill, saveAuthPrefill } from '../../utils/authPrefill'
 import {
   GUEST_SIGNUP_DISMISSED_KEY,
   buildGuestLoginUrl,
@@ -23,46 +24,28 @@ const renderCard = (kind: 'ticket' | 'hire' = 'ticket') =>
   )
 
 describe('buildGuestSignupUrl', () => {
-  it('encodes the guest details and redirects to the dashboard', () => {
+  it('redirects to the dashboard without placing personal details in the URL', () => {
     const url = buildGuestSignupUrl({ name: 'Jane W', email: 'jane+run@example.com', phone: '0712 345 678' })
     const params = new URLSearchParams(url.split('?')[1])
     expect(url.startsWith('/register?')).toBe(true)
-    expect(params.get('name')).toBe('Jane W')
-    expect(params.get('email')).toBe('jane+run@example.com')
-    expect(params.get('phone')).toBe('0712 345 678')
+    expect(params.has('name')).toBe(false)
+    expect(params.has('email')).toBe(false)
+    expect(params.has('phone')).toBe(false)
     expect(params.get('redirect')).toBe('/dashboard')
   })
 
-  it('leaves out empty values', () => {
-    const params = new URLSearchParams(buildGuestSignupUrl({ phone: '0712345678', email: '  ' }).split('?')[1])
-    expect(params.has('email')).toBe(false)
-    expect(params.has('name')).toBe(false)
-    expect(params.get('phone')).toBe('0712345678')
-  })
-
-  it('the sign-in link carries only the email', () => {
+  it('the sign-in link does not leak email or phone in the URL', () => {
     const params = new URLSearchParams(buildGuestLoginUrl({ email: 'jane@example.com', phone: '0712' }).split('?')[1])
-    expect(params.get('email')).toBe('jane@example.com')
+    expect(params.has('email')).toBe(false)
     expect(params.has('phone')).toBe(false)
+    expect(params.get('redirect')).toBe('/dashboard')
   })
 })
 
 describe('readPrefill', () => {
-  it('reads name, email and phone from the query string', () => {
-    const params = new URLSearchParams('name=Jane%20W&email=jane%40example.com&phone=0712345678&redirect=/dashboard')
-    expect(readPrefill(params)).toEqual({ name: 'Jane W', email: 'jane@example.com', phone: '0712345678' })
-  })
-
-  it('ignores blank values', () => {
-    expect(readPrefill(new URLSearchParams('name=%20&email='))).toEqual({})
-  })
-})
-
-describe('GuestSignupCard', () => {
   beforeEach(() => {
-    authState.user = null
     const store = new Map<string, string>()
-    vi.stubGlobal('localStorage', {
+    vi.stubGlobal('sessionStorage', {
       getItem: (key: string) => store.get(key) ?? null,
       setItem: (key: string, value: string) => store.set(key, value),
       removeItem: (key: string) => store.delete(key),
@@ -70,10 +53,48 @@ describe('GuestSignupCard', () => {
     })
   })
 
-  it('links guests to a pre-filled register page', () => {
+  it('reads name, email and phone from sessionStorage', () => {
+    saveAuthPrefill({ name: 'Jane W', email: 'jane@example.com', phone: '0712345678' })
+    expect(readPrefill()).toEqual({ name: 'Jane W', email: 'jane@example.com', phone: '0712345678' })
+  })
+
+  it('ignores blank values and Guest placeholder', () => {
+    saveAuthPrefill({ name: 'Guest', email: '  ', phone: '' })
+    expect(readPrefill()).toEqual({})
+    clearAuthPrefill()
+    expect(readPrefill()).toEqual({})
+  })
+})
+
+describe('GuestSignupCard', () => {
+  beforeEach(() => {
+    authState.user = null
+    const local = new Map<string, string>()
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => local.get(key) ?? null,
+      setItem: (key: string, value: string) => local.set(key, value),
+      removeItem: (key: string) => local.delete(key),
+      clear: () => local.clear(),
+    })
+    const session = new Map<string, string>()
+    vi.stubGlobal('sessionStorage', {
+      getItem: (key: string) => session.get(key) ?? null,
+      setItem: (key: string, value: string) => session.set(key, value),
+      removeItem: (key: string) => session.delete(key),
+      clear: () => session.clear(),
+    })
+  })
+
+  it('links guests to a clean register URL and stashes prefill in sessionStorage on click', () => {
     renderCard()
     const link = screen.getByRole('link', { name: /create account/i })
-    expect(link.getAttribute('href')).toContain('email=jane%2Brun%40example.com')
+    expect(link.getAttribute('href')).toBe('/register?redirect=%2Fdashboard')
+    fireEvent.click(link)
+    expect(readAuthPrefill()).toEqual({
+      name: 'Jane W',
+      email: 'jane+run@example.com',
+      phone: '0712 345 678',
+    })
     expect(screen.getByText(/this purchase will appear in your account/i)).toBeTruthy()
   })
 

@@ -11,6 +11,41 @@
         }
       })();
     </script>
+    <script>
+      (function () {
+        try {
+          var params = new URLSearchParams(window.location.search);
+          var piiKeys = ['email', 'phone', 'name'];
+          var found = {};
+          var changed = false;
+          for (var i = 0; i < piiKeys.length; i++) {
+            var k = piiKeys[i];
+            if (params.has(k)) {
+              var v = (params.get(k) || '').trim().slice(0, 150);
+              if (v) found[k] = v;
+              params.delete(k);
+              changed = true;
+            }
+          }
+          if (changed) {
+            if (Object.keys(found).length > 0) {
+              sessionStorage.setItem('trfc_auth_prefill', JSON.stringify(found));
+              var match = window.location.pathname.match(/^\/(?:ticket|medal|hire)-confirmation\/([^/?#]+)/);
+              if (match && (found.email || found.phone)) {
+                var ref = decodeURIComponent(match[1]);
+                sessionStorage.setItem(
+                  'trfc_confirm_contact:' + ref,
+                  JSON.stringify({ email: found.email || '', phone: found.phone || '' })
+                );
+              }
+            }
+            var qs = params.toString();
+            var clean = window.location.pathname + (qs ? '?' + qs : '') + window.location.hash;
+            window.history.replaceState(window.history.state, '', clean);
+          }
+        } catch (e) {}
+      })();
+    </script>
     <!-- TikTok Pixel Code Start -->
     <script>
       !function (w, d, t) {

@@ -7,6 +7,7 @@ import { Button, FormInput, PasswordToggle } from '../components/ui'
 import LinkedText from '../components/policy/LinkedText'
 import { useConsentCopy } from '../components/policy/useConsentCopy'
 import { getPasswordStrength } from '../utils/passwordStrength'
+import { saveAuthPrefill } from '../utils/authPrefill'
 
 interface ActivateForm {
   phone: string
@@ -82,7 +83,8 @@ export default function CoachActivate() {
         acceptTerms: data.acceptTerms,
         policyVersion: terms.version,
       })
-      navigate(`/login?email=${encodeURIComponent(result.email)}`, { replace: true })
+      saveAuthPrefill({ email: result.email })
+      navigate('/login', { replace: true })
     } catch (error: any) {
       setErrorMessage(
         error.response?.status === 429

@@ -62,6 +62,20 @@ const SECTIONS: { key: string; sql: string }[] = [
           FROM coach_member_notes WHERE participant_id = $1 ORDER BY program_id, created_at`,
   },
   {
+    key: 'group_messages',
+    sql: `SELECT g.program_id, g.gender, m.kind, m.body, m.created_at, m.removed_at
+          FROM coach_group_messages m JOIN coach_groups g ON g.id = m.group_id
+          WHERE m.sender_id = $1 ORDER BY m.created_at`,
+  },
+  {
+    key: 'group_reactions',
+    sql: `SELECT g.program_id, g.gender, r.emoji, r.created_at
+          FROM coach_group_reactions r
+          JOIN coach_group_messages m ON m.id = r.message_id
+          JOIN coach_groups g ON g.id = m.group_id
+          WHERE r.user_id = $1 ORDER BY r.created_at`,
+  },
+  {
     key: 'tickets',
     sql: `SELECT t.*, e.title AS event_title, e.event_date
           FROM tickets t LEFT JOIN events e ON e.id = t.event_id

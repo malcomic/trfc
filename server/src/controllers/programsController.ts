@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import { query } from '../config/db.js';
+import { maybePostCheckinWins, maybePostSessionWins } from '../utils/groupAutoPosts.js';
 import type { ProgramContent, ProgramWeekContent } from '../types/programContent.js';
 import { findProgram, getPublishedContent, type ProgramRow } from '../utils/programCatalog.js';
 import {
@@ -294,6 +295,9 @@ export const setSessionProgress = async (req: Request, res: Response) => {
        RETURNING week, day, rounds_done, completed_at IS NOT NULL AS done`,
       [req.user!.id, row.id, week, day, rounds, done]
     );
+    if (done) {
+      maybePostSessionWins(req.user!.id, row.id, week).catch(() => undefined);
+    }
     res.json(result.rows[0]);
   } catch (error) {
     console.error(error);
@@ -340,6 +344,7 @@ export const submitCheckin = async (req: Request, res: Response) => {
     notifyCaptainOfCheckin(req.user!.id, row.id, week, validation.answers).catch((error) =>
       console.error('Check-in captain notice failed:', error)
     );
+    maybePostCheckinWins(req.user!.id, row.id, week, totalWeeks, next.graduated).catch(() => undefined);
     res.status(201).json({
       week,
       nextWeek: next.graduated ? null : next.currentWeek,

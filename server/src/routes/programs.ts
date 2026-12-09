@@ -26,6 +26,13 @@ import {
   removeProgressPhoto,
 } from '../controllers/memberProgressController.js';
 import { getProgramBySlug, getProgramCatalog } from '../controllers/programCatalogController.js';
+import {
+  getMyGroups,
+  getProgramGroup,
+  getProgramGroupMessages,
+  postProgramGroupMessage,
+  postProgramGroupReaction,
+} from '../controllers/memberGroupsController.js';
 import { authMiddleware, optionalAuthMiddleware } from '../middleware/auth.js';
 
 const router = Router();
@@ -33,7 +40,12 @@ const router = Router();
 router.get('/catalog', getProgramCatalog);
 router.get('/by-slug/:slug', optionalAuthMiddleware, getProgramBySlug);
 router.get('/mine', authMiddleware, getMyPrograms);
+router.get('/groups/mine', authMiddleware, getMyGroups);
 router.post('/enroll', authMiddleware, enrollProgram);
+router.get('/:program/group', authMiddleware, getProgramGroup);
+router.get('/:program/group/messages', authMiddleware, getProgramGroupMessages);
+router.post('/:program/group/messages', authMiddleware, postProgramGroupMessage);
+router.post('/:program/group/messages/:messageId/reactions', authMiddleware, postProgramGroupReaction);
 router.get('/:program/coaching-feedback', authMiddleware, getCoachingFeedback);
 router.get('/:program/messages/unread-count', authMiddleware, getProgramMessagesUnreadCount);
 router.get('/:program/messages', authMiddleware, getProgramMessages);

@@ -31,8 +31,7 @@ describe('ticket batch email templates', () => {
     totalPaid: 1000,
     paymentReference: 'ws_CO_mpesa_ref_abc',
     tickets: [{ ticketId: 't-1' }, { ticketId: 't-2' }],
-    confirmationUrl:
-      'https://example.com/ticket-confirmation/ws_CO_mpesa_ref_abc?email=buyer%40example.com',
+    confirmationUrl: 'https://example.com/ticket-confirmation/ws_CO_mpesa_ref_abc',
   }
 
   it('includes purchase summary fields in HTML', () => {

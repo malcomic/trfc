@@ -34,8 +34,7 @@ describe('medal batch email templates', () => {
       { purchaseId: 'p-1', shortCode: 'ABCDEF12' },
       { purchaseId: 'p-2', shortCode: 'GHIJKL34' },
     ],
-    confirmationUrl:
-      'https://example.com/medal-confirmation/ws_CO_medal_ref_abc?email=buyer%40example.com',
+    confirmationUrl: 'https://example.com/medal-confirmation/ws_CO_medal_ref_abc',
   }
 
   it('includes medal summary fields in HTML', () => {

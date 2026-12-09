@@ -7,13 +7,14 @@ import { AlertCircle, CheckCircle2 } from 'lucide-react'
 import { Button, FormInput, PasswordToggle } from '../components/ui'
 import { Logo } from '../components/Logo'
 import { safeRedirect } from '../utils/safeRedirect'
+import { clearAuthPrefill, readAuthPrefill } from '../utils/authPrefill'
 import GoogleButton, { isGoogleEnabled } from '../components/auth/GoogleButton'
 import { useGoogleSignIn } from '../components/auth/useGoogleSignIn'
 
 export default function Login() {
   const [searchParams] = useSearchParams()
   const { register, handleSubmit, setValue, formState: { errors } } = useForm({
-    defaultValues: { email: searchParams.get('email')?.trim() ?? '', password: '' },
+    defaultValues: { email: readAuthPrefill().email ?? '', password: '' },
   })
   const [loading, setLoading] = useState(false)
   const [errorMessage, setErrorMessage] = useState('')
@@ -51,6 +52,7 @@ export default function Login() {
       setLoading(true)
       setErrorMessage('')
       const response = await loginUser(data)
+      clearAuthPrefill()
       login(response.token, response.user, response.refreshToken)
       const linked = response.linked_purchases ?? 0
       navigate(getRedirectPath(response.user.role), linked > 0 ? { state: { linked } } : undefined)
@@ -191,13 +193,8 @@ export default function Login() {
         <p className="text-center text-sm text-fog light:text-fog-light">
           <Link
             to={
-              redirectParam || searchParams.get('email')
-                ? `/register?${new URLSearchParams({
-                    ...(redirectParam ? { redirect: redirectParam } : {}),
-                    ...(searchParams.get('email')?.trim()
-                      ? { email: searchParams.get('email')!.trim() }
-                      : {}),
-                  }).toString()}`
+              redirectParam
+                ? `/register?${new URLSearchParams({ redirect: redirectParam }).toString()}`
                 : '/register'
             }
             className="font-barlow-condensed font-black text-base tracking-widest uppercase text-accent light:text-accent-light no-underline border-b border-accent/30 light:border-accent-light/30 pb-0.25 transition-all duration-200 hover:text-accent light:hover:text-accent-light hover:border-accent light:hover:border-accent-light"

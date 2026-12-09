@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useLocation, useSearchParams } from 'react-router-dom'
 import { Check, Crown, Download, Edit2, ImageOff, MapPin, Plus, Power, RefreshCw, RotateCcw, Search, Undo2 } from 'lucide-react'
 import {
   approveCommissions,
@@ -1186,12 +1186,15 @@ export default function AdminCaptains() {
     loadRegions()
   }, [loadRegions])
 
+  const location = useLocation()
+  const presetUserName = ((location.state as { presetUserName?: string } | null)?.presetUserName || '').trim()
+
   useEffect(() => {
     const addId = searchParams.get('add')
     if (addId) {
-      setModal({ editing: null, presetUser: { id: addId, name: searchParams.get('name') || 'Selected member' } })
+      setModal({ editing: null, presetUser: { id: addId, name: presetUserName || 'Selected member' } })
     }
-  }, [searchParams])
+  }, [searchParams, presetUserName])
 
   useEffect(() => {
     if (!notice) return

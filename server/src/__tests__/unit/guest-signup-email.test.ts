@@ -66,19 +66,21 @@ const orderData = {
 }
 
 describe('buildGuestSignupUrl', () => {
-  it('pre-fills the register page and sends the guest to the dashboard', () => {
+  it('links to the register page with dashboard redirect and no PII in query parameters', () => {
     const url = new URL(SIGNUP_URL)
     expect(url.origin + url.pathname).toBe('https://example.com/register')
-    expect(url.searchParams.get('name')).toBe('Jane W')
-    expect(url.searchParams.get('email')).toBe('jane@example.com')
-    expect(url.searchParams.get('phone')).toBe('0712345678')
+    expect(url.searchParams.has('name')).toBe(false)
+    expect(url.searchParams.has('email')).toBe(false)
+    expect(url.searchParams.has('phone')).toBe(false)
     expect(url.searchParams.get('redirect')).toBe('/dashboard')
   })
 
-  it('leaves out empty values and the "Guest" placeholder name', () => {
-    const url = new URL(buildGuestSignupUrl({ name: 'Guest', email: 'a@b.co', phone: null }))
+  it('never leaks Guest details into the URL', () => {
+    const url = new URL(buildGuestSignupUrl({ name: 'Guest', email: 'a@b.co', phone: '0712345678' }))
     expect(url.searchParams.has('name')).toBe(false)
+    expect(url.searchParams.has('email')).toBe(false)
     expect(url.searchParams.has('phone')).toBe(false)
+    expect(url.searchParams.get('redirect')).toBe('/dashboard')
   })
 })
 
@@ -134,12 +136,13 @@ describe('sendOrderConfirmationEmail', () => {
     }) as any)
   }
 
-  it('includes the signup link for a guest order', async () => {
+  it('includes the signup link for a guest order without PII in the URL', async () => {
     mockOrder(null)
     await sendOrderConfirmationEmail('o-1')
     const { html } = vi.mocked(sendEmail).mock.calls[0][0] as any
     expect(html).toContain('Create my account')
-    expect(html).toContain('email=jane%40example.com')
+    expect(html).toContain('/register?redirect=%2Fdashboard')
+    expect(html).not.toContain('email=jane%40example.com')
   })
 
   it('leaves the signup link out for a member order', async () => {

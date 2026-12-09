@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowRight, Check, UserPlus } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
+import { saveAuthPrefill } from '../../utils/authPrefill'
 import {
   buildGuestLoginUrl,
   buildGuestSignupUrl,
@@ -60,12 +61,14 @@ export default function GuestSignupCard({ kind, ...details }: GuestSignupCardPro
       <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
         <Link
           to={buildGuestSignupUrl(details)}
+          onClick={() => saveAuthPrefill(details)}
           className="inline-flex items-center gap-2 bg-cta text-cta-ink px-5 py-3 clip-angled font-barlow-condensed font-black text-sm tracking-widest uppercase no-underline hover:bg-cta/90"
         >
           Create account <ArrowRight size={16} />
         </Link>
         <Link
           to={buildGuestLoginUrl(details)}
+          onClick={() => saveAuthPrefill({ email: details.email })}
           className="text-sm text-accent light:text-accent-light no-underline hover:underline"
         >
           Already have an account? Sign in

@@ -305,6 +305,9 @@ describe('progress photos and coach notes in privacy tools', () => {
     expect(deletePrivatePhoto).toHaveBeenCalledWith('trfc_progress/b')
     expect(callsMatching('DELETE FROM member_progress_entries WHERE user_id')[0][1]).toEqual([USER_ID])
     expect(callsMatching('DELETE FROM coach_member_notes WHERE participant_id')[0][1]).toEqual([USER_ID])
+    expect(callsMatching('UPDATE coach_group_messages SET body')[0][1]).toEqual([USER_ID])
+    expect(callsMatching('DELETE FROM coach_group_reactions WHERE user_id')[0][1]).toEqual([USER_ID])
+    expect(callsMatching('DELETE FROM coach_group_reads WHERE user_id')[0][1]).toEqual([USER_ID])
     expect(callsMatching('DELETE FROM member_progress_views WHERE participant_id')[0][1]).toEqual([USER_ID])
   })
 

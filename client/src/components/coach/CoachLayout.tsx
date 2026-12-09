@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, Navigate, Outlet, useLocation, useNavigate, useNavigationType } from 'react-router-dom'
 import { ArrowLeft, LogOut, Menu, X } from 'lucide-react'
 import { getCoachInboxUnreadCount } from '../../api/coaches'
+import { getCoachGroups } from '../../api/groups'
 import { useAuth } from '../../context/AuthContext'
 import { pageRoot } from '../../utils/themeClasses'
 import { Logo } from '../Logo'
@@ -21,10 +22,12 @@ function SidebarContent({
   onNavigate,
   onLogout,
   inboxUnread,
+  groupsUnread,
 }: {
   onNavigate: () => void
   onLogout: () => void
   inboxUnread: number
+  groupsUnread: number
 }) {
   const { pathname, search, hash } = useLocation()
   const { user } = useAuth()
@@ -51,7 +54,13 @@ function SidebarContent({
         {coachNavItems.map((item) => {
           const Icon = item.icon
           const active = isCoachNavActive(pathname, item.path)
-          const showBadge = item.path === '/dashboard/coach/inbox' && inboxUnread > 0
+          const badgeCount =
+            item.path === '/dashboard/coach/inbox'
+              ? inboxUnread
+              : item.path === '/dashboard/coach/groups'
+                ? groupsUnread
+                : 0
+          const showBadge = badgeCount > 0
           return (
             <Link
               key={item.path}
@@ -64,7 +73,7 @@ function SidebarContent({
               <span className="flex-1">{item.label}</span>
               {showBadge && (
                 <span className="min-w-[1.25rem] px-1.5 py-0.5 text-center text-[10px] font-bold rounded-sm bg-accent text-ink">
-                  {inboxUnread > 99 ? '99+' : inboxUnread}
+                  {badgeCount > 99 ? '99+' : badgeCount}
                 </span>
               )}
             </Link>
@@ -104,6 +113,7 @@ function CoachLayoutShell() {
   const { logout } = useAuth()
   const [navOpen, setNavOpen] = useState(false)
   const [inboxUnread, setInboxUnread] = useState(0)
+  const [groupsUnread, setGroupsUnread] = useState(0)
   const mainRef = useRef<HTMLElement>(null)
 
   useEffect(() => {
@@ -130,6 +140,9 @@ function CoachLayoutShell() {
       getCoachInboxUnreadCount()
         .then((count) => !cancelled && setInboxUnread(count))
         .catch(() => !cancelled && setInboxUnread(0))
+      getCoachGroups()
+        .then((res) => !cancelled && setGroupsUnread(res.totalUnread))
+        .catch(() => !cancelled && setGroupsUnread(0))
     }
     load()
     const onFocus = () => load()
@@ -154,7 +167,7 @@ function CoachLayoutShell() {
   return (
     <div className={`${pageRoot} flex`}>
       <aside className="hidden lg:flex w-64 shrink-0 flex-col bg-ink light:bg-ink-light border-r border-white/5 light:border-black/8 sticky top-0 h-screen">
-        <SidebarContent onNavigate={closeNav} onLogout={handleLogout} inboxUnread={inboxUnread} />
+        <SidebarContent onNavigate={closeNav} onLogout={handleLogout} inboxUnread={inboxUnread} groupsUnread={groupsUnread} />
       </aside>
 
       <div className={`fixed inset-0 z-50 lg:hidden ${navOpen ? '' : 'pointer-events-none'}`} {...(!navOpen ? { inert: '' } : {})}>
@@ -177,7 +190,7 @@ function CoachLayoutShell() {
           >
             <X size={22} />
           </button>
-          <SidebarContent onNavigate={closeNav} onLogout={handleLogout} inboxUnread={inboxUnread} />
+          <SidebarContent onNavigate={closeNav} onLogout={handleLogout} inboxUnread={inboxUnread} groupsUnread={groupsUnread} />
         </aside>
       </div>
 

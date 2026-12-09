@@ -1,5 +1,7 @@
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Loader } from 'lucide-react'
+import { getMyGroups, groupTitle, type MemberGroupSummary } from '../../api/groups'
 import { useMemberDashboard } from '../../context/MemberDashboardContext'
 import { DASHBOARD_COPY } from '../../content/dashboard'
 import { FREE_PROGRAM_SLUG, dashboardProgramPath, formatKsh, programPath } from '../../content/programs'
@@ -20,6 +22,17 @@ export default function MemberPrograms() {
   const { programs, byId } = usePrograms()
   const others = programs.filter((p) => p.id !== enrolled?.id)
   const match = matchId ? byId(matchId) : undefined
+  const [myGroups, setMyGroups] = useState<MemberGroupSummary[]>([])
+
+  useEffect(() => {
+    let cancelled = false
+    getMyGroups()
+      .then((rows) => !cancelled && setMyGroups(rows))
+      .catch(() => !cancelled && setMyGroups([]))
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   return (
     <>
@@ -49,6 +62,31 @@ export default function MemberPrograms() {
                 </div>
               </div>
               <ProgramProgressCard />
+              {myGroups.length > 0 && (
+                <div className="grid gap-4 sm:grid-cols-2">
+                  {myGroups.map((g) => (
+                    <Link
+                      key={g.id}
+                      to={`${dashboardProgramPath(g.programSlug)}/group`}
+                      className={`${dashCard} !p-5 no-underline block hover:border-cta transition-colors`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-bebas text-2xl text-chalk light:text-chalk-light">
+                          {groupTitle(g.programName, g.gender)}
+                        </span>
+                        {g.unreadCount > 0 && (
+                          <span className="px-2 py-0.5 text-[10px] font-barlow-condensed font-bold tracking-widest uppercase bg-accent text-ink">
+                            {g.unreadCount > 99 ? '99+' : g.unreadCount} new
+                          </span>
+                        )}
+                      </div>
+                      <p className={`${dashMuted} mt-1`}>
+                        {g.memberCount} member{g.memberCount === 1 ? '' : 's'} · Open group chat
+                      </p>
+                    </Link>
+                  ))}
+                </div>
+              )}
             </section>
           ) : (
             <div className={dashCard}>

@@ -14,6 +14,7 @@ import { notifySignupWelcome } from '../utils/signupActivation.js'
 import { applyReferral } from '../utils/referrals.js'
 import { sanitizeQuizAnswers } from '../utils/sanitizeFinderAnswers.js'
 import { batchSummary, planJoin, sendJoinError } from '../utils/programJoin.js'
+import { captureMetaContext, reportMetaInitiateCheckout } from '../utils/metaConversions.js'
 
 async function fillEmptyPhone(userId: string, phone: string, whatsapp: string) {
   const existing = await query(
@@ -122,6 +123,20 @@ export async function createSignup(req: Request, res: Response) {
 
     if (tier === 'free') {
       void notifySignupWelcome(signupId)
+    } else if (amount > 0) {
+      reportMetaInitiateCheckout(
+        {
+          signupId,
+          userId,
+          email: req.user?.email ?? null,
+          phone: msisdn,
+          name: trimmedName,
+          program: finalProgram,
+          tier,
+          value: amount,
+        },
+        captureMetaContext(req)
+      )
     }
 
     res.status(201).json({

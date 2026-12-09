@@ -5,6 +5,7 @@ import { findTickets, updateTicketEmail, FoundTickets } from '../api/events'
 import { formatEventDateTime } from '../utils/eventDate'
 import { pageRoot } from '../utils/themeClasses'
 import { MPESA_PHONE_ERROR, MPESA_PHONE_PLACEHOLDER, toKenyanMsisdn } from '../utils/phone'
+import { saveConfirmationContact } from '../utils/authPrefill'
 
 const inputClass =
   'w-full bg-smoke light:bg-smoke-light border border-white/10 light:border-black/10 px-4 py-3 text-chalk light:text-chalk-light focus:outline-none focus:border-accent light:focus:border-accent-light'
@@ -54,8 +55,10 @@ export default function FindTickets() {
 
   const handleViewTickets = () => {
     if (!found) return
-    const params = new URLSearchParams({ phone: verifiedPhone })
-    navigate(`/ticket-confirmation/${encodeURIComponent(found.checkoutRequestId)}?${params.toString()}`)
+    saveConfirmationContact(found.checkoutRequestId, { phone: verifiedPhone })
+    navigate(`/ticket-confirmation/${encodeURIComponent(found.checkoutRequestId)}`, {
+      state: { phone: verifiedPhone },
+    })
   }
 
   const handleSendEmail = async (e: React.FormEvent) => {

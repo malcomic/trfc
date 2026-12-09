@@ -338,7 +338,8 @@ export default function AdminUsers() {
       </Link>
       {user.role === 'member' && (
         <Link
-          to={`/admin/captains?add=${user.id}&name=${encodeURIComponent(user.name)}`}
+          to={`/admin/captains?add=${user.id}`}
+          state={{ presetUserName: user.name }}
           className="flex items-center gap-1 text-emerald-600 dark:text-emerald-400 min-h-[44px] px-2"
           title="Make captain"
           aria-label={`Make ${user.name} a captain`}

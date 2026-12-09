@@ -12,8 +12,7 @@ const shortTicketCode = (id: string) => id.replace(/-/g, '').slice(0, 8).toUpper
 
 function confirmationLink(t: AdminTicket): string | null {
   if (!t.checkout_request_id) return null
-  const params = t.phone ? `?${new URLSearchParams({ phone: t.phone }).toString()}` : ''
-  return `${window.location.origin}/ticket-confirmation/${encodeURIComponent(t.checkout_request_id)}${params}`
+  return `${window.location.origin}/ticket-confirmation/${encodeURIComponent(t.checkout_request_id)}`
 }
 
 export default function AdminTickets() {

@@ -7,6 +7,7 @@ import { useAuth } from '../../context/AuthContext'
 import { Button, FormInput, PasswordToggle } from '../ui'
 import { getPasswordStrength } from '../../utils/passwordStrength'
 import { cardSurface } from '../../utils/themeClasses'
+import { saveAuthPrefill } from '../../utils/authPrefill'
 
 const STRENGTH_COLORS = {
   weak: { bar: 'bg-red-500', text: 'text-red-500' },
@@ -198,7 +199,8 @@ export default function ProfileForm({ profile, onSaved, notify }: ProfileFormPro
         <div className={`${cardSurface} p-6 space-y-4`}>
           <CardTitle icon={KeyRound} title="Set a password" subtitle="You sign in with Google. Add a password to sign in with your email too." />
           <Link
-            to={`/forgot-password?email=${encodeURIComponent(profile.email ?? '')}`}
+            to="/forgot-password"
+            onClick={() => saveAuthPrefill({ email: profile.email })}
             className="font-barlow-condensed font-bold text-sm tracking-widest uppercase text-accent light:text-accent-light no-underline hover:underline"
           >
             Email me a link to set a password

@@ -11,6 +11,7 @@ import { useAuth } from '../context/AuthContext'
 import { MPESA_PHONE_PLACEHOLDER, localPhoneOrEmpty, mpesaPhoneRules, toKenyanMsisdn } from '../utils/phone'
 import { identifyTikTokUser } from '../utils/tiktokPixel'
 import { formatKes } from '../utils/captainDisplay'
+import { saveConfirmationContact } from '../utils/authPrefill'
 
 type CheckoutForm = {
   quantity: number
@@ -140,12 +141,8 @@ export default function MedalCheckout() {
           phone: data.phone,
         })
         if (creditResult.status === 'paid') {
-          const params = new URLSearchParams({
-            email: normalizedEmail,
-            phone: data.phone,
-            paid: '1',
-          })
-          navigate(`/medal-confirmation/${creditResult.references[0]}?${params.toString()}`, {
+          saveConfirmationContact(creditResult.references[0], { email: normalizedEmail, phone: data.phone })
+          navigate(`/medal-confirmation/${creditResult.references[0]}?paid=1`, {
             state: {
               email: normalizedEmail,
               phone: data.phone,
@@ -191,8 +188,8 @@ export default function MedalCheckout() {
 
   const handleModalClose = () => {
     setShowPaymentModal(false)
-    const params = new URLSearchParams({ phone, email })
-    navigate(`/medal-confirmation/${checkoutRequestId}?${params.toString()}`, {
+    saveConfirmationContact(checkoutRequestId, { phone, email })
+    navigate(`/medal-confirmation/${checkoutRequestId}`, {
       state: {
         ...purchaseMeta,
         phone,

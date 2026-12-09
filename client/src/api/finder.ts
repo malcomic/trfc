@@ -24,9 +24,17 @@ export interface FinderLeadRequest {
   program?: string
 }
 
-/** Upsert a lean unpaid-finisher lead at Offer. Fire-and-forget from the client. */
-export async function upsertFinderLead(body: FinderLeadRequest): Promise<void> {
-  await api.post('/finder/leads', body)
+export interface FinderLeadResponse {
+  id: string
+  email: string
+  name: string | null
+  program: string | null
+}
+
+/** Upsert a lean unpaid-finisher lead at Offer. */
+export async function upsertFinderLead(body: FinderLeadRequest): Promise<FinderLeadResponse> {
+  const response = await api.post('/finder/leads', body)
+  return response.data
 }
 
 export async function unsubscribeFinderLead(token: string): Promise<void> {

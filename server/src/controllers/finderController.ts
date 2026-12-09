@@ -11,6 +11,7 @@ import {
   normalizeFinderLeadEmail,
   verifyFinderLeadUnsubscribeToken,
 } from '../utils/finderLeads.js'
+import { captureMetaContext, reportMetaLead } from '../utils/metaConversions.js'
 
 /**
  * Look up whether email/phone already belongs to a TRFC account.
@@ -86,6 +87,10 @@ export async function upsertFinderLead(req: Request, res: Response) {
     )
 
     const row = result.rows[0]
+    reportMetaLead(
+      { leadId: String(row.id), email: row.email, name: row.name, program: row.program },
+      captureMetaContext(req)
+    )
     res.status(201).json({
       id: row.id,
       email: row.email,

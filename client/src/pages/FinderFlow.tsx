@@ -13,6 +13,8 @@ import { buildFinderFunnelEvent } from '../content/finder/funnel'
 import { initiateSTKPush } from '../api/payments'
 import { enrollProgram } from '../api/programs'
 import { joinErrorCode, joinErrorMessage } from '../utils/joinError'
+import { saveAuthPrefill } from '../utils/authPrefill'
+import { trackMetaInitiateCheckout, trackMetaLead } from '../utils/metaPixel'
 import { ChoiceList, MultiChoiceList } from '../components/finder/ChoiceList'
 import DateOrSkip from '../components/finder/DateOrSkip'
 import FinderBuildingProgress from '../components/finder/FinderBuildingProgress'
@@ -334,10 +336,8 @@ export default function FinderFlow() {
       const email = (answers.email || draft.identity?.email || '').trim()
       const phone = (answers.phone || draft.identity?.phone || '').trim()
       const name = (answers.name || '').trim()
+      saveAuthPrefill({ email, phone, name })
       const params = new URLSearchParams({ redirect: '/find-my-program/start' })
-      if (email) params.set('email', email)
-      if (phone) params.set('phone', phone)
-      if (name) params.set('name', name)
 
       navigate(draft.identity?.isReturning ? `/login?${params}` : `/register?${params}`)
       return false
@@ -362,7 +362,11 @@ export default function FinderFlow() {
       email,
       name: answers.name?.trim() || undefined,
       program: match.program.id,
-    }).catch(() => undefined)
+    })
+      .then((lead) => {
+        if (lead?.id) trackMetaLead(lead.id, match.program.id)
+      })
+      .catch(() => undefined)
   }, [stepId, match, answers.email, answers.name, draft.identity?.email])
 
   const submitOffer = async () => {
@@ -426,6 +430,9 @@ export default function FinderFlow() {
         signupId = checkout.signupId
         amount = checkout.amount
         payPhone = checkout.phone || phone
+        trackMetaInitiateCheckout(checkout.signupId, checkout.amount, [
+          { id: `program_${checkout.program}_${checkout.tier}`, quantity: 1, item_price: checkout.amount },
+        ])
       }
 
       setCheckoutSession({

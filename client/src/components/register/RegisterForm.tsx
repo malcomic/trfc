@@ -16,6 +16,7 @@ import { useAuth } from '../../context/AuthContext'
 import { clearReferral, getStoredReferral } from '../../utils/referral'
 import { getPasswordStrength } from '../../utils/passwordStrength'
 import { safeRedirect } from '../../utils/safeRedirect'
+import { clearAuthPrefill, readAuthPrefill } from '../../utils/authPrefill'
 import { PasswordToggle } from '../ui'
 import { SIGNUP_ANCHOR } from './SignupCta'
 import SignupQuestions from './SignupQuestions'
@@ -58,18 +59,13 @@ function isValidKenyanPhone(value: string): boolean {
   return PHONE_PATTERN.test(value.replace(/[\s-]/g, ''))
 }
 
-/** Guest buyers arrive with ?name=&email=&phone= from their confirmation page or email. */
-export function readPrefill(params: URLSearchParams): Partial<Pick<RegisterFormValues, 'name' | 'email' | 'phone'>> {
-  const prefill: Partial<Pick<RegisterFormValues, 'name' | 'email' | 'phone'>> = {}
-  for (const key of ['name', 'email', 'phone'] as const) {
-    const value = params.get(key)?.trim().slice(0, 150)
-    if (value) prefill[key] = value
-  }
-  return prefill
+/** Reads tab-scoped prefill details (from checkout, finder flow, or guest signup). */
+export function readPrefill(): Partial<Pick<RegisterFormValues, 'name' | 'email' | 'phone'>> {
+  return readAuthPrefill()
 }
 
-function hasPrefill(params: URLSearchParams): boolean {
-  return Object.keys(readPrefill(params)).length > 0
+function hasPrefill(prefill: Partial<Pick<RegisterFormValues, 'name' | 'email' | 'phone'>>): boolean {
+  return Object.keys(prefill).length > 0
 }
 
 function Field({
@@ -145,6 +141,7 @@ interface RegisterFormProps {
 
 export default function RegisterForm({ googleSignup, redirectTo: redirectOverride }: RegisterFormProps = {}) {
   const [searchParams] = useSearchParams()
+  const initialPrefill = readPrefill()
   const {
     register,
     handleSubmit,
@@ -152,13 +149,13 @@ export default function RegisterForm({ googleSignup, redirectTo: redirectOverrid
     getValues,
     setValue,
     formState: { errors },
-  } = useForm<RegisterFormValues>({ defaultValues: { captainId: '', ...readPrefill(searchParams) } })
+  } = useForm<RegisterFormValues>({ defaultValues: { captainId: '', ...initialPrefill } })
   const navigate = useNavigate()
   const { login } = useAuth()
   const redirectParam = redirectOverride ?? searchParams.get('redirect')
   const redirectTo = safeRedirect(redirectParam, '/dashboard')
-  const prefillEmail = searchParams.get('email')?.trim() ?? ''
-  const isPrefilled = hasPrefill(searchParams)
+  const prefillEmail = initialPrefill.email ?? ''
+  const isPrefilled = hasPrefill(initialPrefill)
 
   const [loading, setLoading] = useState(false)
   const [errorMessage, setErrorMessage] = useState('')
@@ -248,6 +245,7 @@ export default function RegisterForm({ googleSignup, redirectTo: redirectOverrid
       if (response.answersSaved === false) localStorage.setItem(ANSWERS_PENDING_KEY, '1')
       clearReferral()
       clearPendingGoogleSignup()
+      clearAuthPrefill()
       login(response.token, response.user, response.refreshToken)
       const linked = response.linked_purchases ?? 0
       navigate(redirectTo, linked > 0 ? { state: { linked } } : undefined)

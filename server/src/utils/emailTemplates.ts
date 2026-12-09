@@ -30,18 +30,13 @@ function escapeHtml(value: string): string {
     .replace(/"/g, '&quot;')
 }
 
-/** Register link with the guest's checkout details filled in. */
-export function buildGuestSignupUrl(details: {
+/** Register link for guest buyers (never includes PII in query parameters). */
+export function buildGuestSignupUrl(_details?: {
   name?: string | null
   email?: string | null
   phone?: string | null
 }): string {
-  const params = new URLSearchParams()
-  for (const key of ['name', 'email', 'phone'] as const) {
-    const value = details[key]?.trim()
-    if (value && !(key === 'name' && value === 'Guest')) params.set(key, value)
-  }
-  params.set('redirect', '/dashboard')
+  const params = new URLSearchParams({ redirect: '/dashboard' })
   return `${config.frontendUrl.replace(/\/$/, '')}/register?${params.toString()}`
 }
 
@@ -101,7 +96,7 @@ export function buildTicketEmailHTML(data: EmailTemplateData): string {
     tickets: [{ ticketId: data.ticketId }],
     confirmationUrl: `${config.frontendUrl}/ticket-confirmation/${encodeURIComponent(
       data.paymentReference || data.ticketId
-    )}?email=${encodeURIComponent(data.userEmail)}`,
+    )}`,
     flashSalesUrl: data.flashSalesUrl,
   })
 }
@@ -120,7 +115,7 @@ export function buildTicketEmailText(data: EmailTemplateData): string {
     tickets: [{ ticketId: data.ticketId }],
     confirmationUrl: `${config.frontendUrl}/ticket-confirmation/${encodeURIComponent(
       data.paymentReference || data.ticketId
-    )}?email=${encodeURIComponent(data.userEmail)}`,
+    )}`,
     flashSalesUrl: data.flashSalesUrl,
   })
 }

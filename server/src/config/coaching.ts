@@ -64,3 +64,10 @@ export const PROGRESS_MIN_WEIGHT_KG = 25
 export const PROGRESS_MAX_WEIGHT_KG = 400
 /** How long a signed photo link works. */
 export const PROGRESS_PHOTO_LINK_SECONDS = 300
+
+/** Group chat rules. */
+export const COACH_WEEKLY_POSTS_TARGET = 3
+export const GROUP_QUIET_DAYS = 14
+export const GROUP_MESSAGE_MAX_LENGTH = 2000
+export const GROUP_REACTIONS = ['clap', 'fire', 'muscle', 'heart'] as const
+export type GroupReaction = (typeof GROUP_REACTIONS)[number]

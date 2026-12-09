@@ -113,6 +113,12 @@ export async function setCoachPrograms(req: Request, res: Response) {
          VALUES ($1, $2, $3)`,
         [userId, programId, req.user?.id ?? null]
       )
+      await client.query(
+        `INSERT INTO coach_groups (program_id, gender)
+         VALUES ($1, 'woman'), ($1, 'man')
+         ON CONFLICT (program_id, gender) DO NOTHING`,
+        [programId]
+      )
     }
     await client.query('COMMIT')
 

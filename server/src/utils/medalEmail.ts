@@ -106,7 +106,7 @@ export async function sendMedalBatchEmail(reference: string): Promise<void> {
 
     const confirmationUrl = `${config.frontendUrl}/medal-confirmation/${encodeURIComponent(
       reference
-    )}?email=${encodeURIComponent(email)}`
+    )}`
 
     const templateData = {
       userEmail: email,

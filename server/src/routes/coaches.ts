@@ -6,6 +6,7 @@ import * as engagement from '../controllers/coachEngagementController.js'
 import * as messaging from '../controllers/coachMessagingController.js'
 import * as overview from '../controllers/coachOverviewController.js'
 import * as member from '../controllers/coachMemberController.js'
+import * as groups from '../controllers/coachGroupsController.js'
 import * as home from '../controllers/coachHomeController.js'
 import * as settings from '../controllers/coachSettingsController.js'
 
@@ -29,6 +30,14 @@ router.delete('/me/saved-replies/:id', settings.removeSavedReply)
 router.get('/me/welcome-template', settings.getWelcomeTemplateSetting)
 router.put('/me/welcome-template', settings.putWelcomeTemplateSetting)
 router.get('/me/inbox/unread-count', messaging.getInboxUnreadCount)
+router.get('/me/groups', groups.getCoachGroups)
+router.get('/me/groups/:groupId', groups.getCoachGroupDetail)
+router.get('/me/groups/:groupId/messages', groups.getCoachGroupMessages)
+router.post('/me/groups/:groupId/messages', groups.postCoachGroupMessage)
+router.put('/me/groups/:groupId/pin', groups.putCoachGroupPin)
+router.delete('/me/groups/:groupId/messages/:messageId', groups.deleteCoachGroupMessage)
+router.put('/me/groups/:groupId/settings', groups.putCoachGroupSettings)
+router.post('/me/groups/:groupId/messages/:messageId/reactions', groups.postCoachGroupReaction)
 router.get('/me/programs', coaches.listMyPrograms)
 router.get('/me/programs/:program', coaches.getMyProgram)
 router.get('/me/programs/:program/participants/:userId', coaches.getMyParticipant)

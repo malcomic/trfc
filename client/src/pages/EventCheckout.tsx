@@ -28,6 +28,7 @@ import { identifyTikTokUser, trackInitiateCheckout } from '../utils/tiktokPixel'
 import { MPESA_PHONE_PLACEHOLDER, localPhoneOrEmpty, mpesaPhoneRules, toKenyanMsisdn } from '../utils/phone'
 import type { Event, EventTicketType } from '../types'
 import { MEMBERSHIP_COPY, memberDateTime } from '../content/membership'
+import { saveConfirmationContact } from '../utils/authPrefill'
 
 type CheckoutForm = {
   quantity: number
@@ -334,8 +335,8 @@ export default function EventCheckout() {
     })
     setPendingBooking(null)
     if (result.status === 'paid') {
-      const params = new URLSearchParams(contact)
-      navigate(`/ticket-confirmation/${result.references[0]}?${params.toString()}`, {
+      saveConfirmationContact(result.references[0], contact)
+      navigate(`/ticket-confirmation/${result.references[0]}`, {
         state: {
           eventTitle: booking.eventTitle,
           quantity: booking.quantity,
@@ -361,8 +362,8 @@ export default function EventCheckout() {
       cancelMove()
       setPendingBooking(null)
       if (result.status === 'paid') {
-        const params = new URLSearchParams(contact)
-        navigate(`/ticket-confirmation/${result.references[0]}?${params.toString()}`, {
+        saveConfirmationContact(result.references[0], contact)
+        navigate(`/ticket-confirmation/${result.references[0]}`, {
           state: { eventTitle: booking.eventTitle, quantity: booking.quantity, totalPrice: booking.totalPrice, ...contact },
         })
         return
@@ -509,8 +510,8 @@ export default function EventCheckout() {
       navigate(afterPaymentPath)
       return
     }
-    const params = new URLSearchParams({ phone, email })
-    navigate(`/ticket-confirmation/${checkoutRequestId}?${params.toString()}`, {
+    saveConfirmationContact(checkoutRequestId, { phone, email })
+    navigate(`/ticket-confirmation/${checkoutRequestId}`, {
       state: {
         ...ticketMeta,
         phone,

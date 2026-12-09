@@ -6,6 +6,7 @@ import PaymentStatusModal from '../components/PaymentStatusModal'
 import { AlertCircle, Loader, Calendar } from 'lucide-react'
 import { MPESA_PHONE_PLACEHOLDER, mpesaPhoneRules, toKenyanMsisdn } from '../utils/phone'
 import { identifyTikTokUser } from '../utils/tiktokPixel'
+import { saveConfirmationContact } from '../utils/authPrefill'
 
 export default function EquipmentCheckout() {
   const location = useLocation()
@@ -101,8 +102,8 @@ export default function EquipmentCheckout() {
   const handlePaymentModalClose = () => {
     setShowPaymentModal(false)
     if (hireId) {
-      const params = new URLSearchParams({ phone })
-      navigate(`/hire-confirmation/${hireId}?${params.toString()}`, {
+      saveConfirmationContact(hireId, { phone })
+      navigate(`/hire-confirmation/${hireId}`, {
         state: {
           checkoutRequestId,
           equipmentName: hireMeta?.equipmentName,

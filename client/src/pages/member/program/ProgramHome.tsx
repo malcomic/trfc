@@ -24,6 +24,7 @@ import {
 import { dashCard, dashHeading, dashLink, dashMuted } from '../../../components/member/dashboard/ui'
 import { ctaButton } from '../../../utils/themeClasses'
 import { dueCheckpoint, dueCheckpointText, type Checkpoint } from '../../../api/memberProgress'
+import { getMyGroups, groupTitle, type MemberGroupSummary } from '../../../api/groups'
 import {
   getBodyProgress,
   getCoachingFeedback,
@@ -95,6 +96,44 @@ function ProgressDueSection({ programId, slug }: { programId: string; slug: stri
       <CtaButton to={`${dashboardProgramPath(slug)}/progress`} size="sm" className="mt-4">
         Add now
       </CtaButton>
+    </section>
+  )
+}
+
+function MyGroupTile({ programId, slug }: { programId: string; slug: string }) {
+  const [group, setGroup] = useState<MemberGroupSummary | null>(null)
+
+  useEffect(() => {
+    let cancelled = false
+    getMyGroups()
+      .then((rows) => {
+        if (cancelled) return
+        setGroup(rows.find((g) => g.programId === programId) ?? null)
+      })
+      .catch(() => !cancelled && setGroup(null))
+    return () => {
+      cancelled = true
+    }
+  }, [programId])
+
+  return (
+    <section className={dashCard}>
+      <div className="flex items-center justify-between gap-3">
+        <h2 className={dashHeading}>My group</h2>
+        {group && group.unreadCount > 0 && (
+          <span className="px-2 py-0.5 text-[11px] font-barlow-condensed font-bold tracking-widest uppercase bg-accent text-ink">
+            {group.unreadCount > 99 ? '99+' : group.unreadCount} new
+          </span>
+        )}
+      </div>
+      <p className={`${dashMuted} mt-2`}>
+        {group
+          ? `${groupTitle(group.programName, group.gender)} · ${group.memberCount} member${group.memberCount === 1 ? '' : 's'}`
+          : 'Chat with your coach and teammates in this program.'}
+      </p>
+      <Link to={`${dashboardProgramPath(slug)}/group`} className={`${dashLink} inline-block mt-3`}>
+        Open group chat
+      </Link>
     </section>
   )
 }
@@ -276,6 +315,7 @@ export default function ProgramHome() {
         </section>
 
         <ProgressDueSection programId={plan.program} slug={program.slug} />
+        <MyGroupTile programId={plan.program} slug={program.slug} />
         <CoachFeedbackSection programId={plan.program} />
         <MessageYourCoachSection programId={plan.program} />
         <section className={dashCard}>

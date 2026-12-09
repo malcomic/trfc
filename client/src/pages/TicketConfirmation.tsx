@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useParams, useNavigate, useLocation, useSearchParams, Link } from 'react-router-dom'
+import { useParams, useNavigate, useLocation, Link } from 'react-router-dom'
 import { pollPaymentStatus } from '../api/payments'
 import {
   getTicketsByCheckoutRequestId,
@@ -18,6 +18,7 @@ import { pageRoot } from '../utils/themeClasses'
 import { MPESA_PHONE_ERROR, MPESA_PHONE_PLACEHOLDER, toKenyanMsisdn } from '../utils/phone'
 import { identifyTikTokUser, trackCompletePayment } from '../utils/tiktokPixel'
 import { trackMetaPurchase } from '../utils/metaPixel'
+import { readConfirmationContact, saveConfirmationContact } from '../utils/authPrefill'
 
 interface NavState {
   eventTitle?: string
@@ -33,15 +34,13 @@ export default function TicketConfirmation() {
   const { checkoutRequestId } = useParams()
   const navigate = useNavigate()
   const location = useLocation()
-  const [searchParams, setSearchParams] = useSearchParams()
   const state = (location.state || {}) as NavState
-  const emailFromUrl = searchParams.get('email') || ''
-  const phoneFromUrl = searchParams.get('phone') || ''
-  const [email, setEmail] = useState(emailFromUrl || state.email || '')
-  const [phone, setPhone] = useState(phoneFromUrl || state.phone || '')
-  const [gatePrompt, setGatePrompt] = useState(
-    !emailFromUrl && !state.email && !phoneFromUrl && !state.phone
-  )
+  const stored = readConfirmationContact(checkoutRequestId)
+  const initialEmail = state.email || stored.email || ''
+  const initialPhone = state.phone || stored.phone || ''
+  const [email, setEmail] = useState(initialEmail)
+  const [phone, setPhone] = useState(initialPhone)
+  const [gatePrompt, setGatePrompt] = useState(!initialEmail && !initialPhone)
   const [details, setDetails] = useState<TicketConfirmationDetails | null>(null)
   const [paymentStatus, setPaymentStatus] = useState<'pending' | 'paid'>('pending')
   const [loading, setLoading] = useState(true)
@@ -167,10 +166,10 @@ export default function TicketConfirmation() {
       setError('')
       setEmail(normalizedEmail)
       setPhone(normalizedPhone)
-      const params: Record<string, string> = {}
-      if (normalizedEmail) params.email = normalizedEmail
-      if (normalizedPhone) params.phone = normalizedPhone
-      setSearchParams(params, { preventScrollReset: true })
+      saveConfirmationContact(checkoutRequestId, {
+        email: normalizedEmail || undefined,
+        phone: normalizedPhone || undefined,
+      })
       await loadDetails(normalizedEmail || undefined, normalizedPhone || undefined)
       setGatePrompt(false)
     } catch (err: any) {

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useParams, useNavigate, useLocation, useSearchParams } from 'react-router-dom'
+import { useParams, useNavigate, useLocation } from 'react-router-dom'
 import { getEquipmentHireById } from '../api/equipment'
 import { pollPaymentStatus } from '../api/payments'
 import { AlertCircle, CheckCircle, Clock, Package } from 'lucide-react'
@@ -7,12 +7,12 @@ import { pageRoot, cardSurface, inputField } from '../utils/themeClasses'
 import { MPESA_PHONE_ERROR, MPESA_PHONE_PLACEHOLDER, toKenyanMsisdn } from '../utils/phone'
 import { trackMetaPurchase } from '../utils/metaPixel'
 import GuestSignupCard from '../components/guest/GuestSignupCard'
+import { readConfirmationContact, saveConfirmationContact } from '../utils/authPrefill'
 
 export default function HireConfirmation() {
   const { id } = useParams()
   const navigate = useNavigate()
   const location = useLocation()
-  const [searchParams, setSearchParams] = useSearchParams()
   const state = (location.state || {}) as {
     equipmentName?: string
     hireDate?: string
@@ -21,9 +21,10 @@ export default function HireConfirmation() {
     phone?: string
     checkoutRequestId?: string
   }
-  const phoneFromUrl = searchParams.get('phone') || ''
-  const [phone, setPhone] = useState(phoneFromUrl || state.phone || '')
-  const [phonePrompt, setPhonePrompt] = useState(!phoneFromUrl && !state.phone)
+  const stored = readConfirmationContact(id)
+  const initialPhone = state.phone || stored.phone || ''
+  const [phone, setPhone] = useState(initialPhone)
+  const [phonePrompt, setPhonePrompt] = useState(!initialPhone)
   const [paymentStatus, setPaymentStatus] = useState<'pending' | 'paid'>('pending')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -89,7 +90,7 @@ export default function HireConfirmation() {
       setLoading(true)
       setError('')
       setPhone(normalized)
-      setSearchParams({ phone: normalized }, { preventScrollReset: true })
+      saveConfirmationContact(id, { phone: normalized })
       await fetchHire(normalized)
       setPhonePrompt(false)
     } catch (err: any) {

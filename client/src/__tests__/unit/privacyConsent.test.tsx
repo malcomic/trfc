@@ -83,12 +83,17 @@ describe('LinkedText', () => {
 })
 
 describe('RegisterForm consent boxes', () => {
-  const renderForm = () =>
-    render(
-      <MemoryRouter initialEntries={['/register?name=Jane&email=jane@example.com&phone=0712345678']}>
+  const renderForm = () => {
+    sessionStorage.setItem(
+      'trfc_auth_prefill',
+      JSON.stringify({ name: 'Jane', email: 'jane@example.com', phone: '0712345678' })
+    )
+    return render(
+      <MemoryRouter initialEntries={['/register']}>
         <RegisterForm />
       </MemoryRouter>
     )
+  }
 
   it('keeps the button off until Box 1 and the age box are ticked, with Box 2 unticked', async () => {
     renderForm()

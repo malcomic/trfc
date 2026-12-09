@@ -117,7 +117,7 @@ export async function sendTicketBatchEmail(reference: string): Promise<TicketEma
 
     const confirmationUrl = `${config.frontendUrl}/ticket-confirmation/${encodeURIComponent(
       reference
-    )}?email=${encodeURIComponent(email)}`
+    )}`
 
     const templateData = {
       userEmail: email,

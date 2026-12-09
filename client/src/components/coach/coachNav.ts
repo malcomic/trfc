@@ -1,4 +1,4 @@
-import { BookOpen, Inbox, LayoutGrid, Settings, Users, type LucideIcon } from 'lucide-react'
+import { BookOpen, Inbox, LayoutGrid, MessageSquare, Settings, Users, type LucideIcon } from 'lucide-react'
 
 export interface CoachNavItem {
   path: string
@@ -15,6 +15,7 @@ export const coachNavItems: CoachNavItem[] = [
   { path: '/dashboard/coach', label: 'Overview', icon: LayoutGrid },
   { path: '/dashboard/coach/programs', label: 'My programs', icon: BookOpen },
   { path: '/dashboard/coach/members', label: 'Members', icon: Users },
+  { path: '/dashboard/coach/groups', label: 'Groups', icon: MessageSquare },
   { path: '/dashboard/coach/inbox', label: 'Inbox', icon: Inbox },
   { path: '/dashboard/coach/profile', label: 'Settings', icon: Settings },
 ]
