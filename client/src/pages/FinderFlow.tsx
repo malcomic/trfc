@@ -14,6 +14,7 @@ import { initiateSTKPush } from '../api/payments'
 import { enrollProgram } from '../api/programs'
 import { joinErrorCode, joinErrorMessage } from '../utils/joinError'
 import { saveAuthPrefill } from '../utils/authPrefill'
+import { prefetchRegisterMetadata } from '../utils/authMetadataCache'
 import { trackMetaInitiateCheckout, trackMetaLead } from '../utils/metaPixel'
 import { ChoiceList, MultiChoiceList } from '../components/finder/ChoiceList'
 import DateOrSkip from '../components/finder/DateOrSkip'
@@ -200,6 +201,7 @@ export default function FinderFlow() {
 
   const abandonRef = useRef({ stepId, trackFunnel })
   abandonRef.current = { stepId, trackFunnel }
+  const redirectingToAuthRef = useRef(false)
 
   useEffect(() => {
     trackFunnel(stepId, 'view')
@@ -207,6 +209,7 @@ export default function FinderFlow() {
 
   useEffect(() => {
     const onHide = () => {
+      if (redirectingToAuthRef.current) return
       const { stepId: current, trackFunnel: track } = abandonRef.current
       if (current === 'Success') return
       track(current, 'abandon')
@@ -324,14 +327,13 @@ export default function FinderFlow() {
       if (authLoading) return false
       if (user) return true
 
+      redirectingToAuthRef.current = true
       const nextDraft: FinderDraft = {
         ...draft,
         stepId: resumeStep,
         updatedAt: new Date().toISOString(),
       }
-      setDraft(nextDraft)
       saveFinderDraft(nextDraft)
-      setHistory((h) => (h[h.length - 1] === resumeStep ? h : [...h, resumeStep]))
 
       const email = (answers.email || draft.identity?.email || '').trim()
       const phone = (answers.phone || draft.identity?.phone || '').trim()
@@ -352,6 +354,13 @@ export default function FinderFlow() {
       requireAuthForFinder('Checkout')
     }
   }, [stepId, user, authLoading, requireAuthForFinder])
+
+  // Warm registration form metadata once a logged-out user reaches Offer.
+  useEffect(() => {
+    if (stepId === 'Offer' && !authLoading && !user) {
+      prefetchRegisterMetadata()
+    }
+  }, [stepId, authLoading, user])
 
   // Lean lead capture once the member reaches Offer (finished onboarding, not paid yet).
   useEffect(() => {

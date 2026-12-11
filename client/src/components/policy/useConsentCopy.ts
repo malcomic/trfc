@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { getPolicy, getPublicPrivacySettings, type PolicySlug } from '../../api/policies'
+import type { PolicySlug } from '../../api/policies'
+import { getCachedPolicy, getCachedPrivacySettings } from '../../utils/authMetadataCache'
 
 export const DEFAULT_CONSENT_COPY = {
   box1: 'I agree to the Terms and to how TRFC uses my information, as set out in the Privacy and Confidentiality Terms.',
@@ -22,7 +23,7 @@ export function useConsentCopy(slug: PolicySlug = 'privacy-members'): ConsentCop
 
   useEffect(() => {
     let cancelled = false
-    Promise.allSettled([getPublicPrivacySettings(), getPolicy(slug)]).then(([settings, policy]) => {
+    Promise.allSettled([getCachedPrivacySettings(), getCachedPolicy(slug)]).then(([settings, policy]) => {
       if (cancelled) return
       const s = settings.status === 'fulfilled' ? settings.value : null
       setCopy({

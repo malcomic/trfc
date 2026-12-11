@@ -3,8 +3,9 @@ import { useForm } from 'react-hook-form'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { AlertCircle, ArrowRight, Check, Lock, Mail, MapPin, MessageCircle, Phone, User, Users } from 'lucide-react'
 import { completeGoogleSignup, registerUser } from '../../api/auth'
-import { getCaptainDirectory, getReferrer, type CaptainDirectoryEntry, type Referrer } from '../../api/captains'
-import { getZones, type Zone } from '../../api/zones'
+import { getReferrer, type CaptainDirectoryEntry, type Referrer } from '../../api/captains'
+import type { Zone } from '../../api/zones'
+import { getCachedCaptainDirectory, getCachedZones } from '../../utils/authMetadataCache'
 import {
   ANSWERS_PENDING_KEY,
   EMPTY_ANSWERS,
@@ -137,9 +138,11 @@ interface RegisterFormProps {
   googleSignup?: PendingGoogleSignup
   /** When set, wins over `?redirect=` (e.g. membership funnel stays on `/join`). */
   redirectTo?: string
+  /** Rendered without marketing sections above it (e.g. redirected from onboarding). */
+  compact?: boolean
 }
 
-export default function RegisterForm({ googleSignup, redirectTo: redirectOverride }: RegisterFormProps = {}) {
+export default function RegisterForm({ googleSignup, redirectTo: redirectOverride, compact = false }: RegisterFormProps = {}) {
   const [searchParams] = useSearchParams()
   const initialPrefill = readPrefill()
   const {
@@ -191,14 +194,14 @@ export default function RegisterForm({ googleSignup, redirectTo: redirectOverrid
           if (error?.response?.status === 404) clearReferral()
         })
     }
-    getCaptainDirectory()
+    getCachedCaptainDirectory()
       .then((list) => {
         if (!cancelled) setCaptains(Array.isArray(list) ? list : [])
       })
       .catch(() => {
         if (!cancelled) setCaptains([])
       })
-    getZones()
+    getCachedZones()
       .then((list) => {
         if (!cancelled) setZones(Array.isArray(list) ? list : [])
       })
@@ -209,9 +212,9 @@ export default function RegisterForm({ googleSignup, redirectTo: redirectOverrid
   }, [])
 
   useEffect(() => {
-    if (!isPrefilled) return
+    if (!isPrefilled || compact) return
     document.getElementById(SIGNUP_ANCHOR)?.scrollIntoView({ block: 'start' })
-  }, [isPrefilled])
+  }, [isPrefilled, compact])
 
   const phoneValue = watch('phone', '')
   const passwordValue = watch('password', '')
@@ -273,7 +276,7 @@ export default function RegisterForm({ googleSignup, redirectTo: redirectOverrid
   const isSignup = authMode === 'new' || !!googleSignup
 
   return (
-    <section id={SIGNUP_ANCHOR} className="px-6 md:px-10 py-20 scroll-mt-20">
+    <section id={SIGNUP_ANCHOR} className={`px-6 md:px-10 ${compact ? 'py-10 md:py-14' : 'py-20'} scroll-mt-20`}>
       <div className="max-w-xl mx-auto flex flex-col gap-6">
         <div className="flex flex-col gap-2">
           <h2 className="font-bebas text-4xl md:text-5xl tracking-tight text-accent light:text-accent-light m-0">

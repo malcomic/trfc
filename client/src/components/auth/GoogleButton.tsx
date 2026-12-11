@@ -1,4 +1,4 @@
-import { GoogleLogin, GoogleOAuthProvider } from '@react-oauth/google'
+import { GoogleLogin } from '@react-oauth/google'
 import { googleClientId } from '../../config/site'
 import { useTheme } from '../../context/ThemeContext'
 
@@ -16,21 +16,19 @@ export default function GoogleButton({ onCredential, onError, text = 'continue_w
   if (!isGoogleEnabled) return null
 
   return (
-    <GoogleOAuthProvider clientId={googleClientId}>
-      <div className="flex justify-center">
-        <GoogleLogin
-          onSuccess={(response) => {
-            if (response.credential) onCredential(response.credential)
-            else onError?.()
-          }}
-          onError={() => onError?.()}
-          text={text}
-          theme={theme === 'dark' ? 'filled_black' : 'outline'}
-          shape="rectangular"
-          size="large"
-          width={width}
-        />
-      </div>
-    </GoogleOAuthProvider>
+    <div className="flex justify-center">
+      <GoogleLogin
+        onSuccess={(response) => {
+          if (response.credential) onCredential(response.credential)
+          else onError?.()
+        }}
+        onError={() => onError?.()}
+        text={text}
+        theme={theme === 'dark' ? 'filled_black' : 'outline'}
+        shape="rectangular"
+        size="large"
+        width={width}
+      />
+    </div>
   )
 }
