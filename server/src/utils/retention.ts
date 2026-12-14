@@ -78,6 +78,9 @@ export async function anonymiseUser(userId: string): Promise<void> {
       'DELETE FROM program_freezes WHERE user_id = $1',
       'DELETE FROM member_activity_days WHERE user_id = $1',
       'DELETE FROM coach_pain_flags WHERE participant_id = $1',
+      'DELETE FROM coach_sunday_attendance WHERE participant_id = $1',
+      'DELETE FROM coach_session_attendance WHERE participant_id = $1',
+      'UPDATE coach_commissions SET member_id = NULL WHERE member_id = $1',
       // Deleting the thread also deletes its messages, welcome and pain-flag notices included.
       'DELETE FROM coach_conversations WHERE participant_id = $1',
       "DELETE FROM coach_win_replies WHERE win_key LIKE '%:' || $1::text || '%'",

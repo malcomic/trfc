@@ -18,6 +18,7 @@ import {
 } from './programBatches.js'
 import { getPublishedContent } from './programCatalog.js'
 import { batchProgressState, currentWeekFrom } from './programProgress.js'
+import { loadSundayQuietBoostKeys } from './sundayCheckin.js'
 
 export interface RosterMember {
   userId: string
@@ -72,6 +73,8 @@ const key = (programId: string, userId: string) => `${programId}:${userId}`
 export async function loadRoster(programIds: string[], now: Date = new Date()): Promise<RosterMember[]> {
   if (programIds.length === 0) return []
   const today = nairobiToday(now)
+
+  const sundayQuietKeys = await loadSundayQuietBoostKeys(programIds, today)
 
   const [enrollments, checkins, sessions, messages, painFlags] = await Promise.all([
     query(
@@ -225,9 +228,10 @@ export async function loadRoster(programIds: string[], now: Date = new Date()): 
       doneKeys,
     })
     const openPainFlag = openPain.has(k)
+    const quiet = result.quiet || sundayQuietKeys.has(k)
     const flags = computeFlags({
       stage: result.stage,
-      quiet: result.quiet,
+      quiet,
       expectedWeek,
       currentWeek,
       weeks,
@@ -249,7 +253,7 @@ export async function loadRoster(programIds: string[], now: Date = new Date()): 
       freeze,
       frozenUntil: state.frozenUntil,
       stage: result.stage,
-      quiet: result.quiet,
+      quiet,
       daysSinceActivity: result.daysSinceActivity,
       lastActivityAt,
       lastCheckinAt: checkin?.last ?? null,

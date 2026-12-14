@@ -101,6 +101,9 @@ import CoachPrograms from './pages/coach/CoachPrograms'
 import CoachProgramDetailPage from './pages/coach/CoachProgramDetail'
 import CoachParticipantPage from './pages/coach/CoachParticipant'
 import CoachGroupsPage from './pages/coach/CoachGroups'
+import CoachSchedule from './pages/coach/CoachSchedule'
+import CoachWeek from './pages/coach/CoachWeek'
+import CoachPay from './pages/coach/CoachPay'
 import CoachProfile from './pages/coach/CoachProfile'
 import AdminPolicies from './pages/admin/AdminPolicies'
 import AdminPrivacySettings from './pages/admin/AdminPrivacySettings'
@@ -262,6 +265,9 @@ const router = createBrowserRouter(
           <Route path="members" element={<CoachMembers />} />
           <Route path="members/:slug/:userId" element={<CoachParticipantPage />} />
           <Route path="groups" element={<CoachGroupsPage />} />
+          <Route path="schedule" element={<CoachSchedule />} />
+          <Route path="week" element={<CoachWeek />} />
+          <Route path="pay" element={<CoachPay />} />
           <Route path="groups/:groupId" element={<CoachGroupsPage />} />
           <Route path="inbox" element={<CoachInbox />} />
           <Route path="profile" element={<CoachProfile />} />

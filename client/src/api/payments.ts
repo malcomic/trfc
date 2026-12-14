@@ -120,10 +120,11 @@ export async function pollPaymentStatus(
       try {
         const status = await checkPaymentStatus(checkoutRequestId)
 
+        // Success only on ResultCode 0 / payment_status paid — never ResponseCode.
         if (
+          status.payment_status === 'paid' ||
           status.ResultCode === '0' ||
-          status.ResultCode === 0 ||
-          status.payment_status === 'paid'
+          status.ResultCode === 0
         ) {
           clearInterval(interval)
           resolve(status)

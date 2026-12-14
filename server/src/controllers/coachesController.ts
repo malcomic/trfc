@@ -15,9 +15,17 @@ import { computeTags, MEMBER_TAG_LABELS } from '../utils/memberTags.js'
 import { phaseWarning } from '../utils/phaseWarning.js'
 import { listPainFlagsForMember } from '../utils/painFlags.js'
 import { nairobiToday } from '../utils/nairobiDate.js'
-import { listProgramBatches, type BatchInfo } from '../utils/programBatches.js'
+import {
+  dateOpenWeek,
+  listProgramBatches,
+  nextWeekOpensOn,
+  type BatchInfo,
+} from '../utils/programBatches.js'
 import { getPublishedContent } from '../utils/programCatalog.js'
 import { loadProgress } from '../utils/programProgress.js'
+import { ensureProgramGroups } from '../utils/coachGroups.js'
+import { getProgramNote } from '../utils/programReports.js'
+import { ensureSundayOccurrence, getSundaySettings } from '../utils/sundayCheckin.js'
 
 function coachId(req: Request): string {
   return req.user!.id
@@ -76,19 +84,35 @@ export async function listMyPrograms(req: Request, res: Response) {
       [id]
     )
     const programIds = result.rows.map((r) => r.id as string)
-    const places = placesFromRoster(await loadRoster(programIds))
+    const roster = await loadRoster(programIds)
+    const places = placesFromRoster(roster)
     const today = nairobiToday()
     const batchesByProgram = new Map<string, BatchInfo[]>()
     for (const programId of programIds) {
       batchesByProgram.set(programId, (await listProgramBatches(programId)).filter((b) => b.status === 'scheduled'))
     }
-    const pick = (b: BatchInfo | undefined) =>
-      b ? { id: b.id, name: b.name, startDate: b.startDate, enrolClosesOn: b.enrolClosesOn, graduationDate: b.graduationDate } : null
+    const pick = (b: BatchInfo | undefined) => {
+      if (!b) return null
+      const openWeek = dateOpenWeek(b.weekOpens, today)
+      return {
+        id: b.id,
+        name: b.name,
+        startDate: b.startDate,
+        enrolClosesOn: b.enrolClosesOn,
+        graduationDate: b.graduationDate,
+        openWeek,
+        nextWeekOpensOn: nextWeekOpensOn(b.weekOpens, today),
+        weekOpens: b.weekOpens,
+      }
+    }
     res.json({
       places: { used: places.used, limit: places.limit },
       programs: result.rows.map((r) => {
         const batches = batchesByProgram.get(r.id) ?? []
         const started = batches.filter((b) => b.startDate <= today)
+        const currentBatch = started[started.length - 1]
+        const programRoster = roster.filter((m) => m.programId === r.id)
+        const counts = summarizeRoster(programRoster)
         return {
           id: r.id,
           slug: r.slug,
@@ -97,7 +121,8 @@ export async function listMyPrograms(req: Request, res: Response) {
           assignedAt: r.assigned_at,
           enrolledCount: r.enrolled_count,
           placesUsed: places.byProgram[r.id] ?? 0,
-          currentBatch: pick(started[started.length - 1]),
+          counts: { byGender: counts.byGender, quiet: counts.quiet, byStage: counts.byStage },
+          currentBatch: pick(currentBatch),
           nextBatch: pick(batches.find((b) => b.startDate > today)),
         }
       }),
@@ -143,6 +168,43 @@ export async function getMyProgram(req: Request, res: Response) {
       ...engagementPayload(m.engagement, m.lastActivityAt ?? m.enrolledAt),
     }))
     const counts = summarizeRoster(roster)
+    const today = nairobiToday()
+    const batches = (await listProgramBatches(program.id)).filter((b) => b.status === 'scheduled')
+    const started = batches.filter((b) => b.startDate <= today)
+    const currentBatch = started[started.length - 1]
+    const nextBatch = batches.find((b) => b.startDate > today)
+    const batchSummary = (b: BatchInfo | undefined) => {
+      if (!b) return null
+      const openWeek = dateOpenWeek(b.weekOpens, today)
+      return {
+        id: b.id,
+        name: b.name,
+        startDate: b.startDate,
+        enrolClosesOn: b.enrolClosesOn,
+        graduationDate: b.graduationDate,
+        openWeek,
+        nextWeekOpensOn: nextWeekOpensOn(b.weekOpens, today),
+        weekOpens: b.weekOpens,
+      }
+    }
+
+    await ensureProgramGroups(program.id)
+    const groupRows = await query(
+      `SELECT id, gender FROM coach_groups WHERE program_id = $1 AND archived_at IS NULL ORDER BY gender`,
+      [program.id]
+    )
+    const [note, sundaySettings, nextSunday] = await Promise.all([
+      getProgramNote(coach, program.id),
+      getSundaySettings(program.id),
+      ensureSundayOccurrence(program.id),
+    ])
+
+    const weeksPreview =
+      content?.weeks?.map((w, i) => ({
+        week: i + 1,
+        title: w.title || `Week ${i + 1}`,
+        dayCount: Array.isArray(w.days) ? w.days.length : 0,
+      })) ?? []
 
     res.json({
       id: program.id,
@@ -156,6 +218,16 @@ export async function getMyProgram(req: Request, res: Response) {
       enrolledCount: participants.length,
       counts: { byStage: counts.byStage, byGender: counts.byGender, quiet: counts.quiet },
       places: { used: places.used, limit: places.limit, inThisProgram: places.byProgram[program.id] ?? 0 },
+      currentBatch: batchSummary(currentBatch),
+      nextBatch: batchSummary(nextBatch),
+      groups: groupRows.rows.map((g) => ({ id: g.id as string, gender: g.gender as string })),
+      weeksPreview,
+      note: { body: note.body, updatedAt: note.updatedAt },
+      sunday: {
+        zoomLinkSet: Boolean(sundaySettings.zoomLink),
+        enabled: sundaySettings.enabled,
+        nextOccurrence: nextSunday,
+      },
       participants,
     })
   } catch (error) {

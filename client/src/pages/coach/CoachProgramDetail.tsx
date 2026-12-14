@@ -5,6 +5,8 @@ import {
   GENDER_LABELS,
   STAGE_LABELS,
   getCoachProgram,
+  putProgramNote,
+  reportProgramProblem,
   type CoachProgramDetail,
   type CoachRosterParticipant,
   type MemberGender,
@@ -82,12 +84,21 @@ export default function CoachProgramDetailPage() {
   const [query, setQuery] = useState('')
   const [stageFilter, setStageFilter] = useState<StageFilter>('all')
   const [genderFilter, setGenderFilter] = useState<GenderFilter>('all')
+  const [noteBody, setNoteBody] = useState('')
+  const [noteStatus, setNoteStatus] = useState('')
+  const [reportOpen, setReportOpen] = useState(false)
+  const [reportNote, setReportNote] = useState('')
+  const [reportStatus, setReportStatus] = useState('')
 
   useEffect(() => {
     let cancelled = false
     setLoading(true)
     getCoachProgram(slug)
-      .then((row) => !cancelled && setData(row))
+      .then((row) => {
+        if (cancelled) return
+        setData(row)
+        setNoteBody(row.note?.body ?? '')
+      })
       .catch((err) => {
         if (cancelled) return
         setError(err.response?.data?.error || 'Could not load this program.')
@@ -114,6 +125,38 @@ export default function CoachProgramDetailPage() {
     return rows
   }, [data, query, stageFilter, genderFilter])
 
+  async function saveNote() {
+    if (!data) return
+    setNoteStatus('Saving…')
+    try {
+      const saved = await putProgramNote(data.slug, noteBody)
+      setNoteBody(saved.body)
+      setNoteStatus('Saved')
+    } catch {
+      setNoteStatus('Could not save')
+    }
+  }
+
+  async function submitReport() {
+    if (!data) return
+    setReportStatus('Sending…')
+    try {
+      await reportProgramProblem(data.slug, reportNote)
+      setReportStatus('Sent to admin')
+      setReportNote('')
+      setTimeout(() => {
+        setReportOpen(false)
+        setReportStatus('')
+      }, 1200)
+    } catch (err: unknown) {
+      const msg =
+        err && typeof err === 'object' && 'response' in err
+          ? (err as { response?: { data?: { error?: string } } }).response?.data?.error
+          : undefined
+      setReportStatus(msg || 'Could not send')
+    }
+  }
+
   if (loading) {
     return (
       <div className="flex items-center gap-2 text-fog light:text-fog-light font-barlow">
@@ -134,6 +177,8 @@ export default function CoachProgramDetailPage() {
   }
 
   const { counts, places } = data
+  const batch = data.currentBatch
+  const next = data.nextBatch
 
   return (
     <div className="space-y-8">
@@ -166,14 +211,140 @@ export default function CoachProgramDetailPage() {
               : ''}
           </p>
         )}
-        {data.objectives.length > 0 && (
-          <ul className="mt-4 pl-5 font-barlow text-sm text-fog light:text-fog-light space-y-1">
-            {data.objectives.slice(0, 5).map((item) => (
-              <li key={item}>{item}</li>
+      </div>
+
+      <section className="space-y-2">
+        <h2 className="m-0 font-bebas text-2xl text-chalk light:text-chalk-light">Batches</h2>
+        <p className="m-0 font-barlow text-sm text-fog light:text-fog-light">
+          {batch ? (
+            <>
+              Current: <strong className="text-chalk light:text-chalk-light">{batch.name}</strong>
+              {batch.openWeek ? ` · week ${batch.openWeek} open` : ''}
+              {batch.nextWeekOpensOn ? ` · next week opens ${formatShortDay(batch.nextWeekOpensOn)}` : ''}
+              {batch.graduationDate ? ` · graduation ${formatShortDay(batch.graduationDate)}` : ''}
+            </>
+          ) : (
+            'No current batch running.'
+          )}
+        </p>
+        {next && (
+          <p className="m-0 font-barlow text-sm text-fog light:text-fog-light">
+            Next: <strong className="text-chalk light:text-chalk-light">{next.name}</strong> starts{' '}
+            {formatShortDay(next.startDate)}
+            {next.enrolClosesOn ? ` · enrolment closes ${formatShortDay(next.enrolClosesOn)}` : ''}
+          </p>
+        )}
+      </section>
+
+      <section className="space-y-2">
+        <h2 className="m-0 font-bebas text-2xl text-chalk light:text-chalk-light">Groups &amp; schedule</h2>
+        <div className="flex flex-wrap gap-3 font-barlow text-sm">
+          {(data.groups ?? []).map((g) => (
+            <Link
+              key={g.id}
+              to={`/dashboard/coach/groups?group=${g.id}`}
+              className="text-accent light:text-accent-light no-underline"
+            >
+              {g.gender === 'woman' ? 'Women' : 'Men'} group chat
+            </Link>
+          ))}
+          <Link
+            to={`/dashboard/coach/schedule?program=${encodeURIComponent(data.slug)}`}
+            className="text-accent light:text-accent-light no-underline"
+          >
+            Sunday check-in
+            {data.sunday?.nextOccurrence
+              ? ` · ${formatShortDay(data.sunday.nextOccurrence.callDate)}`
+              : data.sunday?.zoomLinkSet
+                ? ''
+                : ' · set Zoom link'}
+          </Link>
+        </div>
+      </section>
+
+      {data.weeksPreview && data.weeksPreview.length > 0 && (
+        <section className="space-y-2">
+          <h2 className="m-0 font-bebas text-2xl text-chalk light:text-chalk-light">Week content</h2>
+          <p className="m-0 font-barlow text-sm text-fog light:text-fog-light">
+            What members see, read only.
+          </p>
+          <ul className="m-0 p-0 list-none divide-y divide-white/10 light:divide-black/10 border border-white/10 light:border-black/10">
+            {data.weeksPreview.map((w) => (
+              <li key={w.week} className="px-4 py-3 font-barlow text-sm text-chalk light:text-chalk-light">
+                Week {w.week}: {w.title}
+                <span className="text-fog light:text-fog-light"> · {w.dayCount} days</span>
+              </li>
             ))}
           </ul>
-        )}
-      </div>
+        </section>
+      )}
+
+      <section className="space-y-3">
+        <h2 className="m-0 font-bebas text-2xl text-chalk light:text-chalk-light">Private notes</h2>
+        <p className="m-0 font-barlow text-sm text-fog light:text-fog-light">
+          Only you see these. Not shared with members or other coaches.
+        </p>
+        <textarea
+          value={noteBody}
+          onChange={(e) => setNoteBody(e.target.value)}
+          rows={4}
+          className="w-full px-3 py-2 bg-ash light:bg-smoke-light border border-white/10 light:border-black/10 text-chalk light:text-chalk-light font-barlow text-sm outline-none focus:border-accent/50"
+          placeholder="Notes about this program…"
+        />
+        <div className="flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            onClick={() => void saveNote()}
+            className="min-h-[44px] px-4 font-barlow-condensed font-bold text-xs tracking-widest uppercase bg-accent text-ink light:bg-accent-light"
+          >
+            Save notes
+          </button>
+          <button
+            type="button"
+            onClick={() => setReportOpen(true)}
+            className="min-h-[44px] px-4 font-barlow-condensed font-bold text-xs tracking-widest uppercase border border-white/20 light:border-black/20 text-chalk light:text-chalk-light"
+          >
+            Report a problem
+          </button>
+          {noteStatus && <span className="font-barlow text-sm text-fog light:text-fog-light">{noteStatus}</span>}
+        </div>
+      </section>
+
+      {reportOpen && (
+        <section className="space-y-3 border border-white/10 light:border-black/10 p-4">
+          <h3 className="m-0 font-bebas text-xl text-chalk light:text-chalk-light">Report a problem</h3>
+          <p className="m-0 font-barlow text-sm text-fog light:text-fog-light">
+            Sends a notice to admin. Your note is stored for follow-up.
+          </p>
+          <textarea
+            value={reportNote}
+            onChange={(e) => setReportNote(e.target.value)}
+            rows={3}
+            className="w-full px-3 py-2 bg-ash light:bg-smoke-light border border-white/10 light:border-black/10 text-chalk light:text-chalk-light font-barlow text-sm outline-none focus:border-accent/50"
+            placeholder="What is wrong?"
+          />
+          <div className="flex flex-wrap gap-3">
+            <button
+              type="button"
+              onClick={() => void submitReport()}
+              className="min-h-[44px] px-4 font-barlow-condensed font-bold text-xs tracking-widest uppercase bg-accent text-ink light:bg-accent-light"
+            >
+              Send to admin
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setReportOpen(false)
+                setReportStatus('')
+              }}
+              className="min-h-[44px] px-4 font-barlow text-sm text-fog light:text-fog-light"
+            >
+              Cancel
+            </button>
+            {reportStatus && <span className="font-barlow text-sm text-fog light:text-fog-light">{reportStatus}</span>}
+          </div>
+        </section>
+      )}
 
       <section className="space-y-4">
         <div className="flex flex-col gap-3">

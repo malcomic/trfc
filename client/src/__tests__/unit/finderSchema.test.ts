@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { nextStep, phaseProgress } from '../../content/finder/schema'
+import { isFinderStepDisabled, nextStep, phaseProgress } from '../../content/finder/schema'
 import type { FinderAnswers } from '../../content/finder/types'
 
 describe('phaseProgress', () => {
@@ -10,11 +10,11 @@ describe('phaseProgress', () => {
     expect(phaseProgress('NameMsg')).toBeCloseTo(1 / 3, 5)
   })
 
-  it('advances through Your Goal then Your Plan', () => {
+  it('advances through Your Goal then lean Your Plan', () => {
     expect(phaseProgress('Photo')).toBeGreaterThan(1 / 3)
     expect(phaseProgress('Chart')).toBeCloseTo(2 / 3, 5)
-    expect(phaseProgress('L1')).toBeGreaterThan(2 / 3)
-    expect(phaseProgress('Building')).toBeGreaterThan(phaseProgress('L1'))
+    expect(phaseProgress('L7')).toBeGreaterThan(2 / 3)
+    expect(phaseProgress('Building')).toBeGreaterThan(phaseProgress('L7'))
     expect(phaseProgress('Building')).toBeLessThan(1)
   })
 
@@ -25,7 +25,7 @@ describe('phaseProgress', () => {
   })
 })
 
-describe('finder nextStep', () => {
+describe('finder nextStep lean path', () => {
   it('routes running goals through Race then R1', () => {
     const answers: FinderAnswers = { goal: 'start_running' }
     expect(nextStep('Goal', answers)).toBe('Race')
@@ -38,18 +38,28 @@ describe('finder nextStep', () => {
     expect(nextStep('H5', answers)).toBe('FatAreas')
   })
 
-  it('routes fat loss through Photo and L8 only for home/mix', () => {
+  it('routes fat loss through Photo then Chart to L7 and Testimonial2', () => {
     const answers: FinderAnswers = { goal: 'lose_fat', sex: 'women', trainWhere: 'gym' }
     expect(nextStep('NameMsg', answers)).toBe('Photo')
-    expect(nextStep('L7', answers)).toBe('L9')
-    expect(nextStep('L7', { ...answers, trainWhere: 'home' })).toBe('L8')
+    expect(nextStep('Chart', answers)).toBe('L7')
+    expect(nextStep('L7', answers)).toBe('Testimonial2')
+    expect(nextStep('L7', { ...answers, trainWhere: 'home' })).toBe('Testimonial2')
   })
 
-  it('branches women through Children and Building2', () => {
-    const answers: FinderAnswers = { sex: 'women', withSomeone: 'yes' }
-    expect(nextStep('L13', answers)).toBe('Children')
-    expect(nextStep('Building', answers)).toBe('Building2')
+  it('routes Testimonial2 through Children for women, else Building', () => {
+    expect(nextStep('Testimonial2', { sex: 'women' })).toBe('Children')
+    expect(nextStep('Children', { sex: 'women' })).toBe('Building')
+    expect(nextStep('Testimonial2', { sex: 'men' })).toBe('Building')
+    expect(nextStep('Building', { sex: 'women' })).toBe('Building2')
     expect(nextStep('Building', { sex: 'men' })).toBe('Building4')
+  })
+
+  it('skips disabled lifestyle steps when walking from L1', () => {
+    expect(isFinderStepDisabled('L1')).toBe(true)
+    expect(nextStep('L1', {})).toBe('L7')
+    expect(isFinderStepDisabled('S3')).toBe(true)
+    expect(nextStep('L13', { sex: 'men' })).toBe('Building')
+    expect(nextStep('L13', { sex: 'women' })).toBe('Children')
   })
 
   it('routes Result to Offer to Checkout, then terminal pay steps', () => {

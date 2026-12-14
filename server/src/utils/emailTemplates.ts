@@ -1711,6 +1711,122 @@ export function buildPainFlagNoticeText(data: PainFlagNoticeData): string {
   ].join('\n\n')
 }
 
+/** Report a problem: names coach and program only. The coach's note stays in the database. */
+export interface ProgramReportNoticeData {
+  coachName: string
+  programName: string
+}
+
+export const PROGRAM_REPORT_NOTICE_SUBJECT = 'A coach reported a problem with a program'
+
+export function buildProgramReportNoticeHTML(data: ProgramReportNoticeData): string {
+  return accountEmailShell(
+    PROGRAM_REPORT_NOTICE_SUBJECT,
+    'Program problem report',
+    `
+      ${paragraph(
+        `<strong>${escapeHtml(data.coachName)}</strong> reported a problem with <strong>${escapeHtml(data.programName)}</strong>. Please follow up with them.`
+      )}
+      ${paragraph('The coach note is saved on the server for admin follow-up.')}`
+  )
+}
+
+export function buildProgramReportNoticeText(data: ProgramReportNoticeData): string {
+  return [
+    `${data.coachName} reported a problem with ${data.programName}. Please follow up with them.`,
+    'The coach note is saved on the server for admin follow-up.',
+    footerText(),
+  ].join('\n\n')
+}
+
+export interface SundayCheckinReminderEmailData {
+  memberName: string
+  programName: string
+  callWhen: string
+  zoomLink: string
+  programUrl: string
+  stage: 'saturday_eve' | 'hour_before'
+}
+
+export function sundayCheckinReminderSubject(stage: 'saturday_eve' | 'hour_before'): string {
+  return stage === 'saturday_eve'
+    ? 'Sunday check-in tomorrow at 8 pm'
+    : 'Sunday check-in starts in one hour'
+}
+
+export function buildSundayCheckinReminderHTML(data: SundayCheckinReminderEmailData): string {
+  const lead =
+    data.stage === 'saturday_eve'
+      ? `Reminder: your <strong>${escapeHtml(data.programName)}</strong> Sunday check-in is tomorrow at ${escapeHtml(data.callWhen)}.`
+      : `Your <strong>${escapeHtml(data.programName)}</strong> Sunday check-in starts in one hour (${escapeHtml(data.callWhen)}).`
+  return accountEmailShell(
+    sundayCheckinReminderSubject(data.stage),
+    'Sunday check-in',
+    `
+      ${paragraph(escapeHtml(greeting(data.memberName)))}
+      ${paragraph(lead)}
+      ${paragraph('Join on Zoom with the button below, or open your program for the agenda.')}
+      ${actionButton('JOIN ZOOM', data.zoomLink)}
+      ${actionButton('OPEN PROGRAM', data.programUrl)}`
+  )
+}
+
+export function buildSundayCheckinReminderText(data: SundayCheckinReminderEmailData): string {
+  const lead =
+    data.stage === 'saturday_eve'
+      ? `Reminder: your ${data.programName} Sunday check-in is tomorrow at ${data.callWhen}.`
+      : `Your ${data.programName} Sunday check-in starts in one hour (${data.callWhen}).`
+  return [
+    greeting(data.memberName),
+    lead,
+    `Join on Zoom: ${data.zoomLink}`,
+    `Open program: ${data.programUrl}`,
+    footerText(),
+  ].join('\n\n')
+}
+
+export interface SundayRecapEmailData {
+  memberName: string
+  programName: string
+  message: string
+  recordingUrl: string | null
+  programUrl: string
+}
+
+export const SUNDAY_RECAP_SUBJECT = 'Sunday check-in recap'
+
+export function buildSundayRecapHTML(data: SundayRecapEmailData): string {
+  return accountEmailShell(
+    SUNDAY_RECAP_SUBJECT,
+    'You missed the live call',
+    `
+      ${paragraph(escapeHtml(greeting(data.memberName)))}
+      ${paragraph(
+        `Here is a short recap from your <strong>${escapeHtml(data.programName)}</strong> Sunday check-in.`
+      )}
+      ${paragraph(escapeHtml(data.message))}
+      ${
+        data.recordingUrl
+          ? `${paragraph('Watch the recording when you can.')}${actionButton('WATCH RECORDING', data.recordingUrl)}`
+          : ''
+      }
+      ${actionButton('OPEN PROGRAM', data.programUrl)}`
+  )
+}
+
+export function buildSundayRecapText(data: SundayRecapEmailData): string {
+  return [
+    greeting(data.memberName),
+    `Here is a short recap from your ${data.programName} Sunday check-in.`,
+    data.message,
+    data.recordingUrl ? `Watch the recording: ${data.recordingUrl}` : '',
+    `Open program: ${data.programUrl}`,
+    footerText(),
+  ]
+    .filter(Boolean)
+    .join('\n\n')
+}
+
 export interface CoachInvitationEmailData {
   fullName: string
   email: string

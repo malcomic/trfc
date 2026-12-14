@@ -87,7 +87,7 @@ import {
   stepTitle,
 } from '../content/finder/questions'
 import { matchFinder } from '../content/finder/match'
-import { nextStep } from '../content/finder/schema'
+import { isFinderStepDisabled, nextStep } from '../content/finder/schema'
 import {
   clearFinderDraft,
   emptyDraft,
@@ -95,6 +95,14 @@ import {
   saveFinderDraft,
 } from '../content/finder/storage'
 import type { FinderAnswers, FinderDraft, FinderStepId } from '../content/finder/types'
+
+/** Move drafts stuck on disabled lifestyle/social steps onto the lean path. */
+function escapeDisabledFinderStep(draft: FinderDraft): FinderDraft {
+  if (!isFinderStepDisabled(draft.stepId)) return draft
+  const next = nextStep(draft.stepId, draft.answers)
+  if (!next || next === draft.stepId) return draft
+  return { ...draft, stepId: next, updatedAt: new Date().toISOString() }
+}
 import { formatKsh, type CatalogProgram } from '../content/programs'
 import { getProgramCatalog } from '../api/programCatalog'
 import { useAuth } from '../context/AuthContext'
@@ -105,10 +113,12 @@ const inputClass =
 export default function FinderFlow() {
   const navigate = useNavigate()
   const { user, isLoading: authLoading } = useAuth()
-  const [draft, setDraft] = useState<FinderDraft>(() => loadFinderDraft() ?? emptyDraft())
+  const [draft, setDraft] = useState<FinderDraft>(() =>
+    escapeDisabledFinderStep(loadFinderDraft() ?? emptyDraft())
+  )
   const [, setHistory] = useState<FinderStepId[]>(() => {
-    const d = loadFinderDraft()
-    return d ? (['Main', d.stepId].filter((v, i, a) => a.indexOf(v) === i) as FinderStepId[]) : ['Main']
+    const d = escapeDisabledFinderStep(loadFinderDraft() ?? emptyDraft())
+    return (['Main', d.stepId].filter((v, i, a) => a.indexOf(v) === i) as FinderStepId[])
   })
   const [bodyImages, setBodyImages] = useState<SiteImages>({})
   const [buildingDone, setBuildingDone] = useState(false)
@@ -206,6 +216,12 @@ export default function FinderFlow() {
   useEffect(() => {
     trackFunnel(stepId, 'view')
   }, [stepId, trackFunnel])
+
+  // Resume / race: never leave the user on a disabled lifestyle/social step.
+  useEffect(() => {
+    if (!isFinderStepDisabled(stepId)) return
+    setDraft((prev) => escapeDisabledFinderStep(prev))
+  }, [stepId])
 
   useEffect(() => {
     const onHide = () => {
@@ -887,7 +903,9 @@ export default function FinderFlow() {
       case 'Result':
         return <FinderResultTimeline slides={resolveResultSlides(sex, bodyImages)} goalWindow={goalWindow} />
       case 'Offer':
-        return match ? <FinderOffer program={match.program} elite={match.elite} /> : null
+        return match ? (
+          <FinderOffer program={match.program} elite={match.elite} name={answers.name} />
+        ) : null
       case 'Checkout':
         return match ? (
           <FinderCheckout
@@ -926,12 +944,14 @@ export default function FinderFlow() {
           <FinderPaySuccess
             program={match.program}
             amount={checkoutSession.amount}
+            name={answers.name}
             onInvite={openInviteFromSuccess}
           />
         ) : match ? (
           <FinderPaySuccess
             program={match.program}
             amount={Number(match.program.page.price ?? 0)}
+            name={answers.name}
             onInvite={openInviteFromSuccess}
           />
         ) : null
@@ -965,9 +985,7 @@ export default function FinderFlow() {
             : stepId === 'Result'
               ? 'See my program'
               : stepId === 'Offer'
-                ? match
-                  ? `Join ${match.program.name}`
-                  : 'Join'
+                ? 'Continue to payment'
                 : stepId === 'Checkout'
                   ? busy
                     ? 'Sending…'
@@ -985,7 +1003,8 @@ export default function FinderFlow() {
     stepId === 'Truth' ||
     isMessageStep(stepId) ||
     stepId === 'Testimonial' ||
-    stepId === 'Testimonial2'
+    stepId === 'Testimonial2' ||
+    stepId === 'Offer'
   // The first screen carries its own button on the hero image.
   const hideContinue = stepId === 'Main' || stepId === 'MpesaWaiting' || stepId === 'Failed'
   const highlightWord =

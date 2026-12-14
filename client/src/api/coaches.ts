@@ -88,6 +88,10 @@ export interface CoachBatchRef {
   name: string
   startDate: string
   graduationDate: string | null
+  enrolClosesOn?: string
+  openWeek?: number | null
+  nextWeekOpensOn?: string | null
+  weekOpens?: string[]
 }
 
 export interface CoachPlaces {
@@ -132,6 +136,11 @@ export interface CoachProgramSummary {
   enrolledCount: number
   /** Places this program uses out of the coach's limit. */
   placesUsed?: number
+  counts?: {
+    byGender: { woman: number; man: number; unknown: number }
+    quiet: number
+    byStage?: Record<MemberStage, number>
+  }
   currentBatch?: (CoachBatchRef & { enrolClosesOn: string }) | null
   nextBatch?: (CoachBatchRef & { enrolClosesOn: string }) | null
 }
@@ -181,6 +190,16 @@ export interface CoachProgramDetail {
     quiet: number
   }
   places?: CoachPlaces & { inThisProgram: number }
+  currentBatch?: CoachBatchRef | null
+  nextBatch?: CoachBatchRef | null
+  groups?: Array<{ id: string; gender: string }>
+  weeksPreview?: Array<{ week: number; title: string; dayCount: number }>
+  note?: { body: string; updatedAt: string }
+  sunday?: {
+    zoomLinkSet: boolean
+    enabled: boolean
+    nextOccurrence: SundayOccurrence | null
+  }
   participants: CoachRosterParticipant[]
 }
 
@@ -718,4 +737,276 @@ export interface CoachMemberProgress {
 /** Weigh-ins and photos, read only. Photo links expire within minutes. */
 export async function getCoachMemberProgress(program: string, userId: string): Promise<CoachMemberProgress> {
   return (await api.get<CoachMemberProgress>(`${participantPath(program, userId)}/progress`)).data
+}
+
+// ---------- Schedule: Sunday check-in, availability, sessions ----------
+
+export type SundayAttendanceStatus = 'joined_live' | 'watched_recording' | 'missed'
+export type SessionKind = 'qa' | 'graduation' | 'saturday_run'
+export type SessionRepeat = 'none' | 'weekly' | 'monthly'
+
+export interface SundayAgenda {
+  week_went: string
+  wins: string
+  insights: string
+  next_week: string
+  questions: string
+}
+
+export interface SundayOccurrence {
+  id: string
+  programId: string
+  callDate: string
+  startsAt: string
+  zoomLink: string | null
+  agenda: SundayAgenda
+  recordingUrl: string | null
+  heldAt: string | null
+  recapSentAt: string | null
+}
+
+export interface SundaySettings {
+  programId: string
+  zoomLink: string | null
+  agenda: SundayAgenda
+  enabled: boolean
+  nextOccurrence: SundayOccurrence | null
+}
+
+export interface AvailabilitySlot {
+  weekday: number
+  startMinute: number
+  endMinute: number
+}
+
+export interface CoachAvailability {
+  coachId: string
+  note: string
+  timezone: string
+  slots: AvailabilitySlot[]
+}
+
+export interface CoachSession {
+  id: string
+  coachId: string
+  programId: string | null
+  kind: SessionKind
+  title: string
+  description: string
+  startsAt: string
+  durationMinutes: number
+  seatLimit: number | null
+  repeat: SessionRepeat
+  seriesId: string
+  cancelledAt: string | null
+}
+
+export const SUNDAY_ATTENDANCE_LABELS: Record<SundayAttendanceStatus, string> = {
+  joined_live: 'Joined live',
+  watched_recording: 'Watched recording',
+  missed: 'Missed',
+}
+
+export const SESSION_KIND_LABELS: Record<SessionKind, string> = {
+  qa: 'Q&A',
+  graduation: 'Graduation',
+  saturday_run: 'Saturday run',
+}
+
+export async function getProgramNote(program: string): Promise<{ body: string; updatedAt: string }> {
+  return (await api.get(`/coaches/me/programs/${encodeURIComponent(program)}/notes`)).data
+}
+
+export async function putProgramNote(program: string, body: string): Promise<{ body: string; updatedAt: string }> {
+  return (await api.put(`/coaches/me/programs/${encodeURIComponent(program)}/notes`, { body })).data
+}
+
+export async function reportProgramProblem(program: string, note: string): Promise<{ id: string }> {
+  return (await api.post(`/coaches/me/programs/${encodeURIComponent(program)}/report`, { note })).data
+}
+
+export async function getSundaySettings(program: string): Promise<SundaySettings> {
+  return (await api.get(`/coaches/me/programs/${encodeURIComponent(program)}/sunday`)).data
+}
+
+export async function putSundaySettings(
+  program: string,
+  body: { zoomLink?: string | null; agenda?: Partial<SundayAgenda>; enabled?: boolean }
+): Promise<SundaySettings> {
+  return (await api.put(`/coaches/me/programs/${encodeURIComponent(program)}/sunday`, body)).data
+}
+
+export async function listSundayOccurrences(program: string): Promise<SundayOccurrence[]> {
+  return (
+    await api.get<{ occurrences: SundayOccurrence[] }>(
+      `/coaches/me/programs/${encodeURIComponent(program)}/sunday/occurrences`
+    )
+  ).data.occurrences
+}
+
+export async function getSundayOccurrence(
+  program: string,
+  occurrenceId: string
+): Promise<{
+  occurrence: SundayOccurrence
+  members: Array<{
+    id: string
+    name: string
+    gender: MemberGender | null
+    status: SundayAttendanceStatus | null
+    markedAt: string | null
+  }>
+}> {
+  return (
+    await api.get(`/coaches/me/programs/${encodeURIComponent(program)}/sunday/occurrences/${occurrenceId}`)
+  ).data
+}
+
+export async function putSundayOccurrence(
+  program: string,
+  occurrenceId: string,
+  body: { recordingUrl?: string | null; zoomLink?: string | null; agenda?: Partial<SundayAgenda>; markHeld?: boolean }
+): Promise<{ occurrence: SundayOccurrence }> {
+  return (
+    await api.put(`/coaches/me/programs/${encodeURIComponent(program)}/sunday/occurrences/${occurrenceId}`, body)
+  ).data
+}
+
+export async function putSundayAttendance(
+  program: string,
+  occurrenceId: string,
+  entries: Array<{ participantId: string; status: SundayAttendanceStatus }>,
+  markHeld = false
+): Promise<{ updated: number }> {
+  return (
+    await api.put(`/coaches/me/programs/${encodeURIComponent(program)}/sunday/occurrences/${occurrenceId}/attendance`, {
+      entries,
+      markHeld,
+    })
+  ).data
+}
+
+export async function postSundayRecap(
+  program: string,
+  occurrenceId: string,
+  body: { message?: string; recordingUrl?: string | null }
+): Promise<{ emailed: number; groupsPosted: number }> {
+  return (
+    await api.post(
+      `/coaches/me/programs/${encodeURIComponent(program)}/sunday/occurrences/${occurrenceId}/recap`,
+      body
+    )
+  ).data
+}
+
+export async function getCoachAvailability(): Promise<CoachAvailability> {
+  return (await api.get<CoachAvailability>('/coaches/me/availability')).data
+}
+
+export async function putCoachAvailability(body: {
+  note?: string
+  slots?: AvailabilitySlot[]
+}): Promise<CoachAvailability> {
+  return (await api.put<CoachAvailability>('/coaches/me/availability', body)).data
+}
+
+export async function listCoachSessions(program?: string): Promise<CoachSession[]> {
+  const q = program ? `?program=${encodeURIComponent(program)}` : ''
+  return (await api.get<{ sessions: CoachSession[] }>(`/coaches/me/sessions${q}`)).data.sessions
+}
+
+export async function createCoachSession(body: {
+  programId?: string | null
+  kind: SessionKind
+  title: string
+  description?: string
+  startsAt: string
+  durationMinutes?: number
+  seatLimit?: number | null
+  repeat?: SessionRepeat
+}): Promise<CoachSession[]> {
+  return (await api.post<{ sessions: CoachSession[] }>('/coaches/me/sessions', body)).data.sessions
+}
+
+export async function cancelCoachSession(sessionId: string, scope: 'one' | 'series' = 'one'): Promise<number> {
+  return (await api.delete<{ cancelled: number }>(`/coaches/me/sessions/${sessionId}?scope=${scope}`)).data.cancelled
+}
+
+// ---------- My pay / My week ----------
+
+export interface CoachPayCommission {
+  id: string
+  programId: string
+  programName: string
+  programSlug: string
+  memberFirstName: string
+  baseAmount: number
+  rate: number
+  amount: number
+  status: 'pending' | 'approved' | 'paid' | 'reversed'
+  createdAt: string
+  approvedAt: string | null
+}
+
+export interface CoachPayPayout {
+  id: string
+  amount: number
+  mpesaReceipt: string
+  payoutPhone: string | null
+  note: string | null
+  paidAt: string
+}
+
+export interface CoachPaySummary {
+  totals: { pending: number; approved: number; paid: number }
+  commissions: CoachPayCommission[]
+  payouts: CoachPayPayout[]
+}
+
+export async function getCoachPay(): Promise<CoachPaySummary> {
+  return (await api.get<CoachPaySummary>('/coaches/me/pay')).data
+}
+
+export interface CoachWeekTask {
+  id: string
+  label: string
+  count: number
+  href: string
+  detail: string
+}
+
+export interface CoachWeekData {
+  weekStarting: string
+  journey: {
+    stage: string
+    openWeek: number
+    totalWeeks: number
+    programName: string | null
+    stages: Array<{ id: string; label: string }>
+  }
+  tasks: CoachWeekTask[]
+  posts: {
+    count: number
+    target: number
+    remaining: number
+    met: boolean
+    log: Array<{
+      at: string
+      gender: string
+      programName: string
+      programSlug: string
+      preview: string
+    }>
+  }
+  sunday: {
+    programSlug: string | null
+    callDate: string
+    zoomLinkSet: boolean
+    heldThisWeek: boolean
+    href: string
+  }
+}
+
+export async function getCoachWeek(): Promise<CoachWeekData> {
+  return (await api.get<CoachWeekData>('/coaches/me/week')).data
 }

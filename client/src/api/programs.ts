@@ -154,6 +154,39 @@ export const getProgramPlan = async (program: ProgramId): Promise<ProgramPlan | 
   return response.data;
 };
 
+export interface MemberProgramSchedule {
+  program: string
+  slug: string
+  locked: boolean
+  sunday: {
+    callDate: string
+    startsAt: string | null
+    zoomLink: string | null
+    linkVisible: boolean
+    agenda: Record<string, string>
+    enabled: boolean
+  } | null
+  availability: {
+    note: string
+    timezone: string
+    slots: Array<{ weekday: number; startMinute: number; endMinute: number }>
+  } | null
+  sessions: Array<{
+    id: string
+    kind: string
+    title: string
+    description: string
+    startsAt: string
+    durationMinutes: number
+    seatLimit: number | null
+  }>
+}
+
+export const getProgramSchedule = async (program: ProgramId): Promise<MemberProgramSchedule> => {
+  const response = await api.get(`/programs/${encodeURIComponent(program)}/schedule`);
+  return response.data;
+};
+
 export const getProgramWeek = async (program: ProgramId, week: number): Promise<ProgramWeekDetail> => {
   const response = await api.get(`/programs/${program}/weeks/${week}`);
   return response.data;

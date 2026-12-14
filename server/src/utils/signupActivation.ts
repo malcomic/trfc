@@ -1,6 +1,7 @@
 import { query } from '../config/db.js'
 import { ELITE_DAYS, PROGRAM_NAMES, isProgramId } from '../config/onboarding.js'
 import { recordCaptainCommission } from './captainCommissions.js'
+import { recordCoachCommission } from './coachCommissions.js'
 import { sendWelcomeMessage } from './coachWelcome.js'
 import { snapshotDecemberBonuses } from './decemberOfferSchedule.js'
 import { markFinderLeadConverted } from './finderLeads.js'
@@ -60,6 +61,8 @@ export async function activateSignup(
     await markFinderLeadConverted(emailRow.rows[0]?.email)
   }
   await recordCaptainCommission('program', signupId)
+  // Assigned coach earns 30% of the program amount; admin must approve before payout.
+  await recordCoachCommission(signupId)
   return result.rowCount || 0
 }
 

@@ -43,6 +43,7 @@ import * as programs from '../controllers/adminProgramsController.js'
 import * as batches from '../controllers/adminBatchesController.js'
 import * as hiring from '../controllers/adminHiringController.js'
 import * as adminCoaches from '../controllers/adminCoachesController.js'
+import * as coachPay from '../controllers/adminCoachPayController.js'
 import * as painFlags from '../controllers/adminPainFlagsController.js'
 import * as membership from '../controllers/adminMembershipController.js'
 import * as points from '../controllers/adminPointsController.js'
@@ -228,6 +229,13 @@ router.delete('/hiring/:id', hiring.deleteApplication)
 router.get('/coaches', adminCoaches.listCoaches)
 router.patch('/coaches/:userId', adminCoaches.updateCoach)
 router.put('/coaches/:userId/programs', adminCoaches.setCoachPrograms)
+
+router.get('/coach-commissions', coachPay.listCoachCommissions)
+router.post('/coach-commissions/approve', coachPay.approveCoachCommissionsHandler)
+router.post('/coach-commissions/:id/reverse', coachPay.reverseCoachCommissionHandler)
+router.post('/coach-commissions/sync', coachPay.syncCoachCommissionsHandler)
+router.get('/coach-payouts', coachPay.listCoachPayouts)
+router.post('/coach-payouts', coachPay.createCoachPayoutHandler)
 
 router.get('/pain-flags', painFlags.listPainFlags)
 router.post('/pain-flags/:id/handle', painFlags.handleFlag)

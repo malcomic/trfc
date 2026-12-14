@@ -158,6 +158,41 @@ export function isMpesaSuccessCode(code: unknown): boolean {
   return code === 0 || code === '0'
 }
 
+/** STK ResultCodes that mean the payment will not complete (cancel, timeout, wrong PIN, etc.). */
+const MPESA_TERMINAL_FAILURE_CODES = new Set(['1', '-1', '1032', '1037', '2001', '1001'])
+
+export function isMpesaTerminalFailureCode(code: unknown): boolean {
+  if (code === undefined || code === null || code === '') return false
+  return MPESA_TERMINAL_FAILURE_CODES.has(String(code))
+}
+
+/** Normalize a non-success Safaricom STK query into an explicit pending/failed payload. */
+export function toNonSuccessStatusResponse(
+  checkoutRequestId: string,
+  resultCode: unknown,
+  resultDesc?: unknown
+): {
+  ResultCode: string | number
+  ResultDesc: string
+  payment_status: 'pending' | 'failed'
+  CheckoutRequestID: string
+} {
+  if (isMpesaTerminalFailureCode(resultCode)) {
+    return {
+      ResultCode: typeof resultCode === 'number' ? resultCode : String(resultCode),
+      ResultDesc: typeof resultDesc === 'string' && resultDesc ? resultDesc : 'Payment failed',
+      payment_status: 'failed',
+      CheckoutRequestID: checkoutRequestId,
+    }
+  }
+  return {
+    ResultCode: '1032',
+    ResultDesc: 'Payment still pending. Complete the M-Pesa prompt on your phone.',
+    payment_status: 'pending',
+    CheckoutRequestID: checkoutRequestId,
+  }
+}
+
 export async function markEntitiesPaidByCheckoutId(
   checkoutRequestId: string,
   mpesaReceipt?: string | null

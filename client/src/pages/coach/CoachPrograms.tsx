@@ -54,34 +54,49 @@ export default function CoachPrograms() {
       )}
 
       <ul className="m-0 p-0 list-none divide-y divide-white/10 light:divide-black/10 border border-white/10 light:border-black/10">
-        {programs.map((program) => (
-          <li key={program.id}>
-            <Link
-              to={`/dashboard/coach/programs/${program.slug}`}
-              className="flex items-center justify-between gap-4 px-4 py-4 no-underline hover:bg-white/5 light:hover:bg-black/5"
-            >
-              <div>
-                <div className="font-bebas text-xl text-chalk light:text-chalk-light">{program.name}</div>
-                <div className="font-barlow text-sm text-fog light:text-fog-light">
-                  {program.enrolledCount} enrolled
-                  {program.placesUsed !== undefined ? ` · ${program.placesUsed} taking a place` : ''}
-                </div>
-                {(program.currentBatch || program.nextBatch) && (
-                  <div className="font-barlow text-xs text-fog light:text-fog-light mt-1">
-                    {program.currentBatch ? `Running: ${program.currentBatch.name}` : ''}
-                    {program.currentBatch && program.nextBatch ? ' · ' : ''}
-                    {program.nextBatch
-                      ? `Next: ${program.nextBatch.name} starts ${formatShortDay(program.nextBatch.startDate)}`
-                      : ''}
+        {programs.map((program) => {
+          const women = program.counts?.byGender.woman ?? 0
+          const men = program.counts?.byGender.man ?? 0
+          const batch = program.currentBatch
+          return (
+            <li key={program.id}>
+              <Link
+                to={`/dashboard/coach/programs/${program.slug}`}
+                className="flex items-center justify-between gap-4 px-4 py-4 no-underline hover:bg-white/5 light:hover:bg-black/5"
+              >
+                <div>
+                  <div className="font-bebas text-xl text-chalk light:text-chalk-light">{program.name}</div>
+                  <div className="font-barlow text-sm text-fog light:text-fog-light">
+                    {women} women · {men} men
+                    {program.placesUsed !== undefined ? ` · ${program.placesUsed} taking a place` : ''}
+                    {program.counts?.quiet ? ` · ${program.counts.quiet} quiet` : ''}
                   </div>
-                )}
-              </div>
-              <span className="font-barlow-condensed font-bold text-xs tracking-widest uppercase text-accent light:text-accent-light">
-                Open
-              </span>
-            </Link>
-          </li>
-        ))}
+                  {(batch || program.nextBatch) && (
+                    <div className="font-barlow text-xs text-fog light:text-fog-light mt-1">
+                      {batch ? (
+                        <>
+                          Running: {batch.name}
+                          {batch.openWeek ? ` · week ${batch.openWeek} open` : ''}
+                          {batch.nextWeekOpensOn
+                            ? ` · next week ${formatShortDay(batch.nextWeekOpensOn)}`
+                            : ''}
+                          {batch.graduationDate ? ` · grads ${formatShortDay(batch.graduationDate)}` : ''}
+                        </>
+                      ) : null}
+                      {batch && program.nextBatch ? ' · ' : ''}
+                      {program.nextBatch
+                        ? `Next: ${program.nextBatch.name} starts ${formatShortDay(program.nextBatch.startDate)}`
+                        : ''}
+                    </div>
+                  )}
+                </div>
+                <span className="font-barlow-condensed font-bold text-xs tracking-widest uppercase text-accent light:text-accent-light">
+                  Open
+                </span>
+              </Link>
+            </li>
+          )
+        })}
       </ul>
     </div>
   )

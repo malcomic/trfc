@@ -356,3 +356,86 @@ export const submitCheckin = async (req: Request, res: Response) => {
     res.status(500).json({ error: 'Failed to send your check-in' });
   }
 };
+
+/** Next Sunday call, coach availability, and upcoming sessions for the member program home. */
+export const getProgramSchedule = async (req: Request, res: Response) => {
+  try {
+    const found = await enrolledProgram(req, res, { allowLocked: true });
+    if (!found) return;
+    const { row, lock } = found;
+    if (lock) {
+      return res.json({
+        program: row.id,
+        slug: row.slug,
+        locked: true,
+        sunday: null,
+        availability: null,
+        sessions: [],
+      });
+    }
+
+    const { getAvailabilityForProgram } = await import('../utils/coachAvailability.js');
+    const { listUpcomingSessionsForProgram } = await import('../utils/coachSessions.js');
+    const {
+      ensureSundayOccurrence,
+      getSundaySettings,
+      isSundayLinkVisible,
+      upcomingSundayDate,
+    } = await import('../utils/sundayCheckin.js');
+
+    const settings = await getSundaySettings(row.id);
+    const callDate = upcomingSundayDate();
+    const occurrence = settings.enabled ? await ensureSundayOccurrence(row.id, callDate) : null;
+    const showLink = occurrence ? isSundayLinkVisible(occurrence.callDate) : false;
+
+    const coachRow = await query(
+      `SELECT coach_id FROM coach_program_assignments WHERE program_id = $1 LIMIT 1`,
+      [row.id]
+    );
+    const coachId = coachRow.rows[0]?.coach_id as string | undefined;
+    const [availability, sessions] = await Promise.all([
+      getAvailabilityForProgram(row.id),
+      listUpcomingSessionsForProgram(row.id, coachId),
+    ]);
+
+    res.json({
+      program: row.id,
+      slug: row.slug,
+      locked: false,
+      sunday: occurrence
+        ? {
+            callDate: occurrence.callDate,
+            startsAt: occurrence.startsAt,
+            zoomLink: showLink ? occurrence.zoomLink : null,
+            linkVisible: showLink,
+            agenda: occurrence.agenda,
+            enabled: settings.enabled,
+          }
+        : settings.enabled
+          ? {
+              callDate,
+              startsAt: null,
+              zoomLink: null,
+              linkVisible: false,
+              agenda: settings.agenda,
+              enabled: true,
+            }
+          : null,
+      availability: availability
+        ? { note: availability.note, timezone: availability.timezone, slots: availability.slots }
+        : null,
+      sessions: sessions.map((s) => ({
+        id: s.id,
+        kind: s.kind,
+        title: s.title,
+        description: s.description,
+        startsAt: s.startsAt,
+        durationMinutes: s.durationMinutes,
+        seatLimit: s.seatLimit,
+      })),
+    });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: 'Failed to load schedule' });
+  }
+};

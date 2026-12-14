@@ -13,6 +13,7 @@ import { startCreditScheduler } from './jobs/creditJobs.js';
 import { startAnnouncementEmailScheduler } from './jobs/announcementEmails.js';
 import { startMembershipScheduler } from './jobs/membershipJobs.js';
 import { startRetentionScheduler } from './jobs/retentionJobs.js';
+import { startSundayCheckinReminderScheduler } from './jobs/sundayCheckinReminders.js';
 
 export { pool };
 
@@ -139,6 +140,7 @@ const startServer = async () => {
       startMembershipScheduler();
       startRetentionScheduler();
       startPointsScheduler();
+      startSundayCheckinReminderScheduler();
     });
   } catch (error) {
     console.error('✗ Failed to connect to database:', error);

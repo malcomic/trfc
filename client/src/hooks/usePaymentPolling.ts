@@ -1,27 +1,11 @@
 import { useEffect, useState } from 'react'
 import { checkPaymentStatus } from '../api/payments'
+import { classifyPaymentStatus } from '../utils/paymentPollStatus'
 
 export type PaymentPollStatus = 'pending' | 'success' | 'failed'
 
 const MAX_ATTEMPTS = 100
 const POLL_INTERVAL_MS = 3000
-
-function isPaymentSuccess(result: Record<string, unknown>) {
-  const resultCode = result.ResultCode ?? result.resultCode
-  const responseCode = result.ResponseCode ?? result.responseCode
-  return (
-    resultCode === '0' ||
-    resultCode === 0 ||
-    responseCode === '0' ||
-    responseCode === 0 ||
-    result.payment_status === 'paid'
-  )
-}
-
-function isPaymentFailed(result: Record<string, unknown>) {
-  const resultCode = result.ResultCode ?? result.resultCode
-  return resultCode === '1' || resultCode === 1 || result.payment_status === 'failed'
-}
 
 export interface PaymentPollingMessages {
   rejected?: string
@@ -58,12 +42,13 @@ export function usePaymentPolling(
     const checkStatus = async () => {
       try {
         const result = await checkPaymentStatus(checkoutRequestId)
+        const outcome = classifyPaymentStatus(result as Record<string, unknown>)
 
-        if (isPaymentSuccess(result)) {
+        if (outcome === 'success') {
           setStatus('success')
           return
         }
-        if (isPaymentFailed(result)) {
+        if (outcome === 'failed') {
           setError(msgs.rejected)
           setStatus('failed')
           return

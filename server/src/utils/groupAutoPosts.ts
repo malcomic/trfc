@@ -133,3 +133,70 @@ export async function maybePostCheckinWins(
     console.error('Group check-in auto-post failed:', error)
   }
 }
+
+async function postToBothGenderGroups(
+  programId: string,
+  body: string,
+  meta: Record<string, unknown>
+): Promise<number> {
+  const groups = await query(
+    `SELECT id FROM coach_groups WHERE program_id = $1 AND archived_at IS NULL`,
+    [programId]
+  )
+  let posted = 0
+  for (const g of groups.rows as { id: string }[]) {
+    const message = await createGroupMessage({
+      groupId: g.id,
+      senderId: null,
+      kind: 'text',
+      body,
+      meta,
+    })
+    broadcastGroupEvent(g.id, { type: 'message:new', message })
+    posted += 1
+  }
+  return posted
+}
+
+/** Reminder in both gender group chats for a Sunday occurrence. Deduped by caller via claimSundayReminder. */
+export async function postSundayReminder(input: {
+  programId: string
+  occurrenceId: string
+  stage: 'saturday_eve' | 'hour_before'
+  callWhen: string
+  zoomLink: string
+}): Promise<number> {
+  const body =
+    input.stage === 'saturday_eve'
+      ? `Sunday check-in reminder: we meet tomorrow at ${input.callWhen}. Join here: ${input.zoomLink}`
+      : `Sunday check-in starts in one hour (${input.callWhen}). Join here: ${input.zoomLink}`
+  try {
+    return await postToBothGenderGroups(input.programId, body, {
+      sundayReminder: input.stage,
+      occurrenceId: input.occurrenceId,
+    })
+  } catch (error) {
+    console.error('Sunday reminder group post failed:', error)
+    return 0
+  }
+}
+
+/** Recap + optional recording for members who missed. Posted to both gender groups. */
+export async function postSundayRecap(input: {
+  programId: string
+  occurrenceId: string
+  message: string
+  recordingUrl: string | null
+}): Promise<number> {
+  const parts = [`Sunday check-in recap: ${input.message.trim()}`]
+  if (input.recordingUrl) parts.push(`Recording: ${input.recordingUrl}`)
+  try {
+    return await postToBothGenderGroups(input.programId, parts.join('\n'), {
+      sundayRecap: true,
+      occurrenceId: input.occurrenceId,
+    })
+  } catch (error) {
+    console.error('Sunday recap group post failed:', error)
+    return 0
+  }
+}

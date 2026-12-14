@@ -3,7 +3,7 @@ import { getClient, query } from '../config/db.js'
 import { isUuid } from '../utils/zones.js'
 
 const COACH_LIST_SQL = `
-  SELECT c.user_id, c.status, c.application_id, c.phone AS coach_phone, c.activated_at, c.created_at,
+  SELECT c.user_id, c.status, c.application_id, c.phone AS coach_phone, c.payout_phone, c.activated_at, c.created_at,
          u.name, u.email, u.phone,
          a.full_name AS application_name,
          COALESCE(
@@ -26,6 +26,7 @@ export async function listCoaches(_req: Request, res: Response) {
         name: r.name,
         email: r.email,
         phone: r.phone ?? r.coach_phone,
+        payoutPhone: r.payout_phone,
         status: r.status,
         applicationId: r.application_id,
         applicationName: r.application_name,
@@ -44,18 +45,40 @@ export async function updateCoach(req: Request, res: Response) {
   try {
     const { userId } = req.params
     if (!isUuid(userId)) return res.status(404).json({ error: 'Coach not found' })
-    const status = req.body?.status
-    if (status !== 'active' && status !== 'suspended') {
-      return res.status(400).json({ error: 'Status must be active or suspended' })
-    }
 
+    const updates: string[] = []
+    const params: unknown[] = []
+    const status = req.body?.status
+    if (status !== undefined) {
+      if (status !== 'active' && status !== 'suspended') {
+        return res.status(400).json({ error: 'Status must be active or suspended' })
+      }
+      params.push(status)
+      updates.push(`status = $${params.length}`)
+    }
+    if (req.body?.payoutPhone !== undefined) {
+      const phone =
+        req.body.payoutPhone === null || req.body.payoutPhone === ''
+          ? null
+          : String(req.body.payoutPhone).trim().slice(0, 15)
+      params.push(phone)
+      updates.push(`payout_phone = $${params.length}`)
+    }
+    if (updates.length === 0) {
+      return res.status(400).json({ error: 'Nothing to update' })
+    }
+    params.push(userId)
     const result = await query(
-      `UPDATE coaches SET status = $1 WHERE user_id = $2
-       RETURNING user_id, status`,
-      [status, userId]
+      `UPDATE coaches SET ${updates.join(', ')} WHERE user_id = $${params.length}
+       RETURNING user_id, status, payout_phone`,
+      params
     )
     if (result.rows.length === 0) return res.status(404).json({ error: 'Coach not found' })
-    res.json({ userId: result.rows[0].user_id, status: result.rows[0].status })
+    res.json({
+      userId: result.rows[0].user_id,
+      status: result.rows[0].status,
+      payoutPhone: result.rows[0].payout_phone,
+    })
   } catch (error) {
     console.error(error)
     res.status(500).json({ error: 'Failed to update coach' })

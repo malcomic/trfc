@@ -5,6 +5,7 @@ import {
   getMyPrograms,
   getProgramPlan,
   getProgramProgress,
+  getProgramSchedule,
   getProgramWeek,
   setSessionProgress,
   submitCheckin,
@@ -61,6 +62,7 @@ router.get('/:program/body-progress/photos/:photoId/url', authMiddleware, getPro
 router.delete('/:program/body-progress/photos/:photoId', authMiddleware, removeProgressPhoto);
 router.delete('/:program/body-progress/:entryId', authMiddleware, removeProgressEntry);
 router.get('/:program/plan', authMiddleware, getProgramPlan);
+router.get('/:program/schedule', authMiddleware, getProgramSchedule);
 router.get('/:program/progress', authMiddleware, getProgramProgress);
 router.get('/:program/weeks/:week', authMiddleware, getProgramWeek);
 router.put('/:program/sessions/:week/:day', authMiddleware, setSessionProgress);

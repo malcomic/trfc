@@ -56,4 +56,14 @@ describe('group chat helpers', () => {
     expect(isCoachNavActive('/dashboard/coach/groups', '/dashboard/coach/groups')).toBe(true)
     expect(isCoachNavActive('/dashboard/coach/groups/g1', '/dashboard/coach/groups')).toBe(true)
   })
+
+  it('includes Schedule in coach nav', () => {
+    expect(coachNavItems.some((i) => i.path === '/dashboard/coach/schedule')).toBe(true)
+    expect(isCoachNavActive('/dashboard/coach/schedule', '/dashboard/coach/schedule')).toBe(true)
+  })
+
+  it('includes My week and My pay in coach nav', () => {
+    expect(coachNavItems.some((i) => i.path === '/dashboard/coach/week')).toBe(true)
+    expect(coachNavItems.some((i) => i.path === '/dashboard/coach/pay')).toBe(true)
+  })
 })

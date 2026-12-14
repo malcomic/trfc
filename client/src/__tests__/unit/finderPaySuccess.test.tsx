@@ -73,11 +73,18 @@ describe('FinderPaySuccess', () => {
 
   it('keeps success summary visible and lists locked bonuses', async () => {
     render(<FinderPaySuccess program={program} amount={3497} />)
+    expect(screen.getByText(/^thank you\.$/i)).toBeTruthy()
+    expect(screen.getByText(/you're locked into fat loss & fitness/i)).toBeTruthy()
     expect(screen.getByText(/fat loss & fitness starts/i)).toBeTruthy()
     expect(screen.getByText(/ksh 3,497/i)).toBeTruthy()
     await waitFor(() => {
       expect(screen.getByText(/your 6 december bonuses are locked in/i)).toBeTruthy()
     })
     expect(screen.getByText(/locked in when you joined/i)).toBeTruthy()
+  })
+
+  it('personalizes the thank-you when a name is provided', () => {
+    render(<FinderPaySuccess program={program} amount={3497} name="Amina" />)
+    expect(screen.getByText(/thank you, amina\./i)).toBeTruthy()
   })
 })

@@ -3,6 +3,34 @@ import type { FinderAnswers, FinderPhase, FinderStepId } from './types'
 const STRENGTH_GOALS = new Set(['lose_fat', 'build_muscle', 'get_stronger'])
 const RUN_GOALS = new Set(['start_running', 'longer_race'])
 
+/** Lifestyle/social steps skipped in the lean funnel; remove from this set to re-enable. */
+export const DISABLED_FINDER_STEPS: ReadonlySet<FinderStepId> = new Set([
+  'L1',
+  'L2',
+  'L3',
+  'L4',
+  'L5',
+  'L6',
+  'MsgFlex',
+  'L8',
+  'L9',
+  'L10',
+  'L14',
+  'L15',
+  'L11',
+  'MsgGood',
+  'L12',
+  'L13',
+  'MsgCircle',
+  'S1',
+  'S2',
+  'S3',
+])
+
+export function isFinderStepDisabled(stepId: FinderStepId): boolean {
+  return DISABLED_FINDER_STEPS.has(stepId)
+}
+
 export function phaseFor(stepId: FinderStepId): FinderPhase {
   if (
     [
@@ -93,30 +121,11 @@ const YOUR_GOAL_PROGRESS: FinderStepId[] = [
   'Chart',
 ]
 
+/** Lean your-plan beats only (lifestyle/social steps disabled). */
 const YOUR_PLAN_PROGRESS: FinderStepId[] = [
-  'L1',
-  'L2',
-  'L3',
-  'L4',
-  'L5',
-  'L6',
-  'MsgFlex',
   'L7',
-  'L8',
-  'L9',
-  'L10',
-  'L14',
-  'L15',
   'Testimonial2',
-  'L11',
-  'MsgGood',
-  'L12',
-  'L13',
   'Children',
-  'MsgCircle',
-  'S1',
-  'S2',
-  'S3',
   'Building',
   'Building2',
   'Building3',
@@ -173,8 +182,11 @@ function afterGoalBranch(answers: FinderAnswers): FinderStepId {
   return 'FatAreas'
 }
 
-/** Next step after the current one, given answers so far. */
-export function nextStep(stepId: FinderStepId, answers: FinderAnswers): FinderStepId | null {
+/**
+ * Raw graph edge (includes disabled steps so drafts stuck mid-lifestyle can walk forward).
+ * Lean funnel rewires Chart → L7 → Testimonial2 → Children/Building.
+ */
+function rawNextStep(stepId: FinderStepId, answers: FinderAnswers): FinderStepId | null {
   switch (stepId) {
     case 'Main':
       return 'Progress'
@@ -242,7 +254,7 @@ export function nextStep(stepId: FinderStepId, answers: FinderAnswers): FinderSt
     case 'EmailBack':
       return 'Chart'
     case 'Chart':
-      return 'L1'
+      return 'L7'
     case 'L1':
       return 'L2'
     case 'L2':
@@ -258,7 +270,7 @@ export function nextStep(stepId: FinderStepId, answers: FinderAnswers): FinderSt
     case 'MsgFlex':
       return 'L7'
     case 'L7':
-      return answers.trainWhere === 'home' || answers.trainWhere === 'mix' ? 'L8' : 'L9'
+      return 'Testimonial2'
     case 'L8':
       return 'L9'
     case 'L9':
@@ -270,7 +282,7 @@ export function nextStep(stepId: FinderStepId, answers: FinderAnswers): FinderSt
     case 'L15':
       return 'Testimonial2'
     case 'Testimonial2':
-      return 'L11'
+      return answers.sex === 'women' ? 'Children' : 'Building'
     case 'L11':
       return 'MsgGood'
     case 'MsgGood':
@@ -278,9 +290,9 @@ export function nextStep(stepId: FinderStepId, answers: FinderAnswers): FinderSt
     case 'L12':
       return 'L13'
     case 'L13':
-      return answers.sex === 'women' ? 'Children' : 'MsgCircle'
+      return answers.sex === 'women' ? 'Children' : 'Building'
     case 'Children':
-      return 'MsgCircle'
+      return 'Building'
     case 'MsgCircle':
       return 'S1'
     case 'S1':
@@ -309,6 +321,17 @@ export function nextStep(stepId: FinderStepId, answers: FinderAnswers): FinderSt
     default:
       return null
   }
+}
+
+/** Next enabled step after the current one (skips DISABLED_FINDER_STEPS). */
+export function nextStep(stepId: FinderStepId, answers: FinderAnswers): FinderStepId | null {
+  let cur = rawNextStep(stepId, answers)
+  const seen = new Set<FinderStepId>()
+  while (cur && isFinderStepDisabled(cur) && !seen.has(cur)) {
+    seen.add(cur)
+    cur = rawNextStep(cur, answers)
+  }
+  return cur
 }
 
 export function prevStep(history: FinderStepId[]): FinderStepId | null {

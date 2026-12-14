@@ -29,13 +29,75 @@ import {
   getBodyProgress,
   getCoachingFeedback,
   getProgramMessages,
+  getProgramSchedule,
   isLockedPlan,
   postProgramMessage,
   type CoachingFeedbackItem,
+  type MemberProgramSchedule,
   type ProgramCoachMessage,
 } from '../../../api/programs'
 
 const copy = PROGRAM_COPY.home
+
+const SESSION_LABELS: Record<string, string> = {
+  qa: 'Q&A',
+  graduation: 'Graduation',
+  saturday_run: 'Saturday run',
+}
+
+function CoachWithYouSection({ programId }: { programId: string }) {
+  const [schedule, setSchedule] = useState<MemberProgramSchedule | null>(null)
+
+  useEffect(() => {
+    let cancelled = false
+    getProgramSchedule(programId)
+      .then((row) => !cancelled && setSchedule(row))
+      .catch(() => !cancelled && setSchedule(null))
+    return () => {
+      cancelled = true
+    }
+  }, [programId])
+
+  if (!schedule || schedule.locked) return null
+  if (!schedule.sunday && !schedule.availability && schedule.sessions.length === 0) return null
+
+  return (
+    <section className={dashCard}>
+      <h2 className={dashHeading}>This week with your coach</h2>
+      {schedule.sunday && (
+        <div className="mt-3 space-y-1">
+          <p className="m-0 font-barlow text-sm text-chalk light:text-chalk-light">
+            Sunday check-in · {formatProgramDay(schedule.sunday.callDate)} at 8 pm EAT
+          </p>
+          {schedule.sunday.zoomLink ? (
+            <a
+              href={schedule.sunday.zoomLink}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={`${dashLink} inline-block`}
+            >
+              Join Zoom
+            </a>
+          ) : (
+            <p className={`${dashMuted} m-0`}>Zoom link appears from Saturday noon.</p>
+          )}
+        </div>
+      )}
+      {schedule.availability && (
+        <p className={`${dashMuted} mt-3`}>{schedule.availability.note}</p>
+      )}
+      {schedule.sessions.length > 0 && (
+        <ul className="mt-3 m-0 p-0 list-none space-y-2">
+          {schedule.sessions.slice(0, 3).map((s) => (
+            <li key={s.id} className="font-barlow text-sm text-chalk light:text-chalk-light">
+              {SESSION_LABELS[s.kind] || s.kind} · {s.title} · {new Date(s.startsAt).toLocaleString()}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  )
+}
 
 function CoachFeedbackSection({ programId }: { programId: string }) {
   const [items, setItems] = useState<CoachingFeedbackItem[] | null>(null)
@@ -316,6 +378,7 @@ export default function ProgramHome() {
 
         <ProgressDueSection programId={plan.program} slug={program.slug} />
         <MyGroupTile programId={plan.program} slug={program.slug} />
+        <CoachWithYouSection programId={plan.program} />
         <CoachFeedbackSection programId={plan.program} />
         <MessageYourCoachSection programId={plan.program} />
         <section className={dashCard}>

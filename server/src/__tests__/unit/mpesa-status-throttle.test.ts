@@ -115,4 +115,41 @@ describe('queryPaymentStatus throttling and errors', () => {
     expect(await poll()).toMatchObject({ payment_status: 'pending' })
     expect(clearMPesaTokenCache).toHaveBeenCalledTimes(1)
   })
+
+  it('normalizes a non-paid Safaricom query so ResponseCode 0 is not returned as success', async () => {
+    vi.mocked(mpesaQueryPaymentStatus).mockResolvedValueOnce({
+      ResponseCode: '0',
+      ResponseDescription: 'The service request has been accepted successfully',
+      MerchantRequestID: 'm-1',
+      CheckoutRequestID: 'chk-1',
+      ResultCode: '1032',
+      ResultDesc: 'Request cancelled by user',
+    } as any)
+
+    await poll()
+    vi.setSystemTime(T0 + 10_000)
+    const body = await poll()
+    expect(body).toMatchObject({
+      payment_status: 'failed',
+      ResultCode: '1032',
+      CheckoutRequestID: 'chk-1',
+    })
+    expect(body.ResponseCode).toBeUndefined()
+  })
+
+  it('keeps still-processing ResultCodes as pending with explicit payment_status', async () => {
+    vi.mocked(mpesaQueryPaymentStatus).mockResolvedValueOnce({
+      ResponseCode: '0',
+      CheckoutRequestID: 'chk-1',
+      ResultCode: '4999',
+      ResultDesc: 'The transaction is being processed',
+    } as any)
+
+    await poll()
+    vi.setSystemTime(T0 + 10_000)
+    expect(await poll()).toMatchObject({
+      payment_status: 'pending',
+      ResultCode: '1032',
+    })
+  })
 })

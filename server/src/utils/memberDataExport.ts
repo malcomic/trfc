@@ -76,6 +76,27 @@ const SECTIONS: { key: string; sql: string }[] = [
           WHERE r.user_id = $1 ORDER BY r.created_at`,
   },
   {
+    key: 'sunday_attendance',
+    sql: `SELECT o.program_id, o.call_date, a.status, a.marked_at
+          FROM coach_sunday_attendance a
+          JOIN coach_sunday_occurrences o ON o.id = a.occurrence_id
+          WHERE a.participant_id = $1
+          ORDER BY o.call_date DESC`,
+  },
+  {
+    key: 'session_attendance',
+    sql: `SELECT s.program_id, s.kind, s.title, s.starts_at, a.status, a.marked_at
+          FROM coach_session_attendance a
+          JOIN coach_sessions s ON s.id = a.session_id
+          WHERE a.participant_id = $1
+          ORDER BY s.starts_at DESC`,
+  },
+  {
+    key: 'coach_commissions',
+    sql: `SELECT program_id, base_amount, rate, amount, status, created_at, approved_at
+          FROM coach_commissions WHERE member_id = $1 ORDER BY created_at DESC`,
+  },
+  {
     key: 'tickets',
     sql: `SELECT t.*, e.title AS event_title, e.event_date
           FROM tickets t LEFT JOIN events e ON e.id = t.event_id

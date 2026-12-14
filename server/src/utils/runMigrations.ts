@@ -1812,11 +1812,13 @@ const MIGRATIONS: { name: string; sql: string }[] = [
       CREATE INDEX IF NOT EXISTS idx_coach_applications_user ON coach_applications(user_id)
         WHERE user_id IS NOT NULL;
 
+      -- Include every consent_type used by later migrations (e.g. progress_data in 084).
+      -- This migration re-runs on every boot, so a narrower list would fail once those rows exist.
       ALTER TABLE consent_records DROP CONSTRAINT IF EXISTS consent_records_consent_type_check;
       ALTER TABLE consent_records ADD CONSTRAINT consent_records_consent_type_check
         CHECK (consent_type IN (
           'terms_privacy', 'age_18_plus', 'marketing_email', 'applicant_privacy',
-          'captain_whatsapp', 'coach_terms'
+          'captain_whatsapp', 'coach_terms', 'progress_data'
         ));
     `,
   },
@@ -2603,6 +2605,167 @@ const MIGRATIONS: { name: string; sql: string }[] = [
       FROM coach_program_assignments cpa
       CROSS JOIN (VALUES ('woman'), ('man')) AS g(gender)
       ON CONFLICT (program_id, gender) DO NOTHING;
+    `,
+  },
+  {
+    name: '092_coach_schedule',
+    sql: `
+      -- Private coach notes about a whole program (not per-member notes).
+      CREATE TABLE IF NOT EXISTS coach_program_notes (
+        coach_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        program_id VARCHAR(40) NOT NULL REFERENCES programs(id) ON DELETE CASCADE,
+        body TEXT NOT NULL DEFAULT '',
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        PRIMARY KEY (coach_id, program_id)
+      );
+
+      -- Report a problem: coach note emailed to every admin.
+      CREATE TABLE IF NOT EXISTS coach_program_reports (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        coach_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        program_id VARCHAR(40) NOT NULL REFERENCES programs(id) ON DELETE CASCADE,
+        note TEXT NOT NULL,
+        email_sent_at TIMESTAMPTZ,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS idx_coach_program_reports_program ON coach_program_reports(program_id, created_at DESC);
+
+      -- Sunday check-in settings: one Zoom call per program covering both gender groups.
+      CREATE TABLE IF NOT EXISTS coach_sunday_settings (
+        program_id VARCHAR(40) PRIMARY KEY REFERENCES programs(id) ON DELETE CASCADE,
+        zoom_link TEXT,
+        agenda JSONB NOT NULL DEFAULT '{}'::jsonb,
+        enabled BOOLEAN NOT NULL DEFAULT TRUE,
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+
+      CREATE TABLE IF NOT EXISTS coach_sunday_occurrences (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        program_id VARCHAR(40) NOT NULL REFERENCES programs(id) ON DELETE CASCADE,
+        call_date DATE NOT NULL,
+        starts_at TIMESTAMPTZ NOT NULL,
+        zoom_link TEXT,
+        agenda JSONB NOT NULL DEFAULT '{}'::jsonb,
+        recording_url TEXT,
+        held_at TIMESTAMPTZ,
+        recap_sent_at TIMESTAMPTZ,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        UNIQUE (program_id, call_date)
+      );
+      CREATE INDEX IF NOT EXISTS idx_coach_sunday_occurrences_program ON coach_sunday_occurrences(program_id, call_date DESC);
+
+      CREATE TABLE IF NOT EXISTS coach_sunday_attendance (
+        occurrence_id UUID NOT NULL REFERENCES coach_sunday_occurrences(id) ON DELETE CASCADE,
+        participant_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        status VARCHAR(20) NOT NULL CHECK (status IN ('joined_live', 'watched_recording', 'missed')),
+        marked_by UUID REFERENCES users(id) ON DELETE SET NULL,
+        marked_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        PRIMARY KEY (occurrence_id, participant_id)
+      );
+
+      CREATE TABLE IF NOT EXISTS coach_sunday_reminders (
+        occurrence_id UUID NOT NULL REFERENCES coach_sunday_occurrences(id) ON DELETE CASCADE,
+        channel VARCHAR(8) NOT NULL CHECK (channel IN ('email', 'group')),
+        stage VARCHAR(16) NOT NULL CHECK (stage IN ('saturday_eve', 'hour_before')),
+        sent_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        PRIMARY KEY (occurrence_id, channel, stage)
+      );
+
+      -- Coach reply windows shown to members.
+      CREATE TABLE IF NOT EXISTS coach_availability (
+        coach_id UUID PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+        note TEXT NOT NULL DEFAULT 'Replies within 6 hours',
+        timezone TEXT NOT NULL DEFAULT 'Africa/Nairobi',
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+
+      CREATE TABLE IF NOT EXISTS coach_availability_slots (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        coach_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        weekday SMALLINT NOT NULL CHECK (weekday BETWEEN 0 AND 6),
+        start_minute SMALLINT NOT NULL CHECK (start_minute >= 0 AND start_minute < 1440),
+        end_minute SMALLINT NOT NULL CHECK (end_minute > 0 AND end_minute <= 1440),
+        CHECK (end_minute > start_minute),
+        UNIQUE (coach_id, weekday, start_minute, end_minute)
+      );
+      CREATE INDEX IF NOT EXISTS idx_coach_availability_slots_coach ON coach_availability_slots(coach_id);
+
+      -- Simple group sessions: Q&A, graduation, Saturday community run.
+      CREATE TABLE IF NOT EXISTS coach_sessions (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        coach_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        program_id VARCHAR(40) REFERENCES programs(id) ON DELETE CASCADE,
+        kind VARCHAR(16) NOT NULL CHECK (kind IN ('qa', 'graduation', 'saturday_run')),
+        title TEXT NOT NULL,
+        description TEXT NOT NULL DEFAULT '',
+        starts_at TIMESTAMPTZ NOT NULL,
+        duration_minutes INTEGER NOT NULL DEFAULT 60 CHECK (duration_minutes > 0 AND duration_minutes <= 480),
+        seat_limit INTEGER CHECK (seat_limit IS NULL OR (seat_limit > 0 AND seat_limit <= 500)),
+        repeat VARCHAR(12) NOT NULL DEFAULT 'none' CHECK (repeat IN ('none', 'weekly', 'monthly')),
+        series_id UUID NOT NULL DEFAULT gen_random_uuid(),
+        cancelled_at TIMESTAMPTZ,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS idx_coach_sessions_coach ON coach_sessions(coach_id, starts_at);
+      CREATE INDEX IF NOT EXISTS idx_coach_sessions_program ON coach_sessions(program_id, starts_at);
+      CREATE INDEX IF NOT EXISTS idx_coach_sessions_series ON coach_sessions(series_id);
+
+      CREATE TABLE IF NOT EXISTS coach_session_attendance (
+        session_id UUID NOT NULL REFERENCES coach_sessions(id) ON DELETE CASCADE,
+        participant_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        status VARCHAR(12) NOT NULL CHECK (status IN ('attended', 'missed')),
+        marked_by UUID REFERENCES users(id) ON DELETE SET NULL,
+        marked_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        PRIMARY KEY (session_id, participant_id)
+      );
+    `,
+  },
+  {
+    name: '093_coach_pay',
+    sql: `
+      -- M-Pesa number for coach commission payouts (admin records receipts manually).
+      ALTER TABLE coaches ADD COLUMN IF NOT EXISTS payout_phone VARCHAR(15);
+
+      CREATE TABLE IF NOT EXISTS coach_commissions (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        coach_id UUID NOT NULL REFERENCES coaches(user_id) ON DELETE CASCADE,
+        member_id UUID REFERENCES users(id) ON DELETE SET NULL,
+        program_id VARCHAR(40) NOT NULL REFERENCES programs(id) ON DELETE CASCADE,
+        source_type VARCHAR(20) NOT NULL DEFAULT 'program' CHECK (source_type IN ('program')),
+        source_id UUID NOT NULL,
+        base_amount NUMERIC(12,2) NOT NULL CHECK (base_amount >= 0),
+        rate NUMERIC(5,4) NOT NULL DEFAULT 0.30 CHECK (rate >= 0 AND rate <= 1),
+        amount NUMERIC(12,2) NOT NULL CHECK (amount >= 0),
+        status VARCHAR(12) NOT NULL DEFAULT 'pending'
+          CHECK (status IN ('pending', 'approved', 'paid', 'reversed')),
+        payout_id UUID,
+        approved_at TIMESTAMPTZ,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        UNIQUE (source_type, source_id)
+      );
+      CREATE INDEX IF NOT EXISTS idx_coach_commissions_coach ON coach_commissions(coach_id, status, created_at DESC);
+      CREATE INDEX IF NOT EXISTS idx_coach_commissions_status ON coach_commissions(status, created_at DESC);
+
+      CREATE TABLE IF NOT EXISTS coach_payouts (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        coach_id UUID NOT NULL REFERENCES coaches(user_id) ON DELETE CASCADE,
+        amount NUMERIC(12,2) NOT NULL CHECK (amount >= 0),
+        mpesa_receipt VARCHAR(100) NOT NULL,
+        payout_phone VARCHAR(15),
+        note TEXT,
+        paid_by UUID REFERENCES users(id) ON DELETE SET NULL,
+        paid_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS idx_coach_payouts_coach ON coach_payouts(coach_id, paid_at DESC);
+
+      ALTER TABLE coach_commissions
+        DROP CONSTRAINT IF EXISTS coach_commissions_payout_id_fkey;
+      ALTER TABLE coach_commissions
+        ADD CONSTRAINT coach_commissions_payout_id_fkey
+        FOREIGN KEY (payout_id) REFERENCES coach_payouts(id) ON DELETE SET NULL;
     `,
   },
 ]

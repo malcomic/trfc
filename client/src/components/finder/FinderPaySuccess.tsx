@@ -18,13 +18,16 @@ function startLine(program: CatalogProgram): string {
 export default function FinderPaySuccess({
   program,
   amount,
+  name,
   onInvite,
 }: {
   program: CatalogProgram
   amount: number
+  name?: string
   onInvite?: () => void
 }) {
   const [granted, setGranted] = useState<BonusesGranted | null | undefined>(undefined)
+  const displayName = name?.trim()
 
   useEffect(() => {
     let cancelled = false
@@ -61,6 +64,14 @@ export default function FinderPaySuccess({
         >
           <path d="M5 13l4 4L19 7" />
         </svg>
+      </div>
+      <div className="space-y-1.5">
+        <h2 className="m-0 text-[26px] font-bold leading-tight text-night font-barlow-condensed">
+          {displayName ? `Thank you, ${displayName}.` : 'Thank you.'}
+        </h2>
+        <p className="m-0 text-[15px] leading-relaxed text-fog">
+          You&apos;re locked into {program.name}. We&apos;re glad you&apos;re here.
+        </p>
       </div>
       <p className="m-0 text-[15px] leading-relaxed text-fog">
         {program.name} starts {startLine(program)}.

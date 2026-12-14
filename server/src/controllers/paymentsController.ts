@@ -25,6 +25,8 @@ import {
   markEntitiesFailedByCheckoutId,
   markEntitiesPaidByCheckoutId,
   isMpesaSuccessCode,
+  isMpesaTerminalFailureCode,
+  toNonSuccessStatusResponse,
 } from '../utils/paymentValidation.js'
 import { getLocalPaymentStatus, toStatusResponse } from '../utils/paymentStatus.js'
 import { activateSignup, notifyPaidSignupsByCheckoutId } from '../utils/signupActivation.js'
@@ -559,7 +561,17 @@ export async function queryPaymentStatus(req: Request, res: Response) {
         })
       }
 
-      return res.json(statusResponse)
+      if (isMpesaTerminalFailureCode(resultCode)) {
+        await markEntitiesFailedByCheckoutId(checkoutRequestId)
+      }
+
+      return res.json(
+        toNonSuccessStatusResponse(
+          checkoutRequestId,
+          resultCode,
+          statusResponse.ResultDesc ?? statusResponse.resultDesc
+        )
+      )
     } catch (mpesaError: unknown) {
       const err = mpesaError as { response?: { status?: number; data?: unknown }; message?: string }
       if (err.response?.status === 401) clearMPesaTokenCache()
@@ -570,12 +582,18 @@ export async function queryPaymentStatus(req: Request, res: Response) {
         ('ResultCode' in mpesaData || 'resultCode' in mpesaData)
       ) {
         const body = mpesaData as Record<string, unknown>
+        const errCode = body.ResultCode ?? body.resultCode
         logPaymentStatusQuery(
           checkoutRequestId,
-          String(body.ResultCode ?? body.resultCode ?? ''),
+          String(errCode ?? ''),
           'mpesa_error_body'
         )
-        return res.json(body)
+        if (isMpesaTerminalFailureCode(errCode)) {
+          await markEntitiesFailedByCheckoutId(checkoutRequestId)
+        }
+        return res.json(
+          toNonSuccessStatusResponse(checkoutRequestId, errCode, body.ResultDesc ?? body.resultDesc)
+        )
       }
 
       const description = describeMpesaError(mpesaError)
