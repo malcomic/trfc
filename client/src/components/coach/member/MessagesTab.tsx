@@ -4,8 +4,9 @@ import SavedReplyPicker from '../SavedReplyPicker'
 import { fillFirstName } from '../home/homeLabels'
 import { messageKindLabel } from '../inboxFilters'
 
-const inputClass =
-  'w-full px-3 py-2 bg-ash light:bg-smoke-light border border-white/10 light:border-black/10 text-chalk light:text-chalk-light font-barlow text-sm outline-none focus:border-accent/50'
+import { memberTextareaClass } from './memberUi'
+
+const inputClass = memberTextareaClass
 
 export default function MessagesTab({
   data,

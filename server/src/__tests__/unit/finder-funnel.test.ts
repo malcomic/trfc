@@ -68,6 +68,19 @@ describe('parseFinderFunnelEvent', () => {
     expect(parseFinderFunnelEvent({ sessionId, stepId: 'Main', event: 'click' })).toBeNull()
   })
 
+  it('rejects disabled lean-funnel lifestyle/social steps', () => {
+    expect(parseFinderFunnelEvent({ sessionId, stepId: 'L1', event: 'view' })).toBeNull()
+    expect(parseFinderFunnelEvent({ sessionId, stepId: 'S2', event: 'abandon' })).toBeNull()
+    expect(parseFinderFunnelEvent({ sessionId, stepId: 'MsgFlex', event: 'complete' })).toBeNull()
+  })
+
+  it('still accepts lean-path steps like L7', () => {
+    expect(parseFinderFunnelEvent({ sessionId, stepId: 'L7', event: 'view' })).toMatchObject({
+      stepId: 'L7',
+      event: 'view',
+    })
+  })
+
   it('parses a batch of up to 20', () => {
     const events = parseFinderFunnelBatch({
       events: Array.from({ length: 25 }, () => ({
@@ -89,6 +102,23 @@ describe('ingestFinderFunnel', () => {
   it('rejects empty/invalid payloads', async () => {
     const res = mockRes()
     await ingestFinderFunnel({ body: { answers: {} } } as Request, res)
+    expect(res.statusCode).toBe(400)
+    expect(mockQuery).not.toHaveBeenCalled()
+  })
+
+  it('rejects batches that only contain disabled steps', async () => {
+    const res = mockRes()
+    await ingestFinderFunnel(
+      {
+        body: {
+          events: [
+            { sessionId, stepId: 'L1', event: 'view' },
+            { sessionId, stepId: 'S3', event: 'abandon' },
+          ],
+        },
+      } as Request,
+      res
+    )
     expect(res.statusCode).toBe(400)
     expect(mockQuery).not.toHaveBeenCalled()
   })
@@ -145,5 +175,28 @@ describe('getAdminFinderFunnel', () => {
     })
     expect(res.body.steps[0].stepId).toBe('Checkout')
     expect(String(mockQuery.mock.calls[0][0])).toContain('step_id = ANY')
+  })
+
+  it('excludes disabled lifestyle/social steps from the steps report', async () => {
+    mockQuery
+      .mockResolvedValueOnce({
+        rows: [{ step_id: 'Main', sessions: 10 }],
+      } as any)
+      .mockResolvedValueOnce({
+        rows: [
+          { step_id: 'L1', views: 8, abandons: 9, phase: 'your_plan' },
+          { step_id: 'S2', views: 3, abandons: 5, phase: 'your_plan' },
+          { step_id: 'L7', views: 6, abandons: 2, phase: 'your_plan' },
+          { step_id: 'Email', views: 5, abandons: 1, phase: 'your_goal' },
+        ],
+      } as any)
+
+    const res = mockRes()
+    await getAdminFinderFunnel({ query: {} } as unknown as Request, res)
+
+    const stepIds = res.body.steps.map((row: { stepId: string }) => row.stepId)
+    expect(stepIds).toEqual(['L7', 'Email'])
+    expect(stepIds).not.toContain('L1')
+    expect(stepIds).not.toContain('S2')
   })
 })

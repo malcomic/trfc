@@ -8,7 +8,9 @@ import {
   isNotMessagedLately,
   isPhaseEnding,
   overdueReplies,
+  painFlagMembers,
 } from '../../controllers/coachOverviewController.js'
+import { groupPostsProgress } from '../../utils/coachWeek.js'
 import { buildActivitySeries, mondayOf, weekStarts } from '../../utils/coachActivity.js'
 import { placesFromRoster, summarizeRoster, type RosterMember } from '../../utils/coachRoster.js'
 import { describeDay } from '../../utils/nairobiDate.js'
@@ -188,5 +190,23 @@ describe('describeDay', () => {
 
   it('returns the input when it is not a day', () => {
     expect(describeDay('soon')).toBe('soon')
+  })
+})
+
+describe('painFlagMembers', () => {
+  it('returns only members with an open pain flag', () => {
+    const rows = painFlagMembers([
+      member({ userId: 'a', openPainFlag: true }),
+      member({ userId: 'b', openPainFlag: false }),
+      member({ userId: 'c', openPainFlag: true }),
+    ])
+    expect(rows.map((m) => m.userId)).toEqual(['a', 'c'])
+  })
+})
+
+describe('groupPostsProgress on overview', () => {
+  it('matches the My week posts shape', () => {
+    expect(groupPostsProgress(1, 3)).toEqual({ count: 1, target: 3, remaining: 2, met: false })
+    expect(groupPostsProgress(3, 3).met).toBe(true)
   })
 })

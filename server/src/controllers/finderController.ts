@@ -2,6 +2,7 @@ import { Request, Response } from 'express'
 import { query } from '../config/db.js'
 import { toKenyanMsisdn } from '../utils/phone.js'
 import {
+  DISABLED_FINDER_FUNNEL_STEPS,
   FINDER_FUNNEL_MILESTONES,
   parseFinderFunnelBatch,
 } from '../utils/finderFunnel.js'
@@ -287,6 +288,7 @@ export async function getAdminFinderFunnel(req: Request, res: Response) {
         abandons: Number(row.abandons) || 0,
         phase: (row.phase as string | null) ?? null,
       }))
+      .filter((row) => !DISABLED_FINDER_FUNNEL_STEPS.has(row.stepId))
       .sort((a, b) => b.abandons - a.abandons || b.views - a.views)
 
     res.json({ milestones, steps })

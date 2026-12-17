@@ -199,6 +199,7 @@ export default function FinderFlow() {
 
   const trackFunnel = useCallback(
     (trackedStep: FinderStepId, event: 'view' | 'complete' | 'abandon') => {
+      if (isFinderStepDisabled(trackedStep)) return
       const payload = buildFinderFunnelEvent(trackedStep, event, funnelCtx())
       if (event === 'abandon') {
         beaconFinderFunnelEvent(payload)

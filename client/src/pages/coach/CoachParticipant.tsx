@@ -19,6 +19,14 @@ import NotesTab from '../../components/coach/member/NotesTab'
 import ProgressTab from '../../components/coach/member/ProgressTab'
 import SummaryTab from '../../components/coach/member/SummaryTab'
 import TrainingTab from '../../components/coach/member/TrainingTab'
+import {
+  CoachMemberTabGrid,
+  coachAvatar,
+  coachEyebrow,
+  coachInitials,
+  coachMuted,
+  coachSectionGap,
+} from '../../components/coach/ui'
 
 function TagChips({ data }: { data: CoachParticipantDetail }) {
   if (!data.tags || data.tags.length === 0) return null
@@ -37,7 +45,6 @@ function TagChips({ data }: { data: CoachParticipantDetail }) {
 }
 
 export default function CoachParticipantPage() {
-  // The member page is reached as /programs/:slug/participants/:userId or /members/:slug/:userId.
   const params = useParams()
   const slug = params.slug ?? ''
   const userId = params.userId ?? ''
@@ -51,7 +58,10 @@ export default function CoachParticipantPage() {
   const [replies, setReplies] = useState<SavedReply[]>([])
 
   const reload = useCallback(() => getCoachParticipant(slug, userId).then(setData), [slug, userId])
-  const reloadMessages = useCallback(() => getCoachThread(slug, userId).then((t) => setMessages(t.messages)), [slug, userId])
+  const reloadMessages = useCallback(
+    () => getCoachThread(slug, userId).then((t) => setMessages(t.messages)),
+    [slug, userId]
+  )
 
   useEffect(() => {
     let cancelled = false
@@ -90,7 +100,9 @@ export default function CoachParticipantPage() {
       programName: data.program.name,
       programSlug: data.program.slug,
       stageLabel: data.stage ? STAGE_LABELS[data.stage] : null,
-      weekLine: data.progress.graduated ? 'Completed' : `Week ${data.progress.currentWeek} of ${data.progress.totalWeeks}`,
+      weekLine: data.progress.graduated
+        ? 'Completed'
+        : `Week ${data.progress.currentWeek} of ${data.progress.totalWeeks}`,
       tags: data.tags ?? [],
       profile: data.profile ?? null,
     }
@@ -118,43 +130,60 @@ export default function CoachParticipantPage() {
 
   const banner = phaseBannerText(data.phaseWarning, data.name)
   const tabLabel = MEMBER_TABS.find((t) => t.tab === tab)?.label ?? ''
+  const stageLabel = data.stage ? STAGE_LABELS[data.stage] : 'Active'
+  const sinceMonth = new Date(data.enrolledAt).toLocaleDateString('en-GB', {
+    month: 'long',
+    year: 'numeric',
+  })
 
   return (
-    <div className="space-y-6">
-      <div className="space-y-3">
-        <Link
-          to={`/dashboard/coach/programs/${data.program.slug}`}
-          className="font-barlow-condensed font-bold text-xs tracking-widest uppercase text-fog light:text-fog-light no-underline"
-        >
-          ← {data.program.name}
-        </Link>
-        <h1 className="m-0 font-bebas text-4xl text-chalk light:text-chalk-light">{data.name}</h1>
-        <TagChips data={data} />
-        <p className="m-0 font-barlow text-sm text-fog light:text-fog-light">
-          Enrolled {new Date(data.enrolledAt).toLocaleDateString()}
-          {data.progress.graduated
-            ? ' · Completed'
-            : ` · Week ${data.progress.currentWeek} of ${data.progress.totalWeeks}`}
-          {' · '}
-          {data.daysSinceActivity}d since activity
-        </p>
-        {banner && (
-          <div
-            role="status"
-            className={`px-4 py-3 font-barlow text-sm border ${
-              data.phaseWarning === 'expired'
-                ? 'border-red-400/40 bg-red-500/10 text-red-200 light:text-red-800'
-                : 'border-amber-400/40 bg-amber-500/10 text-amber-100 light:text-amber-800'
-            }`}
-          >
-            {banner}
-          </div>
-        )}
+    <div className={coachSectionGap}>
+      <Link
+        to="/dashboard/coach/members"
+        className={`${coachEyebrow} no-underline hover:underline inline-flex`}
+      >
+        ← All members
+      </Link>
+
+      <div className="flex items-start gap-4">
+        <span className={`${coachAvatar} w-16 h-16 text-lg shrink-0`}>{coachInitials(data.name)}</span>
+        <div className="min-w-0 space-y-2">
+          <h1 className="m-0 font-bebas text-4xl leading-none text-chalk light:text-chalk-light uppercase">
+            {data.name}
+          </h1>
+          <p className={`m-0 ${coachMuted}`}>
+            Member since {sinceMonth} · {stageLabel}
+          </p>
+          <TagChips data={data} />
+          <p className={`m-0 ${coachMuted}`}>
+            {data.program.name}
+            {data.progress.graduated
+              ? ' · Completed'
+              : ` · Week ${data.progress.currentWeek} of ${data.progress.totalWeeks}`}
+            {' · '}
+            {data.daysSinceActivity}d since activity
+          </p>
+        </div>
       </div>
+
+      {banner && (
+        <div
+          role="status"
+          className={`px-4 py-3 font-barlow text-sm border ${
+            data.phaseWarning === 'expired'
+              ? 'border-red-400/40 bg-red-500/10 text-red-200 light:text-red-800'
+              : 'border-amber-400/40 bg-amber-500/10 text-amber-100 light:text-amber-800'
+          }`}
+        >
+          {banner}
+        </div>
+      )}
+
+      <CoachMemberTabGrid route={{ slug, userId }} activeTab={tab} />
 
       <h2 className="sr-only">{tabLabel}</h2>
 
-      {tab === 'summary' && <SummaryTab data={data} />}
+      {tab === 'summary' && <SummaryTab data={data} slug={slug} userId={userId} />}
       {tab === 'training' && <TrainingTab data={data} slug={slug} userId={userId} reload={reload} />}
       {tab === 'messages' && (
         <MessagesTab

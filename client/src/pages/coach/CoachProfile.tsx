@@ -1,8 +1,14 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Loader } from 'lucide-react'
 import { getCoachMe, type CoachMe } from '../../api/coaches'
 import SavedRepliesManager from '../../components/coach/SavedRepliesManager'
 import WelcomeTemplateEditor from '../../components/coach/WelcomeTemplateEditor'
+import {
+  CoachCard,
+  CoachIntroHeader,
+  CoachKvList,
+  coachSectionGap,
+} from '../../components/coach/ui'
 import { useAuth } from '../../context/AuthContext'
 
 export default function CoachProfile() {
@@ -22,14 +28,26 @@ export default function CoachProfile() {
     }
   }, [])
 
+  const accountKv = useMemo(
+    () =>
+      me
+        ? [
+            { label: 'Name', value: me.name },
+            { label: 'Email', value: me.email },
+            { label: 'Phone', value: me.phone || '—' },
+            { label: 'Assigned programs', value: String(me.assignedProgramCount) },
+          ]
+        : [],
+    [me]
+  )
+
   return (
-    <div className="space-y-8 max-w-2xl">
-      <div>
-        <h1 className="m-0 font-bebas text-4xl text-chalk light:text-chalk-light">Settings</h1>
-        <p className="m-0 mt-2 font-barlow text-fog light:text-fog-light">
-          Your coach account details, the welcome message new members get, and your saved replies. Program assignments are managed by an admin.
-        </p>
-      </div>
+    <div className={`${coachSectionGap} max-w-2xl`}>
+      <CoachIntroHeader
+        eyebrow="Your account"
+        title="Settings."
+        subline="Account details, the welcome message new members get, and your saved replies. Program assignments are managed by an admin."
+      />
 
       {loading && (
         <div className="flex items-center gap-2 text-fog light:text-fog-light font-barlow">
@@ -39,34 +57,23 @@ export default function CoachProfile() {
       {error && <p className="m-0 text-red-500 font-barlow text-sm">{error}</p>}
 
       {me && (
-        <dl className="m-0 space-y-4 font-barlow">
-          <div>
-            <dt className="text-xs uppercase tracking-widest text-fog light:text-fog-light">Name</dt>
-            <dd className="m-0 mt-1 text-chalk light:text-chalk-light font-semibold">{me.name}</dd>
-          </div>
-          <div>
-            <dt className="text-xs uppercase tracking-widest text-fog light:text-fog-light">Email</dt>
-            <dd className="m-0 mt-1 text-chalk light:text-chalk-light font-semibold">{me.email}</dd>
-          </div>
-          <div>
-            <dt className="text-xs uppercase tracking-widest text-fog light:text-fog-light">Phone</dt>
-            <dd className="m-0 mt-1 text-chalk light:text-chalk-light font-semibold">{me.phone || '—'}</dd>
-          </div>
-          <div>
-            <dt className="text-xs uppercase tracking-widest text-fog light:text-fog-light">Assigned programs</dt>
-            <dd className="m-0 mt-1 text-chalk light:text-chalk-light font-semibold">{me.assignedProgramCount}</dd>
-          </div>
-        </dl>
+        <CoachCard title="Account">
+          <CoachKvList items={accountKv} />
+        </CoachCard>
       )}
 
-      <WelcomeTemplateEditor />
+      <CoachCard title="Welcome message">
+        <WelcomeTemplateEditor embedded />
+      </CoachCard>
 
-      <SavedRepliesManager />
+      <CoachCard title="Saved replies">
+        <SavedRepliesManager embedded />
+      </CoachCard>
 
       <button
         type="button"
         onClick={() => logout()}
-        className="px-4 min-h-[44px] font-barlow-condensed font-bold tracking-widest uppercase border border-white/20 light:border-black/20 text-chalk light:text-chalk-light"
+        className="w-full sm:w-auto px-4 min-h-[44px] font-barlow-condensed font-bold tracking-widest uppercase border border-white/15 light:border-black/15 text-chalk light:text-chalk-light hover:bg-white/5 light:hover:bg-black/5 transition-colors"
       >
         Sign out
       </button>

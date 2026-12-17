@@ -3,6 +3,7 @@ import { ArrowLeft } from 'lucide-react'
 import { useMemberSidebarInfo } from './MemberPageContext'
 import { MEMBER_TABS, memberTabHref, type MemberRoute, type MemberTab } from './memberTabs'
 import { sinceLabel } from './memberLabels'
+import { coachCardBorder, coachEyebrow, coachMuted } from '../ui'
 
 const linkBase =
   'flex items-center gap-3 px-4 py-3 min-h-[44px] font-barlow-condensed font-bold text-sm tracking-widest uppercase no-underline transition-colors'
@@ -10,7 +11,7 @@ const linkIdle =
   'text-fog light:text-fog-light hover:text-chalk light:hover:text-chalk-light hover:bg-white/5 light:hover:bg-black/5'
 const linkActive = 'bg-cta text-cta-ink'
 
-/** Replaces the coach menu while a member page is open: back to Members, a short profile, then the member's sections. */
+/** Desktop rail: back to Members, profile card, member section links. */
 export default function MemberMenu({
   route,
   activeTab,
@@ -28,17 +29,20 @@ export default function MemberMenu({
         <ArrowLeft size={18} /> <span>Members</span>
       </Link>
 
-      <div className="px-4 py-3 border border-white/10 light:border-black/10 space-y-2">
+      <div className={`px-4 py-3 ${coachCardBorder} bg-ash/40 light:bg-ash-light/60 space-y-2`}>
         {info ? (
           <>
-            <p className="m-0 font-bebas text-2xl leading-none text-chalk light:text-chalk-light break-words">{info.name}</p>
-            <p className="m-0 font-barlow text-xs text-fog light:text-fog-light">
+            <p className={`${coachEyebrow}`}>Member</p>
+            <p className="m-0 font-bebas text-2xl leading-none text-chalk light:text-chalk-light break-words">
+              {info.name}
+            </p>
+            <p className={`m-0 ${coachMuted}`}>
               {info.programName}
               {info.stageLabel && <> · {info.stageLabel}</>}
               {info.weekLine && <> · {info.weekLine}</>}
             </p>
             {info.profile && (
-              <p className="m-0 font-barlow text-xs text-fog light:text-fog-light">
+              <p className={`m-0 ${coachMuted}`}>
                 Last signed in {sinceLabel(info.profile.lastSignedInAt).toLowerCase()}
               </p>
             )}
@@ -56,7 +60,7 @@ export default function MemberMenu({
             )}
           </>
         ) : (
-          <p className="m-0 font-barlow text-xs text-fog light:text-fog-light">Loading member…</p>
+          <p className={`m-0 ${coachMuted}`}>Loading member…</p>
         )}
       </div>
 

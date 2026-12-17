@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react'
 import { getWelcomeTemplate, saveWelcomeTemplate, type WelcomeTemplateInfo } from '../../api/coaches'
+import { coachCardBorder, coachMuted } from './ui'
 
-const textarea =
-  'w-full px-3 py-2 bg-ash light:bg-smoke-light border border-white/10 light:border-black/10 text-chalk light:text-chalk-light font-barlow text-sm outline-none focus:border-accent/50'
+const textarea = `${coachCardBorder} w-full px-3 py-2 bg-ash/40 light:bg-ash-light/60 text-chalk light:text-chalk-light font-barlow text-sm outline-none`
 
 /** The welcome message every new member gets from their coach. Plain text with a few placeholders. */
-export default function WelcomeTemplateEditor() {
+export default function WelcomeTemplateEditor({ embedded = false }: { embedded?: boolean }) {
   const [info, setInfo] = useState<WelcomeTemplateInfo | null>(null)
   const [text, setText] = useState('')
   const [preview, setPreview] = useState('')
@@ -62,14 +62,22 @@ export default function WelcomeTemplateEditor() {
 
   return (
     <section className="space-y-3">
-      <div>
-        <h2 className="m-0 font-bebas text-2xl text-chalk light:text-chalk-light">Welcome message</h2>
-        <p className="m-0 mt-1 font-barlow text-sm text-fog light:text-fog-light">
-          Sent to each new member in their chat the moment they join. It is plain text.
-          Use {info.placeholders.map((p) => `{${p}}`).join(', ')}. A sentence that needs a detail we do not have, like a
-          batch date, is left out.
+      {!embedded && (
+        <div>
+          <h2 className="m-0 font-bebas text-2xl text-chalk light:text-chalk-light">Welcome message</h2>
+          <p className={`m-0 mt-1 text-sm ${coachMuted}`}>
+            Sent to each new member in their chat the moment they join. It is plain text. Use{' '}
+            {info.placeholders.map((p) => `{${p}}`).join(', ')}. A sentence that needs a detail we do not have, like a
+            batch date, is left out.
+          </p>
+        </div>
+      )}
+      {embedded && (
+        <p className={`m-0 text-sm ${coachMuted}`}>
+          Sent to each new member in their chat the moment they join. Use{' '}
+          {info.placeholders.map((p) => `{${p}}`).join(', ')}.
         </p>
-      </div>
+      )}
       <textarea
         value={text}
         onChange={(e) => setText(e.target.value)}
@@ -80,7 +88,9 @@ export default function WelcomeTemplateEditor() {
       />
       <div className="space-y-1">
         <div className="font-barlow text-xs uppercase tracking-widest text-fog light:text-fog-light">Preview</div>
-        <p className="m-0 p-3 font-barlow text-sm text-chalk light:text-chalk-light whitespace-pre-wrap border border-white/10 light:border-black/10">
+        <p
+          className={`m-0 p-3 font-barlow text-sm text-chalk light:text-chalk-light whitespace-pre-wrap ${coachCardBorder}`}
+        >
           {preview || 'Nothing to send. Add some text or reset to the standard message.'}
         </p>
       </div>
@@ -110,7 +120,7 @@ export default function WelcomeTemplateEditor() {
           </button>
         )}
       </div>
-      <p className="m-0 font-barlow text-xs text-fog light:text-fog-light">
+      <p className={`m-0 text-xs ${coachMuted}`}>
         Members who joined before today are not sent a welcome message, and members of a program with no coach yet do not
         get one either.
       </p>

@@ -1,9 +1,17 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
-import { Loader, PenSquare } from 'lucide-react'
+import { Loader, PenSquare, Search } from 'lucide-react'
 import { getCoachInbox, type CoachConversationSummary, type InboxSummary } from '../../api/coaches'
 import NewMessageDialog from '../../components/coach/NewMessageDialog'
 import { INBOX_TABS, filterInbox, tabCounts, waitingFor, type InboxTab } from '../../components/coach/inboxFilters'
+import {
+  CoachChip,
+  CoachFilterTabs,
+  CoachInboxRow,
+  CoachIntroHeader,
+  coachCardBorder,
+  coachMuted,
+  coachSectionGap,
+} from '../../components/coach/ui'
 
 export default function CoachInbox() {
   const [items, setItems] = useState<CoachConversationSummary[]>([])
@@ -46,19 +54,21 @@ export default function CoachInbox() {
     )
   }
 
+  const tabs = INBOX_TABS.map((t) => ({ id: t.id, label: `${t.label} (${counts[t.id]})` }))
+
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
-        <div>
-          <h1 className="m-0 font-bebas text-4xl text-chalk light:text-chalk-light">Inbox</h1>
-          <p className="m-0 mt-2 font-barlow text-fog light:text-fog-light">
-            Messages with participants in your assigned programs. Aim to reply within 6 hours.
-          </p>
-        </div>
+    <div className={coachSectionGap}>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <CoachIntroHeader
+          className="flex-1 min-w-[12rem]"
+          eyebrow="Conversations that matter"
+          title="Stay close to your people."
+          subline="Messages with participants in your assigned programs. Aim to reply within 6 hours."
+        />
         <button
           type="button"
           onClick={() => setComposing(true)}
-          className="inline-flex items-center justify-center gap-2 px-4 min-h-[44px] font-barlow-condensed font-bold tracking-widest uppercase bg-cta text-cta-ink"
+          className="inline-flex items-center justify-center gap-2 px-4 min-h-[44px] font-barlow-condensed font-bold tracking-widest uppercase bg-cta text-cta-ink shrink-0"
         >
           <PenSquare size={16} /> New message
         </button>
@@ -66,73 +76,52 @@ export default function CoachInbox() {
 
       {error && <p className="m-0 text-red-500 font-barlow text-sm">{error}</p>}
 
-      <div className="flex flex-col sm:flex-row sm:items-center gap-3">
-        <div className="flex flex-wrap gap-2" role="tablist" aria-label="Inbox filter">
-          {INBOX_TABS.map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              role="tab"
-              aria-selected={tab === t.id}
-              onClick={() => setTab(t.id)}
-              className={`px-3 min-h-[44px] font-barlow-condensed font-bold text-xs tracking-widest uppercase border ${
-                tab === t.id
-                  ? 'border-accent text-accent light:border-accent-light light:text-accent-light'
-                  : 'border-white/15 light:border-black/15 text-fog light:text-fog-light'
-              }`}
-            >
-              {t.label} ({counts[t.id]})
-            </button>
-          ))}
-        </div>
+      <div className={`relative ${coachCardBorder} bg-ash/40 light:bg-ash-light/60`}>
+        <Search
+          size={18}
+          className="absolute left-3.5 top-1/2 -translate-y-1/2 text-fog light:text-fog-light pointer-events-none"
+          aria-hidden
+        />
         <input
           type="search"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           placeholder="Search by name"
           aria-label="Search conversations"
-          className="sm:ml-auto px-3 min-h-[44px] bg-ash light:bg-smoke-light border border-white/10 light:border-black/10 text-chalk light:text-chalk-light font-barlow text-sm outline-none focus:border-accent/50"
+          className="w-full pl-11 pr-3 min-h-[44px] bg-transparent border-0 text-chalk light:text-chalk-light font-barlow text-sm outline-none"
         />
       </div>
 
+      <CoachFilterTabs
+        tabs={tabs}
+        value={tab}
+        onChange={(id) => setTab(id as InboxTab)}
+        aria-label="Inbox filter"
+      />
+
       {visible.length === 0 ? (
-        <p className="m-0 font-barlow text-fog light:text-fog-light">
+        <p className={`m-0 ${coachMuted}`}>
           {items.length === 0 ? 'No conversations yet.' : 'Nothing matches this filter.'}
         </p>
       ) : (
-        <ul className="m-0 p-0 list-none divide-y divide-white/10 light:divide-black/10 border border-white/10 light:border-black/10">
+        <div className="space-y-2">
           {visible.map((item) => (
-            <li key={item.conversationId}>
-              <Link
-                to={`/dashboard/coach/programs/${item.programSlug}/participants/${item.participantId}#messages`}
-                className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-4 py-3 no-underline hover:bg-white/5 light:hover:bg-black/5"
-              >
-                <div className="min-w-0">
-                  <div className="font-barlow font-semibold text-chalk light:text-chalk-light">
-                    {item.participantName}
-                    {item.unreadCount > 0 && (
-                      <span className="ml-2 text-accent light:text-accent-light text-xs font-barlow-condensed tracking-widest uppercase">
-                        {item.unreadCount} new
-                      </span>
-                    )}
-                    {item.overdue && (
-                      <span className="ml-2 px-2 py-0.5 text-xs font-barlow-condensed font-bold tracking-widest uppercase bg-red-500/20 text-red-300 light:text-red-700">
-                        Overdue
-                      </span>
-                    )}
-                  </div>
-                  <div className="font-barlow text-sm text-fog light:text-fog-light truncate">
-                    {item.programName} · {item.lastMessagePreview || 'No messages yet'}
-                  </div>
-                </div>
-                <div className="font-barlow text-xs text-fog light:text-fog-light sm:text-right whitespace-nowrap">
-                  {item.waitingSince && <div>Waiting {waitingFor(item.waitingSince)}</div>}
-                  <div>{new Date(item.lastMessageAt).toLocaleString()}</div>
-                </div>
-              </Link>
-            </li>
+            <CoachInboxRow
+              key={item.conversationId}
+              to={`/dashboard/coach/programs/${item.programSlug}/participants/${item.participantId}#messages`}
+              name={item.participantName}
+              meta={`${item.programName} · ${item.lastMessagePreview || 'No messages yet'}`}
+              waiting={item.waitingSince ? waitingFor(item.waitingSince) : undefined}
+              when={new Date(item.lastMessageAt).toLocaleString()}
+              chips={
+                <>
+                  {item.unreadCount > 0 && <CoachChip tone="phase">{item.unreadCount} new</CoachChip>}
+                  {item.overdue && <CoachChip tone="urgent">Overdue</CoachChip>}
+                </>
+              }
+            />
           ))}
-        </ul>
+        </div>
       )}
 
       {composing && (

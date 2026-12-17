@@ -13,27 +13,43 @@ import {
   type MemberStage,
 } from '../../api/coaches'
 import { formatShortDay } from '../../utils/joinError'
+import { memberFieldClass, memberPrimaryBtn, memberQuietBtn } from '../../components/coach/member/memberUi'
+import {
+  CoachCard,
+  CoachChip,
+  CoachFilterTabs,
+  CoachGlanceRow,
+  CoachGlanceStat,
+  CoachKvList,
+  coachCardBorder,
+  coachEyebrow,
+  coachMuted,
+  coachSectionGap,
+} from '../../components/coach/ui'
 
 type StageFilter = 'all' | MemberStage | 'quiet'
 type GenderFilter = 'all' | MemberGender
 
-const STAGE_FILTERS: { value: StageFilter; label: string }[] = [
-  { value: 'all', label: 'All' },
-  { value: 'registered', label: STAGE_LABELS.registered },
-  { value: 'active', label: STAGE_LABELS.active },
-  { value: 'quiet', label: 'Quiet' },
-  { value: 'frozen', label: STAGE_LABELS.frozen },
-  { value: 'finished', label: STAGE_LABELS.finished },
-  { value: 'dropped', label: STAGE_LABELS.dropped },
+const STAGE_FILTERS: { id: StageFilter; label: string }[] = [
+  { id: 'all', label: 'All' },
+  { id: 'registered', label: STAGE_LABELS.registered },
+  { id: 'active', label: STAGE_LABELS.active },
+  { id: 'quiet', label: 'Quiet' },
+  { id: 'frozen', label: STAGE_LABELS.frozen },
+  { id: 'finished', label: STAGE_LABELS.finished },
+  { id: 'dropped', label: STAGE_LABELS.dropped },
 ]
 
-const GENDER_FILTERS: { value: GenderFilter; label: string }[] = [
-  { value: 'all', label: 'Women and men' },
-  { value: 'woman', label: GENDER_LABELS.woman },
-  { value: 'man', label: GENDER_LABELS.man },
+const GENDER_FILTERS: { id: GenderFilter; label: string }[] = [
+  { id: 'all', label: 'Women and men' },
+  { id: 'woman', label: GENDER_LABELS.woman },
+  { id: 'man', label: GENDER_LABELS.man },
 ]
 
-/** Members who need a look come first. */
+const inputClass = memberFieldClass
+const primaryBtn = memberPrimaryBtn
+const quietBtn = memberQuietBtn
+
 function stageRank(p: CoachRosterParticipant): number {
   if (p.stage === 'dropped') return 0
   if (p.quiet) return 1
@@ -47,34 +63,28 @@ function stageChip(p: CoachRosterParticipant) {
   const stage = p.stage ?? 'active'
   const tone =
     stage === 'dropped'
-      ? 'bg-red-500/20 text-red-300 light:text-red-700'
+      ? 'pain'
       : stage === 'frozen'
-        ? 'bg-sky-500/20 text-sky-200 light:text-sky-800'
+        ? 'phase'
         : stage === 'registered'
-          ? 'bg-violet-500/20 text-violet-200 light:text-violet-800'
+          ? 'neutral'
           : stage === 'finished'
-            ? 'bg-white/10 light:bg-black/10 text-fog light:text-fog-light'
-            : 'bg-emerald-500/20 text-emerald-200 light:text-emerald-800'
+            ? 'neutral'
+            : 'phase'
   return (
     <span className="inline-flex flex-wrap items-center gap-1">
-      <span className={`inline-block px-2 py-0.5 text-[11px] font-barlow-condensed font-bold tracking-widest uppercase ${tone}`}>
+      <CoachChip tone={tone === 'pain' ? 'pain' : tone === 'phase' ? 'phase' : 'neutral'}>
         {STAGE_LABELS[stage]}
-      </span>
-      {p.quiet && (
-        <span className="inline-block px-2 py-0.5 text-[11px] font-barlow-condensed font-bold tracking-widest uppercase bg-amber-500/20 text-amber-200 light:text-amber-800">
-          Quiet
-        </span>
-      )}
+      </CoachChip>
+      {p.quiet && <CoachChip tone="quiet">Quiet</CoachChip>}
     </span>
   )
 }
 
-const chipButton = (selected: boolean) =>
-  `px-3 min-h-[36px] text-xs font-barlow-condensed font-bold tracking-widest uppercase border ${
-    selected
-      ? 'border-accent text-accent light:border-accent-light light:text-accent-light'
-      : 'border-white/15 light:border-black/15 text-fog light:text-fog-light'
-  }`
+function maxDaysPerWeek(weeks: Array<{ dayCount: number }> | undefined): string {
+  if (!weeks?.length) return '—'
+  return String(Math.max(...weeks.map((w) => w.dayCount)))
+}
 
 export default function CoachProgramDetailPage() {
   const { slug = '' } = useParams()
@@ -180,64 +190,119 @@ export default function CoachProgramDetailPage() {
   const batch = data.currentBatch
   const next = data.nextBatch
 
-  return (
-    <div className="space-y-8">
-      <div>
-        <Link
-          to="/dashboard/coach/programs"
-          className="font-barlow-condensed font-bold text-xs tracking-widest uppercase text-fog light:text-fog-light no-underline"
-        >
-          ← My programs
-        </Link>
-        <h1 className="m-0 mt-3 font-bebas text-4xl text-chalk light:text-chalk-light">{data.name}</h1>
-        {data.description && (
-          <p className="m-0 mt-2 font-barlow text-fog light:text-fog-light max-w-2xl">{data.description}</p>
-        )}
-        <p className="m-0 mt-2 font-barlow text-sm text-fog light:text-fog-light">
-          {data.totalWeeks} weeks · {data.enrolledCount} participant{data.enrolledCount === 1 ? '' : 's'}
-          {data.durationLabel ? ` · ${data.durationLabel}` : ''}
-        </p>
-        {places && (
-          <p className="m-0 mt-1 font-barlow text-sm text-fog light:text-fog-light">
-            Places used:{' '}
-            <strong className="text-chalk light:text-chalk-light">
-              {places.used} out of {places.limit}
-            </strong>
-            {places.inThisProgram !== places.used ? ` (${places.inThisProgram} in this program)` : ''}
-            {counts
-              ? ` · ${counts.byGender.woman} women · ${counts.byGender.man} men${
-                  counts.byGender.unknown ? ` · ${counts.byGender.unknown} not set` : ''
-                }`
-              : ''}
-          </p>
-        )}
-      </div>
+  const stageTabs = STAGE_FILTERS.map((f) => ({
+    id: f.id,
+    label:
+      counts && f.id !== 'all'
+        ? `${f.label} ${f.id === 'quiet' ? counts.quiet : counts.byStage[f.id]}`
+        : f.label,
+  }))
 
-      <section className="space-y-2">
-        <h2 className="m-0 font-bebas text-2xl text-chalk light:text-chalk-light">Batches</h2>
-        <p className="m-0 font-barlow text-sm text-fog light:text-fog-light">
-          {batch ? (
-            <>
-              Current: <strong className="text-chalk light:text-chalk-light">{batch.name}</strong>
-              {batch.openWeek ? ` · week ${batch.openWeek} open` : ''}
-              {batch.nextWeekOpensOn ? ` · next week opens ${formatShortDay(batch.nextWeekOpensOn)}` : ''}
-              {batch.graduationDate ? ` · graduation ${formatShortDay(batch.graduationDate)}` : ''}
-            </>
-          ) : (
-            'No current batch running.'
-          )}
-        </p>
-        {next && (
-          <p className="m-0 font-barlow text-sm text-fog light:text-fog-light">
-            Next: <strong className="text-chalk light:text-chalk-light">{next.name}</strong> starts{' '}
-            {formatShortDay(next.startDate)}
-            {next.enrolClosesOn ? ` · enrolment closes ${formatShortDay(next.enrolClosesOn)}` : ''}
-          </p>
-        )}
+  const batchKv = [
+    ...(batch
+      ? [
+          { label: 'Current batch', value: batch.name },
+          ...(batch.openWeek ? [{ label: 'Week open', value: String(batch.openWeek) }] : []),
+          ...(batch.nextWeekOpensOn
+            ? [{ label: 'Next week opens', value: formatShortDay(batch.nextWeekOpensOn) }]
+            : []),
+          ...(batch.graduationDate
+            ? [{ label: 'Graduation', value: formatShortDay(batch.graduationDate) }]
+            : []),
+        ]
+      : [{ label: 'Current batch', value: 'None running', muted: true as const }]),
+    ...(next
+      ? [
+          { label: 'Next batch', value: next.name },
+          { label: 'Starts', value: formatShortDay(next.startDate) },
+          ...(next.enrolClosesOn
+            ? [{ label: 'Enrolment closes', value: formatShortDay(next.enrolClosesOn) }]
+            : []),
+        ]
+      : []),
+  ]
+
+  const coverBlurb =
+    data.description ||
+    data.objectives?.[0] ||
+    `${data.enrolledCount} participant${data.enrolledCount === 1 ? '' : 's'} on this program.`
+
+  return (
+    <div className={coachSectionGap}>
+      <Link to="/dashboard/coach/programs" className={`${coachEyebrow} no-underline hover:underline inline-flex`}>
+        ← Programs
+      </Link>
+
+      <section
+        className={`${coachCardBorder} bg-gradient-to-br from-cta/25 via-ash to-ink light:from-cta/30 light:via-ash-light light:to-smoke-light p-5 sm:p-6 space-y-3`}
+      >
+        <p className={coachEyebrow}>TRFC assigned</p>
+        <h1 className="m-0 font-bebas text-4xl sm:text-5xl leading-none text-chalk light:text-chalk-light uppercase">
+          {data.name}
+        </h1>
+        <p className={`m-0 ${coachMuted}`}>{coverBlurb}</p>
       </section>
 
-      <section className="space-y-2">
-        <h2 className="m-0 font-bebas text-2xl text-chalk light:text-chalk-light">Groups &amp; schedule</h2>
+      <CoachGlanceRow>
+        <CoachGlanceStat value={data.totalWeeks || '—'} label="Weeks" />
+        <CoachGlanceStat value={maxDaysPerWeek(data.weeksPreview)} label="Days / week" />
+        <CoachGlanceStat value={data.durationLabel || '—'} label="Levels" />
+      </CoachGlanceRow>
+
+      {(data.description || (data.objectives && data.objectives.length > 0)) && (
+        <section className="space-y-2">
+          <h2 className="m-0 font-bebas text-2xl text-chalk light:text-chalk-light">A stronger start</h2>
+          {data.description && <p className={`m-0 ${coachMuted}`}>{data.description}</p>}
+          {data.objectives && data.objectives.length > 0 && (
+            <ul className={`m-0 pl-5 ${coachMuted}`}>
+              {data.objectives.map((o) => (
+                <li key={o}>{o}</li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
+
+      {data.weeksPreview && data.weeksPreview.length > 0 && (
+        <section className={`${coachCardBorder} bg-ash/40 light:bg-ash-light/60 p-4 sm:p-5 space-y-3`}>
+          <h2 className="m-0 font-bebas text-2xl text-chalk light:text-chalk-light">Your week at a glance</h2>
+          <ul className="m-0 p-0 list-none space-y-2">
+            {data.weeksPreview.map((w) => (
+              <li key={w.week} className="flex gap-3 font-barlow text-sm text-chalk light:text-chalk-light">
+                <span className="font-bebas text-xl text-accent light:text-accent-light w-8 shrink-0">
+                  {String(w.week).padStart(2, '0')}
+                </span>
+                <span className="pt-1">
+                  {w.title}
+                  <span className={` ${coachMuted}`}> · {w.dayCount} days</span>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      <div className="space-y-2">
+        <a
+          href="#program-roster"
+          className="flex items-center justify-center min-h-[44px] px-3.5 font-barlow font-semibold text-sm no-underline border border-white/15 light:border-black/15 text-chalk light:text-chalk-light hover:bg-white/5 light:hover:bg-black/5"
+        >
+          View roster
+        </a>
+        <p className={`m-0 text-center text-xs ${coachMuted}`}>
+          {places
+            ? `Places ${places.used}/${places.limit}${
+                places.inThisProgram !== places.used ? ` (${places.inThisProgram} here)` : ''
+              }`
+            : 'Assigned program · coaching tools below'}
+        </p>
+      </div>
+
+      <CoachCard title="Batches">
+        <CoachKvList items={batchKv} />
+      </CoachCard>
+
+      <CoachCard title="Groups & schedule">
         <div className="flex flex-wrap gap-3 font-barlow text-sm">
           {(data.groups ?? []).map((g) => (
             <Link
@@ -260,137 +325,97 @@ export default function CoachProgramDetailPage() {
                 : ' · set Zoom link'}
           </Link>
         </div>
-      </section>
+        {(data.groups ?? []).length === 0 && (
+          <p className={`m-0 mt-2 text-sm ${coachMuted}`}>No groups linked yet.</p>
+        )}
+      </CoachCard>
 
-      {data.weeksPreview && data.weeksPreview.length > 0 && (
-        <section className="space-y-2">
-          <h2 className="m-0 font-bebas text-2xl text-chalk light:text-chalk-light">Week content</h2>
-          <p className="m-0 font-barlow text-sm text-fog light:text-fog-light">
-            What members see, read only.
-          </p>
-          <ul className="m-0 p-0 list-none divide-y divide-white/10 light:divide-black/10 border border-white/10 light:border-black/10">
-            {data.weeksPreview.map((w) => (
-              <li key={w.week} className="px-4 py-3 font-barlow text-sm text-chalk light:text-chalk-light">
-                Week {w.week}: {w.title}
-                <span className="text-fog light:text-fog-light"> · {w.dayCount} days</span>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
-      <section className="space-y-3">
-        <h2 className="m-0 font-bebas text-2xl text-chalk light:text-chalk-light">Private notes</h2>
-        <p className="m-0 font-barlow text-sm text-fog light:text-fog-light">
+      <CoachCard title="Private notes">
+        <p className={`m-0 mb-3 text-sm ${coachMuted}`}>
           Only you see these. Not shared with members or other coaches.
         </p>
         <textarea
           value={noteBody}
           onChange={(e) => setNoteBody(e.target.value)}
           rows={4}
-          className="w-full px-3 py-2 bg-ash light:bg-smoke-light border border-white/10 light:border-black/10 text-chalk light:text-chalk-light font-barlow text-sm outline-none focus:border-accent/50"
+          className={inputClass}
           placeholder="Notes about this program…"
         />
-        <div className="flex flex-wrap items-center gap-3">
-          <button
-            type="button"
-            onClick={() => void saveNote()}
-            className="min-h-[44px] px-4 font-barlow-condensed font-bold text-xs tracking-widest uppercase bg-accent text-ink light:bg-accent-light"
-          >
+        <div className="mt-3 flex flex-wrap items-center gap-3">
+          <button type="button" onClick={() => void saveNote()} className={primaryBtn}>
             Save notes
           </button>
-          <button
-            type="button"
-            onClick={() => setReportOpen(true)}
-            className="min-h-[44px] px-4 font-barlow-condensed font-bold text-xs tracking-widest uppercase border border-white/20 light:border-black/20 text-chalk light:text-chalk-light"
-          >
+          <button type="button" onClick={() => setReportOpen(true)} className={quietBtn}>
             Report a problem
           </button>
-          {noteStatus && <span className="font-barlow text-sm text-fog light:text-fog-light">{noteStatus}</span>}
+          {noteStatus && <span className={`text-sm ${coachMuted}`}>{noteStatus}</span>}
         </div>
-      </section>
-
-      {reportOpen && (
-        <section className="space-y-3 border border-white/10 light:border-black/10 p-4">
-          <h3 className="m-0 font-bebas text-xl text-chalk light:text-chalk-light">Report a problem</h3>
-          <p className="m-0 font-barlow text-sm text-fog light:text-fog-light">
-            Sends a notice to admin. Your note is stored for follow-up.
-          </p>
-          <textarea
-            value={reportNote}
-            onChange={(e) => setReportNote(e.target.value)}
-            rows={3}
-            className="w-full px-3 py-2 bg-ash light:bg-smoke-light border border-white/10 light:border-black/10 text-chalk light:text-chalk-light font-barlow text-sm outline-none focus:border-accent/50"
-            placeholder="What is wrong?"
-          />
-          <div className="flex flex-wrap gap-3">
-            <button
-              type="button"
-              onClick={() => void submitReport()}
-              className="min-h-[44px] px-4 font-barlow-condensed font-bold text-xs tracking-widest uppercase bg-accent text-ink light:bg-accent-light"
-            >
-              Send to admin
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setReportOpen(false)
-                setReportStatus('')
-              }}
-              className="min-h-[44px] px-4 font-barlow text-sm text-fog light:text-fog-light"
-            >
-              Cancel
-            </button>
-            {reportStatus && <span className="font-barlow text-sm text-fog light:text-fog-light">{reportStatus}</span>}
-          </div>
-        </section>
-      )}
-
-      <section className="space-y-4">
-        <div className="flex flex-col gap-3">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <h2 className="m-0 font-bebas text-2xl text-chalk light:text-chalk-light">Participants</h2>
-            <input
-              type="search"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search by name"
-              className="px-3 py-2 min-h-[44px] bg-ash light:bg-smoke-light border border-white/10 light:border-black/10 text-chalk light:text-chalk-light font-barlow text-sm outline-none focus:border-accent/50"
+        {reportOpen && (
+          <div className="mt-4 pt-4 border-t border-white/10 light:border-black/10 space-y-3">
+            <h3 className="m-0 font-bebas text-xl text-chalk light:text-chalk-light">Report a problem</h3>
+            <p className={`m-0 text-sm ${coachMuted}`}>
+              Sends a notice to admin. Your note is stored for follow-up.
+            </p>
+            <textarea
+              value={reportNote}
+              onChange={(e) => setReportNote(e.target.value)}
+              rows={3}
+              className={inputClass}
+              placeholder="What is wrong?"
             />
-          </div>
-          <div className="flex flex-wrap gap-2">
-            {STAGE_FILTERS.map((f) => (
-              <button
-                key={f.value}
-                type="button"
-                aria-pressed={stageFilter === f.value}
-                onClick={() => setStageFilter(f.value)}
-                className={chipButton(stageFilter === f.value)}
-              >
-                {f.label}
-                {counts && f.value !== 'all' ? ` ${f.value === 'quiet' ? counts.quiet : counts.byStage[f.value]}` : ''}
+            <div className="flex flex-wrap gap-3">
+              <button type="button" onClick={() => void submitReport()} className={primaryBtn}>
+                Send to admin
               </button>
-            ))}
-          </div>
-          <div className="flex flex-wrap gap-2">
-            {GENDER_FILTERS.map((f) => (
               <button
-                key={f.value}
                 type="button"
-                aria-pressed={genderFilter === f.value}
-                onClick={() => setGenderFilter(f.value)}
-                className={chipButton(genderFilter === f.value)}
+                onClick={() => {
+                  setReportOpen(false)
+                  setReportStatus('')
+                }}
+                className="min-h-[44px] px-4 font-barlow text-sm text-fog light:text-fog-light"
               >
-                {f.label}
+                Cancel
               </button>
-            ))}
+              {reportStatus && <span className={`text-sm ${coachMuted}`}>{reportStatus}</span>}
+            </div>
           </div>
+        )}
+      </CoachCard>
+
+      <CoachCard
+        title="Members"
+        className=""
+        titleRight={
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search by name"
+            className={`${inputClass} max-w-xs`}
+            aria-label="Search members"
+          />
+        }
+      >
+        <div id="program-roster" className="space-y-3 mb-4 scroll-mt-24">
+          <CoachFilterTabs
+            tabs={stageTabs}
+            value={stageFilter}
+            onChange={(id) => setStageFilter(id as StageFilter)}
+            aria-label="Stage filter"
+          />
+          <CoachFilterTabs
+            tabs={GENDER_FILTERS}
+            value={genderFilter}
+            onChange={(id) => setGenderFilter(id as GenderFilter)}
+            aria-label="Gender filter"
+          />
         </div>
 
         {participants.length === 0 ? (
-          <p className="m-0 font-barlow text-fog light:text-fog-light">No participants match.</p>
+          <p className={`m-0 ${coachMuted}`}>No participants match.</p>
         ) : (
-          <div className="overflow-x-auto border border-white/10 light:border-black/10">
+          <div className="overflow-x-auto -mx-1">
             <table className="w-full text-sm font-barlow">
               <thead className="text-left text-fog light:text-fog-light">
                 <tr>
@@ -424,7 +449,9 @@ export default function CoachProgramDetailPage() {
                         </span>
                       )}
                     </td>
-                    <td className="px-3 py-3 text-fog light:text-fog-light">{p.gender ? GENDER_LABELS[p.gender] : '—'}</td>
+                    <td className="px-3 py-3 text-fog light:text-fog-light">
+                      {p.gender ? GENDER_LABELS[p.gender] : '—'}
+                    </td>
                     <td className="px-3 py-3 text-fog light:text-fog-light">{p.batch?.name ?? 'Rolling'}</td>
                     <td className="px-3 py-3 text-fog light:text-fog-light">
                       {new Date(p.enrolledAt).toLocaleDateString()}
@@ -436,7 +463,9 @@ export default function CoachProgramDetailPage() {
                     <td className="px-3 py-3 text-fog light:text-fog-light">{p.checkinsDone}</td>
                     <td className="px-3 py-3 text-fog light:text-fog-light">
                       {p.unreviewedCount > 0 ? (
-                        <span className="text-accent light:text-accent-light font-semibold">{p.unreviewedCount}</span>
+                        <span className="text-accent light:text-accent-light font-semibold">
+                          {p.unreviewedCount}
+                        </span>
                       ) : (
                         '0'
                       )}
@@ -447,7 +476,7 @@ export default function CoachProgramDetailPage() {
             </table>
           </div>
         )}
-      </section>
+      </CoachCard>
     </div>
   )
 }

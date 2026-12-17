@@ -6,11 +6,11 @@ import {
   updateSavedReply,
   type SavedReply,
 } from '../../api/coaches'
+import { coachCardBorder, coachMuted } from './ui'
 
-const field =
-  'w-full px-3 py-2 bg-ash light:bg-smoke-light border border-white/10 light:border-black/10 text-chalk light:text-chalk-light font-barlow text-sm outline-none focus:border-accent/50'
+const field = `${coachCardBorder} w-full px-3 py-2 bg-ash/40 light:bg-ash-light/60 text-chalk light:text-chalk-light font-barlow text-sm outline-none`
 const quietButton =
-  'px-3 min-h-[44px] font-barlow-condensed font-bold text-xs tracking-widest uppercase border border-white/15 light:border-black/15 text-fog light:text-fog-light disabled:opacity-50'
+  'px-3 min-h-[44px] font-barlow-condensed font-bold text-xs tracking-widest uppercase border border-white/15 light:border-black/15 text-fog light:text-fog-light hover:bg-white/5 light:hover:bg-black/5 transition-colors disabled:opacity-50'
 
 interface Draft {
   id: string | null
@@ -21,7 +21,7 @@ interface Draft {
 const EMPTY: Draft = { id: null, title: '', body: '' }
 
 /** Add, edit and delete the quick replies the coach can drop into any message. */
-export default function SavedRepliesManager() {
+export default function SavedRepliesManager({ embedded = false }: { embedded?: boolean }) {
   const [replies, setReplies] = useState<SavedReply[]>([])
   const [loading, setLoading] = useState(true)
   const [draft, setDraft] = useState<Draft | null>(null)
@@ -75,25 +75,31 @@ export default function SavedRepliesManager() {
 
   return (
     <section className="space-y-3">
-      <div>
-        <h2 className="m-0 font-bebas text-2xl text-chalk light:text-chalk-light">Saved replies</h2>
-        <p className="m-0 mt-1 font-barlow text-sm text-fog light:text-fog-light">
-          Quick messages you can drop into any chat. Write {'{first_name}'} to put the member's first name in.
+      {!embedded ? (
+        <div>
+          <h2 className="m-0 font-bebas text-2xl text-chalk light:text-chalk-light">Saved replies</h2>
+          <p className={`m-0 mt-1 text-sm ${coachMuted}`}>
+            Quick messages you can drop into any chat. Write {'{first_name}'} to put the member&apos;s first name in.
+          </p>
+        </div>
+      ) : (
+        <p className={`m-0 text-sm ${coachMuted}`}>
+          Quick messages you can drop into any chat. Write {'{first_name}'} for the member&apos;s first name.
         </p>
-      </div>
+      )}
 
       {loading ? (
-        <p className="m-0 font-barlow text-sm text-fog light:text-fog-light">Loading…</p>
+        <p className={`m-0 text-sm ${coachMuted}`}>Loading…</p>
       ) : (
-        <ul className="m-0 p-0 list-none divide-y divide-white/10 light:divide-black/10 border border-white/10 light:border-black/10">
+        <ul className={`m-0 p-0 list-none divide-y divide-white/10 light:divide-black/10 ${coachCardBorder}`}>
           {replies.length === 0 && (
-            <li className="px-3 py-3 font-barlow text-sm text-fog light:text-fog-light">No saved replies yet.</li>
+            <li className={`px-3 py-3 text-sm ${coachMuted}`}>No saved replies yet.</li>
           )}
           {replies.map((reply) => (
             <li key={reply.id} className="p-3 flex flex-col sm:flex-row sm:items-start justify-between gap-2">
               <div className="min-w-0">
                 <div className="font-barlow font-semibold text-chalk light:text-chalk-light">{reply.title}</div>
-                <p className="m-0 font-barlow text-sm text-fog light:text-fog-light whitespace-pre-wrap">{reply.body}</p>
+                <p className={`m-0 text-sm ${coachMuted} whitespace-pre-wrap`}>{reply.body}</p>
               </div>
               <div className="flex gap-2 shrink-0">
                 <button
@@ -114,7 +120,7 @@ export default function SavedRepliesManager() {
       )}
 
       {draft ? (
-        <div className="space-y-2 p-3 border border-white/10 light:border-black/10">
+        <div className={`space-y-2 p-3 ${coachCardBorder}`}>
           <input
             value={draft.title}
             onChange={(e) => setDraft({ ...draft, title: e.target.value })}

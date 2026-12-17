@@ -71,6 +71,33 @@ export const FINDER_FUNNEL_STEP_IDS = new Set([
 
 export const FINDER_FUNNEL_EVENTS = new Set(['view', 'complete', 'abandon'] as const)
 
+/**
+ * Lifestyle/social steps skipped in the lean onboarding funnel.
+ * Keep in sync with client DISABLED_FINDER_STEPS (content/finder/schema.ts).
+ */
+export const DISABLED_FINDER_FUNNEL_STEPS = new Set([
+  'L1',
+  'L2',
+  'L3',
+  'L4',
+  'L5',
+  'L6',
+  'MsgFlex',
+  'L8',
+  'L9',
+  'L10',
+  'L14',
+  'L15',
+  'L11',
+  'MsgGood',
+  'L12',
+  'L13',
+  'MsgCircle',
+  'S1',
+  'S2',
+  'S3',
+])
+
 export const FINDER_FUNNEL_MILESTONES = [
   'Main',
   'Email',
@@ -114,6 +141,7 @@ export function parseFinderFunnelEvent(raw: unknown): ParsedFinderFunnelEvent | 
   const event = shortString(body.event, 16)
   if (!sessionId || !UUID_RE.test(sessionId)) return null
   if (!stepId || !FINDER_FUNNEL_STEP_IDS.has(stepId)) return null
+  if (DISABLED_FINDER_FUNNEL_STEPS.has(stepId)) return null
   if (!event || !FINDER_FUNNEL_EVENTS.has(event as FinderFunnelEventName)) return null
 
   const phaseRaw = shortString(body.phase, 24)

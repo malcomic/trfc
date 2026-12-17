@@ -2,10 +2,11 @@ import { FormEvent, useEffect, useState } from 'react'
 import { Loader } from 'lucide-react'
 import { addCoachNote, editCoachNote, getCoachNotes, removeCoachNote, type CoachNote } from '../../../api/coaches'
 
+import { memberPrimaryBtn, memberTextareaClass } from './memberUi'
+
 const NOTE_MAX_LENGTH = 2000
 
-const inputClass =
-  'w-full px-3 py-2 bg-ash light:bg-smoke-light border border-white/10 light:border-black/10 text-chalk light:text-chalk-light font-barlow text-sm outline-none focus:border-accent/50'
+const inputClass = memberTextareaClass
 
 /** Private notes. Only the coach who wrote a note can see it. The member never does. */
 export default function NotesTab({ slug, userId }: { slug: string; userId: string }) {
@@ -99,7 +100,7 @@ export default function NotesTab({ slug, userId }: { slug: string; userId: strin
           <button
             type="submit"
             disabled={busy}
-            className="px-4 min-h-[44px] font-barlow-condensed font-bold tracking-widest uppercase bg-cta text-cta-ink disabled:opacity-50"
+            className={`${memberPrimaryBtn}`}
           >
             Save note
           </button>

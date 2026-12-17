@@ -1,9 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { useSearchParams } from 'react-router-dom'
 import { Loader } from 'lucide-react'
 import {
-  SESSION_KIND_LABELS,
-  SUNDAY_ATTENDANCE_LABELS,
   cancelCoachSession,
   createCoachSession,
   getCoachAvailability,
@@ -26,15 +24,12 @@ import {
   type SundayOccurrence,
   type SundaySettings,
 } from '../../api/coaches'
-import { formatShortDay } from '../../utils/joinError'
-
-const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
-
-function minutesLabel(m: number) {
-  const h = Math.floor(m / 60)
-  const min = m % 60
-  return `${String(h).padStart(2, '0')}:${String(min).padStart(2, '0')}`
-}
+import AvailabilityCard from '../../components/coach/schedule/AvailabilityCard'
+import SessionsCard, { type SessionFormState } from '../../components/coach/schedule/SessionsCard'
+import SundayCheckinCard from '../../components/coach/schedule/SundayCheckinCard'
+import { scheduleInput, scheduleLabel } from '../../components/coach/schedule/scheduleUi'
+import { CoachIntroHeader, coachSectionGap } from '../../components/coach/ui'
+import type { SundayAgenda } from '../../api/coaches'
 
 export default function CoachSchedule() {
   const [searchParams, setSearchParams] = useSearchParams()
@@ -45,7 +40,7 @@ export default function CoachSchedule() {
 
   const [sunday, setSunday] = useState<SundaySettings | null>(null)
   const [zoomLink, setZoomLink] = useState('')
-  const [agenda, setAgenda] = useState({
+  const [agenda, setAgenda] = useState<SundayAgenda>({
     week_went: '',
     wins: '',
     insights: '',
@@ -61,7 +56,7 @@ export default function CoachSchedule() {
   const [sundayStatus, setSundayStatus] = useState('')
 
   const [sessions, setSessions] = useState<CoachSession[]>([])
-  const [sessionForm, setSessionForm] = useState({
+  const [sessionForm, setSessionForm] = useState<SessionFormState>({
     kind: 'qa' as SessionKind,
     title: '',
     startsAt: '',
@@ -250,28 +245,35 @@ export default function CoachSchedule() {
 
   if (programs.length === 0) {
     return (
-      <div className="space-y-3">
-        <h1 className="m-0 font-bebas text-4xl text-chalk light:text-chalk-light">Schedule</h1>
-        <p className="m-0 font-barlow text-fog light:text-fog-light">
-          No programs assigned yet. Ask an admin to assign you a program.
-        </p>
+      <div className={coachSectionGap}>
+        <CoachIntroHeader
+          eyebrow="Time well spent"
+          title="Your coaching calendar."
+          subline="No programs assigned yet. Ask an admin to assign you a program."
+        />
       </div>
     )
   }
 
+  const visibleSessions = sessions.filter(
+    (s) => !s.cancelledAt && (!selectedProgram || s.programId === selectedProgram.id || !s.programId)
+  )
+
   return (
-    <div className="space-y-10">
-      <div>
-        <h1 className="m-0 font-bebas text-4xl text-chalk light:text-chalk-light">Schedule</h1>
-        <p className="m-0 mt-2 font-barlow text-fog light:text-fog-light">
-          Sunday check-in, group sessions, and when members can expect a reply.
-        </p>
-        <label className="mt-4 flex flex-col gap-1 max-w-sm font-barlow text-sm text-fog light:text-fog-light">
+    <div className={coachSectionGap}>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <CoachIntroHeader
+          className="flex-1 min-w-[12rem]"
+          eyebrow="Time well spent"
+          title="Your coaching calendar."
+          subline="Sunday check-in, group sessions, and when members can expect a reply."
+        />
+        <label className={`${scheduleLabel} min-w-[12rem] shrink-0`}>
           Program
           <select
             value={selectedProgram?.slug || ''}
             onChange={(e) => setProgramSlug(e.target.value)}
-            className="min-h-[44px] px-3 bg-ash light:bg-smoke-light border border-white/10 light:border-black/10 text-chalk light:text-chalk-light"
+            className={scheduleInput}
           >
             {programs.map((p) => (
               <option key={p.id} value={p.slug}>
@@ -282,278 +284,61 @@ export default function CoachSchedule() {
         </label>
       </div>
 
-      <section className="space-y-4">
-        <h2 className="m-0 font-bebas text-2xl text-chalk light:text-chalk-light">Sunday check-in</h2>
-        <p className="m-0 font-barlow text-sm text-fog light:text-fog-light">
-          One Zoom call at 8 pm EAT for both women and men. Reminders go out Saturday evening and one hour
-          before.
-        </p>
-        {occurrence && (
-          <p className="m-0 font-barlow text-sm text-chalk light:text-chalk-light">
-            Next call: {formatShortDay(occurrence.callDate)} · 20:00 EAT
-            {sunday?.zoomLink ? '' : ' · set your Zoom link below'}
-          </p>
-        )}
-        <label className="flex flex-col gap-1 font-barlow text-sm text-fog light:text-fog-light">
-          Zoom link
-          <input
-            value={zoomLink}
-            onChange={(e) => setZoomLink(e.target.value)}
-            placeholder="https://zoom.us/j/…"
-            className="min-h-[44px] px-3 bg-ash light:bg-smoke-light border border-white/10 light:border-black/10 text-chalk light:text-chalk-light"
-          />
-        </label>
-        <div className="grid gap-3 sm:grid-cols-2">
-          {(
-            [
-              ['week_went', "How everyone's week went"],
-              ['wins', 'Wins of the week'],
-              ['insights', 'Insights'],
-              ['next_week', 'Next week preview'],
-              ['questions', 'Questions'],
-            ] as const
-          ).map(([key, label]) => (
-            <label key={key} className="flex flex-col gap-1 font-barlow text-sm text-fog light:text-fog-light">
-              {label}
-              <textarea
-                value={agenda[key]}
-                onChange={(e) => setAgenda((a) => ({ ...a, [key]: e.target.value }))}
-                rows={2}
-                className="px-3 py-2 bg-ash light:bg-smoke-light border border-white/10 light:border-black/10 text-chalk light:text-chalk-light"
-              />
-            </label>
-          ))}
-        </div>
-        <button
-          type="button"
-          onClick={() => void saveSundaySettings()}
-          className="min-h-[44px] px-4 font-barlow-condensed font-bold text-xs tracking-widest uppercase bg-accent text-ink light:bg-accent-light"
-        >
-          Save Sunday settings
-        </button>
+      <SundayCheckinCard
+        sunday={sunday}
+        occurrence={occurrence}
+        zoomLink={zoomLink}
+        onZoomChange={setZoomLink}
+        agenda={agenda}
+        onAgendaChange={(key, value) => setAgenda((a) => ({ ...a, [key]: value }))}
+        members={members}
+        onMemberStatus={(id, status) =>
+          setMembers((prev) => prev.map((row) => (row.id === id ? { ...row, status } : row)))
+        }
+        recordingUrl={recordingUrl}
+        onRecordingChange={setRecordingUrl}
+        recapMessage={recapMessage}
+        onRecapChange={setRecapMessage}
+        status={sundayStatus}
+        onSaveSettings={() => void saveSundaySettings()}
+        onSaveAttendance={() => void saveAttendance()}
+        onSendRecap={() => void sendRecap()}
+      />
 
-        {occurrence && members.length > 0 && (
-          <div className="space-y-3 pt-4">
-            <h3 className="m-0 font-bebas text-xl text-chalk light:text-chalk-light">Attendance</h3>
-            <ul className="m-0 p-0 list-none divide-y divide-white/10 light:divide-black/10 border border-white/10 light:border-black/10">
-              {members.map((m) => (
-                <li key={m.id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-3 py-3">
-                  <span className="font-barlow text-sm text-chalk light:text-chalk-light">{m.name}</span>
-                  <select
-                    value={m.status || ''}
-                    onChange={(e) =>
-                      setMembers((prev) =>
-                        prev.map((row) =>
-                          row.id === m.id
-                            ? { ...row, status: (e.target.value || null) as SundayAttendanceStatus | null }
-                            : row
-                        )
-                      )
-                    }
-                    className="min-h-[40px] px-2 bg-ash light:bg-smoke-light border border-white/10 light:border-black/10 text-chalk light:text-chalk-light font-barlow text-sm"
-                  >
-                    <option value="">Not marked</option>
-                    {(Object.keys(SUNDAY_ATTENDANCE_LABELS) as SundayAttendanceStatus[]).map((s) => (
-                      <option key={s} value={s}>
-                        {SUNDAY_ATTENDANCE_LABELS[s]}
-                      </option>
-                    ))}
-                  </select>
-                </li>
-              ))}
-            </ul>
-            <label className="flex flex-col gap-1 font-barlow text-sm text-fog light:text-fog-light">
-              Recording URL
-              <input
-                value={recordingUrl}
-                onChange={(e) => setRecordingUrl(e.target.value)}
-                className="min-h-[44px] px-3 bg-ash light:bg-smoke-light border border-white/10 light:border-black/10 text-chalk light:text-chalk-light"
-              />
-            </label>
-            <label className="flex flex-col gap-1 font-barlow text-sm text-fog light:text-fog-light">
-              Recap message for members who missed
-              <textarea
-                value={recapMessage}
-                onChange={(e) => setRecapMessage(e.target.value)}
-                rows={2}
-                className="px-3 py-2 bg-ash light:bg-smoke-light border border-white/10 light:border-black/10 text-chalk light:text-chalk-light"
-              />
-            </label>
-            <div className="flex flex-wrap gap-3">
-              <button
-                type="button"
-                onClick={() => void saveAttendance()}
-                className="min-h-[44px] px-4 font-barlow-condensed font-bold text-xs tracking-widest uppercase bg-accent text-ink light:bg-accent-light"
-              >
-                Save attendance
-              </button>
-              <button
-                type="button"
-                onClick={() => void sendRecap()}
-                className="min-h-[44px] px-4 font-barlow-condensed font-bold text-xs tracking-widest uppercase border border-white/20 light:border-black/20 text-chalk light:text-chalk-light"
-              >
-                Send recap to missed
-              </button>
-            </div>
-          </div>
-        )}
-        {sundayStatus && <p className="m-0 font-barlow text-sm text-fog light:text-fog-light">{sundayStatus}</p>}
-      </section>
-
-      <section className="space-y-4">
-        <h2 className="m-0 font-bebas text-2xl text-chalk light:text-chalk-light">Sessions</h2>
-        <p className="m-0 font-barlow text-sm text-fog light:text-fog-light">
-          Live Q&amp;A, graduation, and the Saturday community run.
-        </p>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <label className="flex flex-col gap-1 font-barlow text-sm text-fog light:text-fog-light">
-            Type
-            <select
-              value={sessionForm.kind}
-              onChange={(e) => setSessionForm((f) => ({ ...f, kind: e.target.value as SessionKind }))}
-              className="min-h-[44px] px-3 bg-ash light:bg-smoke-light border border-white/10 light:border-black/10 text-chalk light:text-chalk-light"
-            >
-              {(Object.keys(SESSION_KIND_LABELS) as SessionKind[]).map((k) => (
-                <option key={k} value={k}>
-                  {SESSION_KIND_LABELS[k]}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="flex flex-col gap-1 font-barlow text-sm text-fog light:text-fog-light">
-            Title
-            <input
-              value={sessionForm.title}
-              onChange={(e) => setSessionForm((f) => ({ ...f, title: e.target.value }))}
-              className="min-h-[44px] px-3 bg-ash light:bg-smoke-light border border-white/10 light:border-black/10 text-chalk light:text-chalk-light"
-            />
-          </label>
-          <label className="flex flex-col gap-1 font-barlow text-sm text-fog light:text-fog-light">
-            Starts at
-            <input
-              type="datetime-local"
-              value={sessionForm.startsAt}
-              onChange={(e) => setSessionForm((f) => ({ ...f, startsAt: e.target.value }))}
-              className="min-h-[44px] px-3 bg-ash light:bg-smoke-light border border-white/10 light:border-black/10 text-chalk light:text-chalk-light"
-            />
-          </label>
-          <label className="flex flex-col gap-1 font-barlow text-sm text-fog light:text-fog-light">
-            Repeat
-            <select
-              value={sessionForm.repeat}
-              onChange={(e) => setSessionForm((f) => ({ ...f, repeat: e.target.value as SessionRepeat }))}
-              className="min-h-[44px] px-3 bg-ash light:bg-smoke-light border border-white/10 light:border-black/10 text-chalk light:text-chalk-light"
-            >
-              <option value="none">Does not repeat</option>
-              <option value="weekly">Weekly</option>
-              <option value="monthly">Monthly</option>
-            </select>
-          </label>
-        </div>
-        <button
-          type="button"
-          onClick={() => void createSession()}
-          className="min-h-[44px] px-4 font-barlow-condensed font-bold text-xs tracking-widest uppercase bg-accent text-ink light:bg-accent-light"
-        >
-          Add session
-        </button>
-        {sessionStatus && <p className="m-0 font-barlow text-sm text-fog light:text-fog-light">{sessionStatus}</p>}
-        <ul className="m-0 p-0 list-none divide-y divide-white/10 light:divide-black/10 border border-white/10 light:border-black/10">
-          {sessions
-            .filter((s) => !s.cancelledAt && (!selectedProgram || s.programId === selectedProgram.id || !s.programId))
-            .map((s) => (
-              <li key={s.id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-4 py-3">
-                <div>
-                  <div className="font-barlow text-sm text-chalk light:text-chalk-light">
-                    {SESSION_KIND_LABELS[s.kind]} · {s.title}
-                  </div>
-                  <div className="font-barlow text-xs text-fog light:text-fog-light">
-                    {new Date(s.startsAt).toLocaleString()} · {s.durationMinutes} min
-                    {s.seatLimit ? ` · ${s.seatLimit} seats` : ''}
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() =>
-                    void cancelCoachSession(s.id).then(() =>
-                      setSessions((prev) => prev.map((row) => (row.id === s.id ? { ...row, cancelledAt: new Date().toISOString() } : row)))
-                    )
-                  }
-                  className="font-barlow text-xs text-fog light:text-fog-light underline"
-                >
-                  Cancel
-                </button>
-              </li>
-            ))}
-          {sessions.filter((s) => !s.cancelledAt).length === 0 && (
-            <li className="px-4 py-3 font-barlow text-sm text-fog light:text-fog-light">No upcoming sessions.</li>
-          )}
-        </ul>
-      </section>
-
-      <section className="space-y-4">
-        <h2 className="m-0 font-bebas text-2xl text-chalk light:text-chalk-light">Availability</h2>
-        <p className="m-0 font-barlow text-sm text-fog light:text-fog-light">
-          Shown on the member program home so they know when to expect a reply.
-        </p>
-        <label className="flex flex-col gap-1 font-barlow text-sm text-fog light:text-fog-light">
-          Reply note
-          <input
-            value={availNote}
-            onChange={(e) => setAvailNote(e.target.value)}
-            className="min-h-[44px] px-3 bg-ash light:bg-smoke-light border border-white/10 light:border-black/10 text-chalk light:text-chalk-light"
-          />
-        </label>
-        <div className="flex flex-wrap gap-2">
-          {WEEKDAYS.map((label, weekday) => {
-            const on = slots.some((s) => s.weekday === weekday)
-            return (
-              <button
-                key={label}
-                type="button"
-                aria-pressed={on}
-                onClick={() => {
-                  setSlots((prev) => {
-                    if (prev.some((s) => s.weekday === weekday)) {
-                      return prev.filter((s) => s.weekday !== weekday)
-                    }
-                    return [...prev, { weekday, startMinute: 9 * 60, endMinute: 17 * 60 }].sort(
-                      (a, b) => a.weekday - b.weekday
-                    )
-                  })
-                }}
-                className={`min-h-[40px] px-3 font-barlow-condensed font-bold text-xs tracking-widest uppercase border ${
-                  on
-                    ? 'border-accent text-accent light:border-accent-light light:text-accent-light'
-                    : 'border-white/15 light:border-black/15 text-fog light:text-fog-light'
-                }`}
-              >
-                {label}
-              </button>
+      <SessionsCard
+        sessions={visibleSessions}
+        form={sessionForm}
+        onFormChange={(patch) => setSessionForm((f) => ({ ...f, ...patch }))}
+        status={sessionStatus}
+        onCreate={() => void createSession()}
+        onCancel={(sessionId) =>
+          void cancelCoachSession(sessionId).then(() =>
+            setSessions((prev) =>
+              prev.map((row) =>
+                row.id === sessionId ? { ...row, cancelledAt: new Date().toISOString() } : row
+              )
             )
-          })}
-        </div>
-        <ul className="m-0 p-0 list-none space-y-2">
-          {slots.map((slot, i) => (
-            <li key={`${slot.weekday}-${slot.startMinute}-${i}`} className="font-barlow text-sm text-chalk light:text-chalk-light">
-              {WEEKDAYS[slot.weekday]} {minutesLabel(slot.startMinute)}–{minutesLabel(slot.endMinute)} (Nairobi)
-            </li>
-          ))}
-        </ul>
-        <button
-          type="button"
-          onClick={() => void saveAvailability()}
-          className="min-h-[44px] px-4 font-barlow-condensed font-bold text-xs tracking-widest uppercase bg-accent text-ink light:bg-accent-light"
-        >
-          Save availability
-        </button>
-        {availStatus && <p className="m-0 font-barlow text-sm text-fog light:text-fog-light">{availStatus}</p>}
-        <p className="m-0 font-barlow text-sm">
-          <Link to="/dashboard/coach/programs" className="text-accent light:text-accent-light no-underline">
-            Back to programs
-          </Link>
-        </p>
-      </section>
+          )
+        }
+      />
+
+      <AvailabilityCard
+        note={availNote}
+        onNoteChange={setAvailNote}
+        slots={slots}
+        onToggleWeekday={(weekday) => {
+          setSlots((prev) => {
+            if (prev.some((s) => s.weekday === weekday)) {
+              return prev.filter((s) => s.weekday !== weekday)
+            }
+            return [...prev, { weekday, startMinute: 9 * 60, endMinute: 17 * 60 }].sort(
+              (a, b) => a.weekday - b.weekday
+            )
+          })
+        }}
+        status={availStatus}
+        onSave={() => void saveAvailability()}
+      />
     </div>
   )
 }

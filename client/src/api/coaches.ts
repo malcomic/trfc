@@ -380,6 +380,19 @@ export interface OverviewMember {
   gender: MemberGender | null
 }
 
+export interface CoachOverviewPosts {
+  count: number
+  target: number
+  remaining: number
+  met: boolean
+}
+
+export interface CoachOverviewHeadline {
+  programName: string
+  openWeek: number
+  totalWeeks: number
+}
+
 export interface CoachOverview {
   places: CoachPlaces & { byProgram: Record<string, number> }
   members: {
@@ -398,12 +411,15 @@ export interface CoachOverview {
     waitingCount: number
   }
   checkins: { due: number; done: number }
+  posts?: CoachOverviewPosts
+  headline?: CoachOverviewHeadline | null
   activity?: ActivitySeries
   lists: {
     newThisWeek: (OverviewMember & { enrolledAt: string })[]
     quiet: (OverviewMember & { daysSinceActivity: number })[]
     notMessaged: (OverviewMember & { daysSinceCoachMessage: number })[]
     phaseEnding?: (OverviewMember & { week: number; totalWeeks: number; graduationDate: string | null })[]
+    pain?: OverviewMember[]
     overdueReplies?: (OverviewMember & { waitingSince: string; hoursWaiting: number })[]
   }
 }

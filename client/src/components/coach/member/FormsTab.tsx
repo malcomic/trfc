@@ -1,13 +1,14 @@
 import type { FinderLine } from '../../../api/coaches'
+import { CoachCard, coachMuted } from '../ui'
 
 /** What the member told the program finder when they joined. Only goal, group, age band, level, days and where they train. */
 export default function FormsTab({ finder, name }: { finder: FinderLine[]; name: string }) {
   const first = name.split(' ')[0] || 'The member'
   return (
-    <section className="space-y-3">
-      <h2 className="m-0 font-bebas text-2xl text-chalk light:text-chalk-light">Program finder answers</h2>
+    <CoachCard title="Program finder answers">
+      <div className="space-y-3">
       {finder.length === 0 ? (
-        <p className="m-0 font-barlow text-fog light:text-fog-light">
+        <p className={`m-0 ${coachMuted}`}>
           {first} did not use the program finder, or the answers have been removed.
         </p>
       ) : (
@@ -23,9 +24,10 @@ export default function FormsTab({ finder, name }: { finder: FinderLine[]; name:
           ))}
         </dl>
       )}
-      <p className="m-0 font-barlow text-xs text-fog light:text-fog-light">
+      <p className={`m-0 text-xs ${coachMuted}`}>
         Body measurements and health answers are not shown here.
       </p>
-    </section>
+      </div>
+    </CoachCard>
   )
 }

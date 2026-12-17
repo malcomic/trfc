@@ -13,6 +13,7 @@ import {
   type SavedReply,
 } from '../../api/coaches'
 import SavedReplyPicker from './SavedReplyPicker'
+import { memberFieldClass, memberPrimaryBtn, memberQuietBtn } from './member/memberUi'
 import {
   BROADCAST_MAX,
   EMPTY_PICK_FILTERS,
@@ -26,12 +27,9 @@ import {
   type MemberPickFilters,
 } from './memberSelection'
 
-const field =
-  'px-3 min-h-[44px] bg-ash light:bg-smoke-light border border-white/10 light:border-black/10 text-chalk light:text-chalk-light font-barlow text-sm outline-none focus:border-accent/50'
-const primaryButton =
-  'px-4 min-h-[44px] font-barlow-condensed font-bold tracking-widest uppercase bg-cta text-cta-ink disabled:opacity-50'
-const quietButton =
-  'px-4 min-h-[44px] font-barlow-condensed font-bold tracking-widest uppercase border border-white/15 light:border-black/15 text-fog light:text-fog-light disabled:opacity-50'
+const field = memberFieldClass
+const primaryButton = memberPrimaryBtn
+const quietButton = memberQuietBtn
 
 type Step = 'write' | 'confirm' | 'done'
 

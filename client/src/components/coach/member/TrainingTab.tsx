@@ -1,6 +1,7 @@
 import { FormEvent, useState } from 'react'
 import { postCoachFeedback, upsertCoachReview, type CoachParticipantDetail, type ReviewStatus } from '../../../api/coaches'
 import ReviewControls from './ReviewControls'
+import { memberPrimaryBtn, memberTextareaClass } from './memberUi'
 
 /** What the member has trained and checked in, with the coach's reviews and feedback. Read only for the training itself. */
 export default function TrainingTab({
@@ -131,13 +132,13 @@ export default function TrainingTab({
             onChange={(e) => setFeedbackBody(e.target.value)}
             rows={4}
             placeholder="Encouragement, tips, or next-step guidance for this participant"
-            className="w-full px-3 py-2 bg-ash light:bg-smoke-light border border-white/10 light:border-black/10 text-chalk light:text-chalk-light font-barlow text-sm outline-none focus:border-accent/50"
+            className={memberTextareaClass}
           />
           {feedbackError && <p className="m-0 text-red-500 text-sm font-barlow">{feedbackError}</p>}
           <button
             type="submit"
             disabled={feedbackBusy}
-            className="px-4 min-h-[44px] font-barlow-condensed font-bold tracking-widest uppercase bg-cta text-cta-ink disabled:opacity-50"
+            className={memberPrimaryBtn}
           >
             {feedbackBusy ? 'Sending…' : 'Send feedback'}
           </button>
