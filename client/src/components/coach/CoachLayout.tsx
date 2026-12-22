@@ -4,7 +4,7 @@ import { getCoachInboxUnreadCount } from '../../api/coaches'
 import { getCoachGroups } from '../../api/groups'
 import { useAuth } from '../../context/AuthContext'
 import { pageRoot } from '../../utils/themeClasses'
-import { CoachAppHeader, CoachBottomNav, coachShellPadBottom } from './ui'
+import { CoachAppHeader, CoachBottomNav, coachContentShell } from './ui'
 import { MemberPageProvider } from './member/MemberPageContext'
 import CoachDesktopRail from './shell/CoachDesktopRail'
 
@@ -62,7 +62,6 @@ function CoachLayoutShell() {
   }
 
   const moreBadgeCount = inboxUnread + groupsUnread
-  const isGroups = location.pathname.startsWith('/dashboard/coach/groups')
 
   return (
     <div className={`${pageRoot} flex`}>
@@ -81,13 +80,7 @@ function CoachLayoutShell() {
         </div>
 
         <main ref={mainRef} className="flex-1 min-w-0">
-          <div
-            className={
-              isGroups
-                ? `max-w-[1400px] mx-auto px-3 sm:px-4 lg:px-5 py-5 lg:py-6 ${coachShellPadBottom}`
-                : `max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 lg:py-7 ${coachShellPadBottom}`
-            }
-          >
+          <div className={coachContentShell}>
             <Outlet />
           </div>
         </main>

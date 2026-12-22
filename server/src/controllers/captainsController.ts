@@ -14,6 +14,22 @@ import {
   logCaptainAccess,
   type TeamFilters,
 } from '../utils/captainZone.js'
+import {
+  CaptainMemberActionError,
+  assertMyMember,
+  logFollowUp,
+  logWelcome,
+} from '../utils/captainMemberActions.js'
+import {
+  CaptainMessagingError,
+  findConversation,
+  getOrCreateConversation,
+  listInboxForCaptain,
+  listMessages,
+  markConversationRead,
+  postMessage,
+  unreadCountForCaptain,
+} from '../utils/captainMessaging.js'
 
 const COMMISSION_STATUSES = ['pending', 'approved', 'paid', 'reversed'] as const
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -180,12 +196,124 @@ export async function exportMyTeam(req: Request, res: Response) {
   }
 }
 
+/** One-time welcome: in-app message + action log. Body required. */
+export async function postTeamWelcome(req: Request, res: Response) {
+  try {
+    res.json(await logWelcome(req.user!.id, String(req.params.memberId), req.body?.body))
+  } catch (error) {
+    if (error instanceof CaptainMemberActionError) {
+      return res.status(error.status).json({ error: error.message })
+    }
+    console.error(error)
+    res.status(500).json({ error: 'Failed to log welcome' })
+  }
+}
+
+/** Follow-up: in-app message + action log when at risk or flagged. Body required. */
+export async function postTeamFollowUp(req: Request, res: Response) {
+  try {
+    res.json(await logFollowUp(req.user!.id, String(req.params.memberId), req.body?.body))
+  } catch (error) {
+    if (error instanceof CaptainMemberActionError) {
+      return res.status(error.status).json({ error: error.message })
+    }
+    console.error(error)
+    res.status(500).json({ error: 'Failed to log follow-up' })
+  }
+}
+
+function handleCaptainMessagingError(res: Response, error: unknown, fallback: string) {
+  if (error instanceof CaptainMessagingError || error instanceof CaptainMemberActionError) {
+    return res.status(error.status).json({ error: error.message })
+  }
+  console.error(error)
+  return res.status(500).json({ error: fallback })
+}
+
+/** Inbox of captain–member threads. */
+export async function getMyInbox(req: Request, res: Response) {
+  try {
+    const conversations = await listInboxForCaptain(req.user!.id)
+    const unreadCount = await unreadCountForCaptain(req.user!.id)
+    res.json({ conversations, unreadCount })
+  } catch (error) {
+    handleCaptainMessagingError(res, error, 'Failed to load inbox')
+  }
+}
+
+/** Thread with one registered member; marks their messages read. */
+export async function getTeamMessages(req: Request, res: Response) {
+  try {
+    const memberId = String(req.params.memberId)
+    const { name } = await assertMyMember(req.user!.id, memberId)
+    const conversation = await findConversation(req.user!.id, memberId)
+    if (!conversation) {
+      return res.json({
+        conversation: null,
+        messages: [],
+        member: { id: memberId, name },
+      })
+    }
+    await markConversationRead(conversation.id, req.user!.id)
+    const messages = await listMessages(conversation.id, req.user!.id)
+    res.json({
+      conversation: {
+        id: conversation.id,
+        captainId: conversation.captain_id,
+        memberId: conversation.member_id,
+        lastMessageAt: conversation.last_message_at,
+      },
+      messages,
+      member: { id: memberId, name },
+    })
+  } catch (error) {
+    handleCaptainMessagingError(res, error, 'Failed to load messages')
+  }
+}
+
+/** Free-form reply from the captain (kind message only). */
+export async function postTeamMessage(req: Request, res: Response) {
+  try {
+    const memberId = String(req.params.memberId)
+    await assertMyMember(req.user!.id, memberId)
+    const conversation = await getOrCreateConversation(req.user!.id, memberId)
+    const message = await postMessage({
+      conversationId: conversation.id,
+      senderId: req.user!.id,
+      body: req.body?.body,
+      kind: 'message',
+    })
+    res.status(201).json({
+      conversation: {
+        id: conversation.id,
+        captainId: conversation.captain_id,
+        memberId: conversation.member_id,
+        lastMessageAt: conversation.last_message_at,
+      },
+      message,
+    })
+  } catch (error) {
+    handleCaptainMessagingError(res, error, 'Failed to send message')
+  }
+}
+
 export async function getMyOverview(req: Request, res: Response) {
   try {
     res.json(await loadZoneOverview(req.user!.id))
   } catch (error) {
     console.error(error)
     res.status(500).json({ error: 'Failed to load zone overview' })
+  }
+}
+
+/** Action points for this captain (brief ledger — separate from CotY scorecards). */
+export async function getMyPoints(req: Request, res: Response) {
+  try {
+    const { getCaptainPointsSummary } = await import('../utils/captainPoints.js')
+    res.json(await getCaptainPointsSummary(req.user!.id))
+  } catch (error) {
+    console.error(error)
+    res.status(500).json({ error: 'Failed to load captain points' })
   }
 }
 

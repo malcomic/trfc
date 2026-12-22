@@ -2768,6 +2768,214 @@ const MIGRATIONS: { name: string; sql: string }[] = [
         FOREIGN KEY (payout_id) REFERENCES coach_payouts(id) ON DELETE SET NULL;
     `,
   },
+  {
+    name: '094_captain_member_actions',
+    sql: `
+      CREATE TABLE IF NOT EXISTS captain_member_actions (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        captain_id UUID NOT NULL REFERENCES captains(user_id) ON DELETE CASCADE,
+        member_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        kind VARCHAR(20) NOT NULL CHECK (kind IN ('welcome', 'follow_up')),
+        channel VARCHAR(20) NOT NULL CHECK (channel IN ('whatsapp', 'logged_only')),
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS uq_captain_welcome
+        ON captain_member_actions (captain_id, member_id) WHERE kind = 'welcome';
+      CREATE INDEX IF NOT EXISTS idx_captain_actions_member
+        ON captain_member_actions (member_id, kind, created_at DESC);
+      CREATE INDEX IF NOT EXISTS idx_captain_actions_captain_month
+        ON captain_member_actions (captain_id, kind, created_at DESC);
+    `,
+  },
+  {
+    name: '095_captain_messaging',
+    sql: `
+      CREATE TABLE IF NOT EXISTS captain_conversations (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        captain_id UUID NOT NULL REFERENCES captains(user_id) ON DELETE CASCADE,
+        member_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        last_message_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        UNIQUE (captain_id, member_id)
+      );
+      CREATE INDEX IF NOT EXISTS idx_captain_conversations_last
+        ON captain_conversations(last_message_at DESC);
+      CREATE INDEX IF NOT EXISTS idx_captain_conversations_member
+        ON captain_conversations(member_id, last_message_at DESC);
+
+      CREATE TABLE IF NOT EXISTS captain_messages (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        conversation_id UUID NOT NULL REFERENCES captain_conversations(id) ON DELETE CASCADE,
+        sender_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        body TEXT NOT NULL,
+        kind VARCHAR(12) NOT NULL DEFAULT 'message'
+          CHECK (kind IN ('message', 'welcome', 'follow_up')),
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        read_at TIMESTAMPTZ
+      );
+      CREATE INDEX IF NOT EXISTS idx_captain_messages_conversation
+        ON captain_messages(conversation_id, created_at);
+
+      ALTER TABLE captain_member_actions DROP CONSTRAINT IF EXISTS captain_member_actions_channel_check;
+      ALTER TABLE captain_member_actions
+        ADD CONSTRAINT captain_member_actions_channel_check
+        CHECK (channel IN ('whatsapp', 'logged_only', 'app'));
+    `,
+  },
+  {
+    name: '096_captain_points',
+    sql: `
+      CREATE TABLE IF NOT EXISTS captain_points_settings (
+        id INT PRIMARY KEY DEFAULT 1 CHECK (id = 1),
+        lead_saturday_points INT NOT NULL DEFAULT 10,
+        lead_midweek_points INT NOT NULL DEFAULT 8,
+        present_community_points INT NOT NULL DEFAULT 10,
+        host_community_points INT NOT NULL DEFAULT 30,
+        present_paid_points INT NOT NULL DEFAULT 15,
+        meeting_points INT NOT NULL DEFAULT 10,
+        report_on_time_points INT NOT NULL DEFAULT 10,
+        scan_saturday_points INT NOT NULL DEFAULT 1,
+        scan_community_points INT NOT NULL DEFAULT 2,
+        scan_paid_points INT NOT NULL DEFAULT 4,
+        signup_activity_points INT NOT NULL DEFAULT 3,
+        signup_activity_cap INT NOT NULL DEFAULT 60,
+        welcome_points INT NOT NULL DEFAULT 2,
+        friend_referral_points INT NOT NULL DEFAULT 5,
+        membership_points INT NOT NULL DEFAULT 15,
+        program_points INT NOT NULL DEFAULT 15,
+        merch_points INT NOT NULL DEFAULT 3,
+        follow_up_points INT NOT NULL DEFAULT 1,
+        follow_up_cap INT NOT NULL DEFAULT 30,
+        whatsapp_share_goal_points INT NOT NULL DEFAULT 10,
+        saturday_attendance_bonus_points INT NOT NULL DEFAULT 15,
+        miss_paid_penalty INT NOT NULL DEFAULT 150,
+        miss_host_community_penalty INT NOT NULL DEFAULT 100,
+        miss_lead_saturday_penalty INT NOT NULL DEFAULT 30,
+        miss_community_penalty INT NOT NULL DEFAULT 30,
+        miss_meeting_penalty INT NOT NULL DEFAULT 20,
+        report_late_penalty INT NOT NULL DEFAULT 20,
+        rule_break_penalty INT NOT NULL DEFAULT 50,
+        serious_breach_penalty INT NOT NULL DEFAULT 150,
+        monthly_safe_line INT NOT NULL DEFAULT 100,
+        points_start_month CHAR(7) NOT NULL DEFAULT '2026-12',
+        updated_at TIMESTAMPTZ,
+        updated_by UUID REFERENCES users(id) ON DELETE SET NULL
+      );
+      INSERT INTO captain_points_settings (id) VALUES (1) ON CONFLICT (id) DO NOTHING;
+
+      CREATE TABLE IF NOT EXISTS captain_points_ledger (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        captain_id UUID NOT NULL REFERENCES captains(user_id) ON DELETE CASCADE,
+        points INT NOT NULL,
+        kind VARCHAR(40) NOT NULL,
+        month CHAR(7) NOT NULL,
+        note TEXT,
+        source_type VARCHAR(40),
+        source_id UUID,
+        created_by UUID REFERENCES users(id) ON DELETE SET NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS idx_captain_points_ledger_captain_month
+        ON captain_points_ledger(captain_id, month, created_at DESC);
+      CREATE UNIQUE INDEX IF NOT EXISTS uq_captain_points_source
+        ON captain_points_ledger(kind, source_type, source_id)
+        WHERE source_type IS NOT NULL AND source_id IS NOT NULL;
+
+      ALTER TABLE events ADD COLUMN IF NOT EXISTS lead_captain_id UUID REFERENCES captains(user_id) ON DELETE SET NULL;
+      ALTER TABLE events ADD COLUMN IF NOT EXISTS host_region_id UUID REFERENCES regions(id) ON DELETE SET NULL;
+
+      CREATE TABLE IF NOT EXISTS captain_event_attendance (
+        event_id UUID NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+        captain_id UUID NOT NULL REFERENCES captains(user_id) ON DELETE CASCADE,
+        status VARCHAR(12) NOT NULL CHECK (status IN ('present', 'absent', 'excused')),
+        role VARCHAR(12) NOT NULL DEFAULT 'attendee'
+          CHECK (role IN ('attendee', 'lead', 'host')),
+        waived BOOLEAN NOT NULL DEFAULT false,
+        note TEXT,
+        confirmed_by UUID REFERENCES users(id) ON DELETE SET NULL,
+        confirmed_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        PRIMARY KEY (event_id, captain_id)
+      );
+
+      CREATE TABLE IF NOT EXISTS captain_meetings (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        title TEXT NOT NULL DEFAULT 'Bi-weekly meeting',
+        meeting_at TIMESTAMPTZ NOT NULL,
+        created_by UUID REFERENCES users(id) ON DELETE SET NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS idx_captain_meetings_at ON captain_meetings(meeting_at DESC);
+
+      CREATE TABLE IF NOT EXISTS captain_meeting_attendance (
+        meeting_id UUID NOT NULL REFERENCES captain_meetings(id) ON DELETE CASCADE,
+        captain_id UUID NOT NULL REFERENCES captains(user_id) ON DELETE CASCADE,
+        status VARCHAR(12) NOT NULL CHECK (status IN ('present', 'absent', 'excused')),
+        waived BOOLEAN NOT NULL DEFAULT false,
+        note TEXT,
+        confirmed_by UUID REFERENCES users(id) ON DELETE SET NULL,
+        confirmed_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        PRIMARY KEY (meeting_id, captain_id)
+      );
+
+      CREATE TABLE IF NOT EXISTS captain_reports (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        captain_id UUID NOT NULL REFERENCES captains(user_id) ON DELETE CASCADE,
+        period_key VARCHAR(20) NOT NULL,
+        status VARCHAR(12) NOT NULL CHECK (status IN ('on_time', 'late', 'missing')),
+        submitted_at TIMESTAMPTZ,
+        decided_by UUID REFERENCES users(id) ON DELETE SET NULL,
+        decided_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        note TEXT,
+        UNIQUE (captain_id, period_key)
+      );
+
+      CREATE TABLE IF NOT EXISTS captain_whatsapp_group_sizes (
+        captain_id UUID NOT NULL REFERENCES captains(user_id) ON DELETE CASCADE,
+        month CHAR(7) NOT NULL,
+        headcount INT NOT NULL CHECK (headcount >= 0),
+        entered_by UUID REFERENCES users(id) ON DELETE SET NULL,
+        entered_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        PRIMARY KEY (captain_id, month)
+      );
+
+      CREATE TABLE IF NOT EXISTS captain_rule_breaks (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        captain_id UUID NOT NULL REFERENCES captains(user_id) ON DELETE CASCADE,
+        severity VARCHAR(12) NOT NULL CHECK (severity IN ('rule', 'serious')),
+        points INT NOT NULL,
+        reason TEXT NOT NULL,
+        created_by UUID REFERENCES users(id) ON DELETE SET NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS idx_captain_rule_breaks_captain
+        ON captain_rule_breaks(captain_id, created_at DESC);
+    `,
+  },
+  {
+    name: '097_signup_paystack',
+    sql: `
+      ALTER TABLE signups
+        ADD COLUMN IF NOT EXISTS payment_provider VARCHAR(20);
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_signups_paystack_ref
+        ON signups (checkout_request_id)
+        WHERE payment_provider = 'paystack' AND checkout_request_id IS NOT NULL;
+    `,
+  },
+  {
+    name: '098_batch_places_limit',
+    sql: `
+      ALTER TABLE program_batches
+        ADD COLUMN IF NOT EXISTS places_limit INT NOT NULL DEFAULT 100;
+      DO $$ BEGIN
+        IF NOT EXISTS (
+          SELECT 1 FROM pg_constraint WHERE conname = 'program_batches_places_limit_positive'
+        ) THEN
+          ALTER TABLE program_batches
+            ADD CONSTRAINT program_batches_places_limit_positive CHECK (places_limit > 0);
+        END IF;
+      END $$;
+    `,
+  },
 ]
 
 export async function runMigrations() {

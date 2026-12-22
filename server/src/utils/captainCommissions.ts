@@ -186,10 +186,23 @@ export async function recordCaptainCommission(
          AND c.user_id <> u.id
          AND (${timingClause})
        ${onConflict}
-       RETURNING id`,
+       RETURNING id, captain_id, source_type, source_id`,
       params
     )
-    return inserted.rows.length > 0
+    if (inserted.rows.length > 0) {
+      const row = inserted.rows[0]
+      const saleKind =
+        sourceType === 'program' ? 'program' : sourceType === 'membership' ? 'membership' : 'merch'
+      const { awardSalePoints } = await import('./captainPoints.js')
+      await awardSalePoints({
+        captainId: row.captain_id,
+        kind: saleKind,
+        sourceType: 'captain_commission',
+        sourceId: row.id,
+      }).catch((err: Error) => console.error('Captain sale points failed:', err?.message || err))
+      return true
+    }
+    return false
   } catch (error) {
     console.error(`Failed to record captain commission for ${sourceType} ${sourceId}:`, error)
     return false

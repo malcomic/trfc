@@ -2,7 +2,13 @@ import { Request, Response } from 'express'
 import { getClient, query } from '../config/db.js'
 import { findProgramById, getPublishedContent } from '../utils/programCatalog.js'
 import { isValidDay, nairobiToday } from '../utils/nairobiDate.js'
-import { listProgramBatches, loadBatches, validateBatchInput, type BatchInfo } from '../utils/programBatches.js'
+import {
+  listProgramBatches,
+  loadBatches,
+  parsePlacesLimit,
+  validateBatchInput,
+  type BatchInfo,
+} from '../utils/programBatches.js'
 
 async function enrolledCounts(programId: string): Promise<Map<string, number>> {
   const result = await query(
@@ -25,6 +31,7 @@ function present(batch: BatchInfo, enrolled: number, today: string) {
     enrolClosesOn: batch.enrolClosesOn,
     graduationDate: batch.graduationDate,
     weekOpens: batch.weekOpens,
+    placesLimit: batch.placesLimit,
     enrolledCount: enrolled,
     phase:
       batch.status === 'cancelled'
@@ -69,10 +76,18 @@ export const createBatch = async (req: Request, res: Response) => {
 
     await client.query('BEGIN')
     const inserted = await client.query(
-      `INSERT INTO program_batches (program_id, name, start_date, enrol_closes_on, graduation_date, created_by)
-       VALUES ($1, $2, $3, $4, $5, $6)
+      `INSERT INTO program_batches (program_id, name, start_date, enrol_closes_on, graduation_date, places_limit, created_by)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)
        RETURNING id`,
-      [program.id, value.name, value.startDate, value.enrolClosesOn, value.graduationDate, req.user!.id]
+      [
+        program.id,
+        value.name,
+        value.startDate,
+        value.enrolClosesOn,
+        value.graduationDate,
+        value.placesLimit,
+        req.user!.id,
+      ]
     )
     const batchId = inserted.rows[0].id as string
     for (let i = 0; i < value.weekOpens.length; i++) {
@@ -108,15 +123,19 @@ export const updateBatch = async (req: Request, res: Response) => {
     const body = req.body ?? {}
 
     if (enrolled > 0) {
-      // Dates are fixed once members are in. The name and an earlier close date are still safe to change.
+      // Dates are fixed once members are in. Name, close date, and places limit are still safe to change.
       const name = typeof body.name === 'string' && body.name.trim() ? body.name.trim().slice(0, 80) : existing.name
       const closes = body.enrolClosesOn ?? existing.enrolClosesOn
       if (!isValidDay(closes) || closes > existing.startDate) {
         return res.status(400).json({ error: 'Enrolment must close on or before the start date' })
       }
+      const placesLimit = parsePlacesLimit(body.placesLimit, existing.placesLimit)
+      if (placesLimit === null) {
+        return res.status(400).json({ error: 'Places limit must be a whole number of at least 1' })
+      }
       await query(
-        `UPDATE program_batches SET name = $1, enrol_closes_on = $2, updated_at = NOW() WHERE id = $3`,
-        [name, closes, existing.id]
+        `UPDATE program_batches SET name = $1, enrol_closes_on = $2, places_limit = $3, updated_at = NOW() WHERE id = $4`,
+        [name, closes, placesLimit, existing.id]
       )
     } else {
       const content = await getPublishedContent(program.id)
@@ -127,6 +146,7 @@ export const updateBatch = async (req: Request, res: Response) => {
           enrolClosesOn: body.enrolClosesOn ?? existing.enrolClosesOn,
           graduationDate: body.graduationDate ?? existing.graduationDate,
           weekOpens: body.weekOpens ?? (body.startDate ? undefined : existing.weekOpens),
+          placesLimit: body.placesLimit ?? existing.placesLimit,
         },
         content?.weeks?.length ?? 0,
         nairobiToday()
@@ -136,9 +156,9 @@ export const updateBatch = async (req: Request, res: Response) => {
       await client.query('BEGIN')
       await client.query(
         `UPDATE program_batches
-         SET name = $1, start_date = $2, enrol_closes_on = $3, graduation_date = $4, updated_at = NOW()
-         WHERE id = $5`,
-        [value.name, value.startDate, value.enrolClosesOn, value.graduationDate, existing.id]
+         SET name = $1, start_date = $2, enrol_closes_on = $3, graduation_date = $4, places_limit = $5, updated_at = NOW()
+         WHERE id = $6`,
+        [value.name, value.startDate, value.enrolClosesOn, value.graduationDate, value.placesLimit, existing.id]
       )
       await client.query(`DELETE FROM program_batch_weeks WHERE batch_id = $1`, [existing.id])
       for (let i = 0; i < value.weekOpens.length; i++) {

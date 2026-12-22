@@ -27,6 +27,7 @@ export {
   coachBottomNavHeight,
   coachCardBorder,
   coachCardPad,
+  coachContentShell,
   coachEyebrow,
   coachInitials,
   coachMuted,

@@ -1,9 +1,11 @@
 export default function FinderPayFailed({
-  onRetryMpesa,
+  onRetry,
   onChooseAnother,
+  methodLabel = 'M-PESA',
 }: {
-  onRetryMpesa: () => void
+  onRetry: () => void
   onChooseAnother: () => void
+  methodLabel?: string
 }) {
   return (
     <div className="w-full flex flex-col items-center justify-center gap-3.5 text-center py-6">
@@ -22,8 +24,8 @@ export default function FinderPayFailed({
         </svg>
       </div>
       <p className="m-0 text-[15px] leading-relaxed text-fog">
-        You have not been charged. This can happen if the M-PESA prompt timed out or the PIN was
-        wrong.
+        Payment did not complete. This can happen if the prompt timed out, was cancelled, or the
+        details were wrong. You have not been charged for an unfinished payment.
       </p>
       <p className="m-0 text-[14px] leading-relaxed text-fog">
         Your place and your December bonuses are held while you try again.
@@ -31,10 +33,10 @@ export default function FinderPayFailed({
       <div className="w-full flex flex-col gap-2.5 pt-2">
         <button
           type="button"
-          onClick={onRetryMpesa}
+          onClick={onRetry}
           className="w-full min-h-[52px] rounded-full bg-cta text-cta-ink font-bold text-lg border-0 cursor-pointer"
         >
-          Try M-PESA again
+          Try {methodLabel} again
         </button>
         <button
           type="button"

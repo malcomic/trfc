@@ -50,7 +50,7 @@ export async function createSignup(req: Request, res: Response) {
 
     const msisdn = toKenyanMsisdn(phone)
     if (!msisdn) {
-      return res.status(400).json({ error: 'Enter a valid Safaricom number, e.g. 07XX XXX XXX' })
+      return res.status(400).json({ error: 'Enter a valid Kenyan phone number, e.g. 07XX XXX XXX' })
     }
     const whatsappMsisdn = whatsapp ? toKenyanMsisdn(whatsapp) : msisdn
     if (!whatsappMsisdn) {

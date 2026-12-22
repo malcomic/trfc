@@ -101,3 +101,25 @@ export async function createFinderCheckout(body: FinderCheckoutRequest) {
     phone: string
   }
 }
+
+export type FinderBatchFillUnavailable = { available: false }
+
+export type FinderBatchFillAvailable = {
+  available: true
+  batchId: string
+  name: string
+  startDate: string
+  limit: number
+  taken: number
+  left: number
+  percent: number
+  full: boolean
+}
+
+export type FinderBatchFillResponse = FinderBatchFillUnavailable | FinderBatchFillAvailable
+
+/** Live places fill for the open batch of a program (Offer bar). */
+export async function getFinderBatchFill(programId: string): Promise<FinderBatchFillResponse> {
+  const response = await api.get('/finder/batch-fill', { params: { programId } })
+  return response.data
+}

@@ -1,3 +1,5 @@
+import { useEffect, useState } from 'react'
+import { getFinderBatchFill, type FinderBatchFillAvailable } from '../../api/finder'
 import { FIND_COPY } from '../../content/quiz'
 import { resolveOfferSchedule } from '../../content/finder/offerSchedule'
 import { formatKsh, type CatalogProgram } from '../../content/programs'
@@ -16,14 +18,24 @@ function startLabel(program: CatalogProgram): string {
   return `${d.toLocaleString('en-GB', { month: 'long' })} ${d.getFullYear()}`
 }
 
+/** e.g. 11 January from YYYY-MM-DD */
+function formatBatchStartDay(day: string): string {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return day
+  const d = new Date(`${day}T00:00:00Z`)
+  if (Number.isNaN(d.getTime())) return day
+  return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' })
+}
+
 export default function FinderOffer({
   program,
   elite,
   name,
+  onBatchFullChange,
 }: {
   program: CatalogProgram
   elite: CatalogProgram | null
   name?: string
+  onBatchFullChange?: (full: boolean) => void
 }) {
   const copy = FIND_COPY.offer
   const schedule = resolveOfferSchedule(copy.schedule)
@@ -33,6 +45,33 @@ export default function FinderOffer({
   const nextLeavingNumber = schedule.bonuses
     .filter((b) => b.open && b.closesAt)
     .sort((a, b) => a.closesAt!.localeCompare(b.closesAt!))[0]?.number
+
+  const [fill, setFill] = useState<FinderBatchFillAvailable | null>(null)
+
+  useEffect(() => {
+    let cancelled = false
+    setFill(null)
+    onBatchFullChange?.(false)
+    void getFinderBatchFill(program.id)
+      .then((result) => {
+        if (cancelled) return
+        if (result.available) {
+          setFill(result)
+          onBatchFullChange?.(result.full)
+        } else {
+          setFill(null)
+          onBatchFullChange?.(false)
+        }
+      })
+      .catch(() => {
+        if (cancelled) return
+        setFill(null)
+        onBatchFullChange?.(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [program.id, onBatchFullChange])
 
   return (
     <div className="w-full space-y-4">
@@ -75,6 +114,39 @@ export default function FinderOffer({
           </div>
         ))}
       </div>
+
+      {fill && (
+        <div className="w-full rounded-[14px] bg-night text-white px-3.5 py-3.5 space-y-2.5">
+          <div className="flex items-start justify-between gap-3">
+            <div className="text-[15px] font-bold leading-snug">
+              {fill.full
+                ? `${fill.name} is full`
+                : `${fill.name} is ${fill.percent}% filled up`}
+            </div>
+            <div className="text-[13px] text-white/80 shrink-0 tabular-nums">
+              {fill.taken} of {fill.limit} taken
+            </div>
+          </div>
+          {!fill.full && (
+            <>
+              <div
+                className="h-2.5 rounded-full bg-white/20 overflow-hidden"
+                role="progressbar"
+                aria-valuenow={fill.percent}
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-label={`${fill.percent}% of places taken`}
+              >
+                <div className="h-full rounded-full bg-cta transition-[width] duration-300" style={{ width: `${fill.percent}%` }} />
+              </div>
+              <p className="m-0 text-[13px] leading-snug text-white/85">
+                Only {fill.left} place{fill.left === 1 ? '' : 's'} are left for the{' '}
+                {formatBatchStartDay(fill.startDate)} start.
+              </p>
+            </>
+          )}
+        </div>
+      )}
 
       <div className="w-full flex flex-col items-center gap-3 text-center">
         <span className="text-[11px] tracking-[1.5px] font-bold text-[#7a5a10] bg-[#f3ead0] px-2.5 py-1 rounded-[10px] uppercase">

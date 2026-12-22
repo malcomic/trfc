@@ -14,7 +14,7 @@ Everything under `/dashboard/coach` is a **coach-only** app shell. Layout matche
 |--------|-----------|
 | **Page root** | `pageRoot`: full-height `bg-night` (dark) / light night, Barlow body text |
 | **Left sidebar** (desktop `lg+`) | Sticky `bg-ink`, ~256px; TRFC + COACH badge + name; primary nav + “More” section |
-| **Main** | Scrollable column; content centered `max-w-6xl` (Groups: `max-w-[1400px]`); mobile bottom pad clears tab bar (`coachShellPadBottom`) |
+| **Main** | Scrollable column; fluid left-aligned `coachContentShell` (`w-full max-w-[1600px]`, no `mx-auto`); mobile bottom pad clears tab bar (`coachShellPadBottom`) |
 | **Mobile** | Sticky `CoachAppHeader` (TRFC + COACH + bell → Inbox); fixed `CoachBottomNav` — no hamburger drawer |
 
 ### Navigation (`coachNav.ts`)
@@ -145,7 +145,7 @@ Helpers: `programListFilter` in `components/coach/programs/`.
 
 ### Groups — `/dashboard/coach/groups` (`CoachGroups.tsx`) (Phase E)
 
-**No Figma board** — kit-aligned with A–D intros. Wider main width.
+**No Figma board** — kit-aligned with A–D intros. Uses the same fluid shell as other coach pages.
 
 - **Intro** — “Lead the room.” + places subline
 - **Three panes (desktop):**

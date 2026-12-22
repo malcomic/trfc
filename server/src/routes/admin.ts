@@ -47,6 +47,7 @@ import * as coachPay from '../controllers/adminCoachPayController.js'
 import * as painFlags from '../controllers/adminPainFlagsController.js'
 import * as membership from '../controllers/adminMembershipController.js'
 import * as points from '../controllers/adminPointsController.js'
+import * as captainPoints from '../controllers/adminCaptainPointsController.js'
 import * as guides from '../controllers/adminGuidesController.js'
 import * as decemberBonuses from '../controllers/adminDecemberBonusGuidesController.js'
 import * as liveQa from '../controllers/adminLiveQaController.js'
@@ -291,5 +292,25 @@ router.post('/points/disputes/:id/decide', points.decideDispute)
 router.get('/points/award-entries', points.listAwardEntries)
 router.post('/points/awards/winner', points.postAwardWinner)
 router.get('/points/captain-scores', points.listCaptainScores)
+
+router.get('/captain-points/settings', captainPoints.getCaptainPointsSettingsHandler)
+router.put('/captain-points/settings', captainPoints.putCaptainPointsSettingsHandler)
+router.get('/captain-points/ledger', captainPoints.listCaptainPointsLedgerHandler)
+router.get('/captain-points/captains', captainPoints.listDutyCaptainsHandler)
+router.get('/captain-points/events', captainPoints.listDutyEventsHandler)
+router.get('/captain-points/events/:eventId/attendance', captainPoints.getEventAttendanceHandler)
+router.post(
+  '/captain-points/events/:eventId/attendance',
+  captainPoints.confirmEventAttendanceHandler
+)
+router.get('/captain-points/meetings', captainPoints.listMeetingsHandler)
+router.post('/captain-points/meetings', captainPoints.createMeetingHandler)
+router.post(
+  '/captain-points/meetings/:meetingId/attendance',
+  captainPoints.confirmMeetingAttendanceHandler
+)
+router.post('/captain-points/reports', captainPoints.decideReportHandler)
+router.post('/captain-points/whatsapp-sizes', captainPoints.enterWhatsappSizeHandler)
+router.post('/captain-points/rule-breaks', captainPoints.recordRuleBreakHandler)
 
 export default router

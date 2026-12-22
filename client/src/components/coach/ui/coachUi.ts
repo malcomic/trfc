@@ -16,6 +16,9 @@ export const coachAppHeaderMinH = 'min-h-[56px]'
 export const coachBottomNavHeight = '4.5rem'
 export const coachShellPadBottom = 'pb-[calc(4.5rem+env(safe-area-inset-bottom,0px))] lg:pb-8'
 
+/** Main content column: fluid, left-aligned beside the rail (not centered). */
+export const coachContentShell = `w-full max-w-[1600px] px-4 sm:px-6 lg:px-8 py-6 lg:py-7 ${coachShellPadBottom}`
+
 /** Initials from a display name (up to two letters). */
 export function coachInitials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean)

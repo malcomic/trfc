@@ -82,6 +82,8 @@ import AdminMedals from './pages/admin/AdminMedals'
 import AdminAppearance from './pages/admin/AdminAppearance'
 import AdminScan from './pages/admin/AdminScan'
 import AdminCaptains from './pages/admin/AdminCaptains'
+import AdminCaptainPoints from './pages/admin/AdminCaptainPoints'
+import AdminCaptainDuties from './pages/admin/AdminCaptainDuties'
 import AdminRegions from './pages/admin/AdminRegions'
 import AdminAnnouncements from './pages/admin/AdminAnnouncements'
 import AdminPrograms from './pages/admin/AdminPrograms'
@@ -121,6 +123,7 @@ import MemberPayments from './pages/member/MemberPayments'
 import MemberProfilePage from './pages/member/MemberProfilePage'
 import MemberCaptain from './pages/member/MemberCaptain'
 import MemberCaptainScan from './pages/member/MemberCaptainScan'
+import MemberCaptainMessages from './pages/member/MemberCaptainMessages'
 import MemberPrograms from './pages/member/MemberPrograms'
 import ProgramHome from './pages/member/program/ProgramHome'
 import ProgramWeek from './pages/member/program/ProgramWeek'
@@ -248,6 +251,8 @@ const router = createBrowserRouter(
           <Route path="appearance" element={<AdminAppearance />} />
           <Route path="captains" element={<AdminCaptains />} />
           <Route path="captains/regions" element={<AdminRegions />} />
+          <Route path="captains/points" element={<AdminCaptainPoints />} />
+          <Route path="captains/duties" element={<AdminCaptainDuties />} />
           <Route path="zones" element={<AdminRegions standalone />} />
         </Route>
 
@@ -293,6 +298,7 @@ const router = createBrowserRouter(
           <Route path="profile" element={<MemberProfilePage />} />
           <Route path="captain" element={<MemberCaptain />} />
           <Route path="captain/scan" element={<MemberCaptainScan />} />
+          <Route path="captain-messages" element={<MemberCaptainMessages />} />
           <Route path="programs" element={<MemberPrograms />} />
           <Route path="programs/:slug" element={<ProgramHome />} />
           <Route path="programs/:slug/progress" element={<ProgramProgress />} />

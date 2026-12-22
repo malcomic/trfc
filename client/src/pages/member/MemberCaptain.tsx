@@ -27,22 +27,31 @@ import { useAuth } from '../../context/AuthContext'
 import {
   exportMyTeam,
   getMyCaptainProfile,
+  getMyCaptainPoints,
   getMyCaptainScorecard,
   getMyCommissions,
   getMyLinkStats,
   getMyPayouts,
   getMyReferralQr,
   getMyReferrals,
+  getCaptainInbox,
   getMyTeam,
   getMyZoneOverview,
+  getTeamMessages,
   MEMBER_STATUS_OPTIONS,
+  postTeamFollowUp,
+  postTeamMessage,
+  postTeamWelcome,
   SOURCE_LABELS,
+  type CaptainChatMessage,
   type CaptainCommissionPage,
+  type CaptainInboxItem,
   type CaptainLinkStats,
   type CaptainPayout,
   type CaptainProfile,
   type CaptainReferral,
   type CaptainReferralQr,
+  type CaptainPointsSummary,
   type CaptainScorecard,
   type CaptainTeamExportRow,
   type CaptainTeamMember,
@@ -61,17 +70,20 @@ import CaptainPhotoCard from '../../components/captain/CaptainPhotoCard'
 import { getAttendanceEvents, type AttendanceEvent } from '../../api/attendance'
 import { coreProgramName } from '../../content/programs'
 
-type Tab = 'commissions' | 'referrals' | 'team' | 'payouts' | 'attendance'
+type Tab = 'commissions' | 'referrals' | 'team' | 'messages' | 'payouts' | 'attendance'
 
 const TAB_LABELS: Record<Tab, string> = {
   commissions: 'Commissions',
   referrals: 'Referrals',
   team: 'Team members',
+  messages: 'Messages',
   payouts: 'Payouts',
   attendance: 'Scan lists',
 }
 
-const COMING_SOON_TABS = ['Finish times', 'Free program', 'Events', 'Messages and notes']
+const COMING_SOON_TABS = ['Finish times', 'Free program', 'Events']
+
+type ComposeKind = 'welcome' | 'follow_up'
 
 const PAGE_SIZE = 20
 const SEARCH_DEBOUNCE_MS = 300
@@ -79,12 +91,25 @@ const SEARCH_DEBOUNCE_MS = 300
 const STATUS_BADGE_STYLES: Record<MemberStatus, string> = {
   new: 'bg-sky-500/15 border-sky-500/30 text-sky-300 light:text-sky-700',
   active: 'bg-emerald-500/15 border-emerald-500/30 text-emerald-300 light:text-emerald-700',
-  missing: 'bg-amber-500/15 border-amber-500/30 text-amber-300 light:text-amber-700',
+  at_risk: 'bg-amber-500/15 border-amber-500/30 text-amber-300 light:text-amber-700',
+  flagged: 'bg-red-500/15 border-red-500/30 text-red-300 light:text-red-700',
 }
 
+const WELCOME_WA_TEXT =
+  'Welcome to TRFC! I am your zone captain. Reach out anytime if you need help getting started.'
+const FOLLOW_UP_WA_TEXT =
+  'Hi — we missed you at the Saturday runs. Everything okay? Happy to help you get back.'
+
 function statusLabel(status: MemberStatus, missed: number): string {
-  if (status === 'missing') return `Missing - ${missed} Saturday${missed === 1 ? '' : 's'}`
+  if (status === 'at_risk') return `At risk · ${missed} Saturday${missed === 1 ? '' : 's'}`
+  if (status === 'flagged') return `Flagged · ${missed} Saturday${missed === 1 ? '' : 's'}`
   return status === 'new' ? 'New' : 'Active'
+}
+
+function openWhatsApp(phone: string, text: string) {
+  const digits = phone.replace(/\D/g, '')
+  if (!digits) return
+  window.open(`https://wa.me/${digits}?text=${encodeURIComponent(text)}`, '_blank', 'noopener,noreferrer')
 }
 
 function percent(part: number, whole: number): string {
@@ -126,12 +151,25 @@ function CaptainContent() {
   const [tabLoading, setTabLoading] = useState(false)
   const [overview, setOverview] = useState<CaptainZoneOverview | null>(null)
   const [scorecard, setScorecard] = useState<CaptainScorecard | null>(null)
+  const [points, setPoints] = useState<CaptainPointsSummary | null>(null)
   const [linkStats, setLinkStats] = useState<CaptainLinkStats | null>(null)
   const [teamSearch, setTeamSearch] = useState('')
   const [teamQuery, setTeamQuery] = useState('')
   const [teamStatus, setTeamStatus] = useState<MemberStatus | ''>('')
   const [teamAction, setTeamAction] = useState<'' | 'copy' | 'export'>('')
   const [teamNotice, setTeamNotice] = useState('')
+  const [memberActionId, setMemberActionId] = useState<string | null>(null)
+  const [compose, setCompose] = useState<{ member: CaptainTeamMember; kind: ComposeKind } | null>(null)
+  const [composeBody, setComposeBody] = useState('')
+  const [composeBusy, setComposeBusy] = useState(false)
+  const [composeError, setComposeError] = useState('')
+  const [inbox, setInbox] = useState<CaptainInboxItem[] | null>(null)
+  const [threadMemberId, setThreadMemberId] = useState<string | null>(null)
+  const [threadMemberName, setThreadMemberName] = useState('')
+  const [threadMessages, setThreadMessages] = useState<CaptainChatMessage[] | null>(null)
+  const [threadBody, setThreadBody] = useState('')
+  const [threadBusy, setThreadBusy] = useState(false)
+  const [threadError, setThreadError] = useState('')
 
   useEffect(() => {
     const load = async () => {
@@ -147,6 +185,9 @@ function CaptainContent() {
         getMyCaptainScorecard()
           .then(setScorecard)
           .catch(() => setScorecard(null))
+        getMyCaptainPoints()
+          .then(setPoints)
+          .catch(() => setPoints(null))
         getMyLinkStats(30)
           .then(setLinkStats)
           .catch(() => setLinkStats(null))
@@ -191,7 +232,14 @@ function CaptainContent() {
         .catch(() => setAttendanceEvents([]))
         .finally(() => setTabLoading(false))
     }
-  }, [profile, tab, referrals, payouts, attendanceEvents])
+    if (tab === 'messages' && inbox === null && !threadMemberId) {
+      setTabLoading(true)
+      getCaptainInbox()
+        .then((data) => setInbox(data.conversations))
+        .catch(() => setInbox([]))
+        .finally(() => setTabLoading(false))
+    }
+  }, [profile, tab, referrals, payouts, attendanceEvents, inbox, threadMemberId])
 
   useEffect(() => {
     const timer = window.setTimeout(() => setTeamQuery(teamSearch.trim()), SEARCH_DEBOUNCE_MS)
@@ -230,6 +278,96 @@ function CaptainContent() {
     } finally {
       setTeamAction('')
     }
+  }
+
+  const refreshTeamAndOverview = async () => {
+    const [list, nextOverview] = await Promise.all([
+      getMyTeam({ q: teamQuery || undefined, status: teamStatus || undefined }),
+      getMyZoneOverview().catch(() => null),
+    ])
+    setTeam(list)
+    if (nextOverview) setOverview(nextOverview)
+  }
+
+  const openCompose = (member: CaptainTeamMember, kind: ComposeKind) => {
+    setCompose({ member, kind })
+    setComposeBody(kind === 'welcome' ? WELCOME_WA_TEXT : FOLLOW_UP_WA_TEXT)
+    setComposeError('')
+  }
+
+  const submitCompose = async () => {
+    if (!compose) return
+    if (!composeBody.trim()) {
+      setComposeError('Write a message before sending.')
+      return
+    }
+    setComposeBusy(true)
+    setComposeError('')
+    setMemberActionId(compose.member.id)
+    try {
+      const result =
+        compose.kind === 'welcome'
+          ? await postTeamWelcome(compose.member.id, composeBody)
+          : await postTeamFollowUp(compose.member.id, composeBody)
+      if (result.whatsapp) openWhatsApp(result.whatsapp, composeBody.trim())
+      setCompose(null)
+      await refreshTeamAndOverview()
+      setInbox(null)
+    } catch (err: unknown) {
+      const message =
+        err && typeof err === 'object' && 'response' in err
+          ? (err as { response?: { data?: { error?: string } } }).response?.data?.error
+          : undefined
+      setComposeError(message || (compose.kind === 'welcome' ? 'Could not send welcome' : 'Could not send follow-up'))
+    } finally {
+      setComposeBusy(false)
+      setMemberActionId(null)
+    }
+  }
+
+  const openThread = async (memberId: string, memberName: string) => {
+    setTab('messages')
+    setThreadMemberId(memberId)
+    setThreadMemberName(memberName)
+    setThreadMessages(null)
+    setThreadError('')
+    setThreadBody('')
+    try {
+      const data = await getTeamMessages(memberId)
+      setThreadMessages(data.messages)
+      setThreadMemberName(data.member.name)
+    } catch {
+      setThreadMessages([])
+      setThreadError('Could not load messages')
+    }
+  }
+
+  const sendThreadReply = async () => {
+    if (!threadMemberId || !threadBody.trim()) return
+    setThreadBusy(true)
+    setThreadError('')
+    try {
+      const { message } = await postTeamMessage(threadMemberId, threadBody)
+      setThreadMessages((prev) => [...(prev ?? []), message])
+      setThreadBody('')
+      setInbox(null)
+    } catch (err: unknown) {
+      const message =
+        err && typeof err === 'object' && 'response' in err
+          ? (err as { response?: { data?: { error?: string } } }).response?.data?.error
+          : undefined
+      setThreadError(message || 'Could not send message')
+    } finally {
+      setThreadBusy(false)
+    }
+  }
+
+  const backToInbox = () => {
+    setThreadMemberId(null)
+    setThreadMessages(null)
+    setThreadBody('')
+    setThreadError('')
+    setInbox(null)
   }
 
   const zoneLink = qr?.zone.link ?? (profile ? buildReferralLink(profile.zone.referral_code) : '')
@@ -303,9 +441,44 @@ function CaptainContent() {
         {profile && (
           <>
             {overview && <ZoneOverviewCard overview={overview} zoneName={profile.zone.name} />}
+            {points && (
+              <div className={`${cardSurface} p-4 text-sm space-y-3`}>
+                <h3 className="font-semibold">Captain points</h3>
+                <p>
+                  This month ({points.month}):{' '}
+                  <strong>{points.monthScore}</strong>
+                  {' / '}
+                  <span className="text-fog light:text-fog-light">{points.line} safe line</span>
+                  {points.monthScore < points.line && (
+                    <span className="text-amber-400"> · below line</span>
+                  )}
+                </p>
+                <p>
+                  Lifetime total: <strong>{points.total}</strong>
+                </p>
+                {points.recent.length > 0 ? (
+                  <ul className="space-y-1 max-h-48 overflow-y-auto text-fog light:text-fog-light">
+                    {points.recent.slice(0, 12).map((row) => (
+                      <li key={row.id} className="flex justify-between gap-3">
+                        <span className="truncate">
+                          {row.kind}
+                          {row.note ? ` — ${row.note}` : ''}
+                        </span>
+                        <span className={row.points < 0 ? 'text-red-400' : 'text-emerald-400'}>
+                          {row.points > 0 ? '+' : ''}
+                          {row.points}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="text-fog light:text-fog-light">Points appear as you earn them.</p>
+                )}
+              </div>
+            )}
             {scorecard && (
               <div className={`${cardSurface} p-4 text-sm space-y-2`}>
-                <h3 className="font-semibold">Captain scorecard</h3>
+                <h3 className="font-semibold">Zone scorecard (CotY)</h3>
                 {scorecard.scores[0] ? (
                   <p>
                     Latest ({scorecard.scores[0].month}): total{' '}
@@ -669,6 +842,39 @@ function CaptainContent() {
                           >
                             {member.is_my_member ? 'Chose you' : member.joined_via === 'zone_link' ? 'Joined with zone link' : 'In your zone'}
                           </span>
+                          {member.can_welcome && (
+                            <button
+                              type="button"
+                              disabled={memberActionId === member.id || composeBusy}
+                              onClick={() => openCompose(member, 'welcome')}
+                              className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-barlow-condensed font-bold tracking-widest uppercase disabled:opacity-50 ${
+                                member.status === 'new'
+                                  ? 'bg-cta text-cta-ink'
+                                  : 'border border-white/10 light:border-black/10 text-chalk light:text-chalk-light'
+                              }`}
+                            >
+                              Welcome
+                            </button>
+                          )}
+                          {member.can_follow_up && (
+                            <button
+                              type="button"
+                              disabled={memberActionId === member.id || composeBusy}
+                              onClick={() => openCompose(member, 'follow_up')}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-amber-500/40 text-amber-200 light:text-amber-800 text-xs font-barlow-condensed font-bold tracking-widest uppercase disabled:opacity-50"
+                            >
+                              Follow up{member.follow_up_count > 0 ? ` (${member.follow_up_count})` : ''}
+                            </button>
+                          )}
+                          {member.is_my_member && (
+                            <button
+                              type="button"
+                              onClick={() => void openThread(member.id, member.name)}
+                              className="inline-flex items-center gap-1.5 text-sm text-accent light:text-accent-light"
+                            >
+                              Message
+                            </button>
+                          )}
                           {member.whatsapp && (
                             <a
                               href={`https://wa.me/${member.whatsapp.replace(/\D/g, '')}`}
@@ -681,6 +887,103 @@ function CaptainContent() {
                           )}
                         </div>
                       </div>
+                    ))
+                  )}
+                </div>
+              )}
+
+              {!tabLoading && tab === 'messages' && (
+                <div className="space-y-3">
+                  {threadMemberId ? (
+                    <>
+                      <button
+                        type="button"
+                        onClick={backToInbox}
+                        className="text-sm text-accent light:text-accent-light"
+                      >
+                        ← Back to inbox
+                      </button>
+                      <h3 className="font-barlow-condensed font-bold text-lg">{threadMemberName}</h3>
+                      {threadMessages === null ? (
+                        <div className="flex justify-center py-10">
+                          <Loader className="w-8 h-8 animate-spin text-accent light:text-accent-light" />
+                        </div>
+                      ) : (
+                        <>
+                          {threadMessages.length === 0 ? (
+                            <p className="text-center py-6 text-fog light:text-fog-light">No messages yet. Say hello below.</p>
+                          ) : (
+                            <ul className="m-0 p-0 list-none space-y-3 max-h-96 overflow-y-auto">
+                              {threadMessages.map((m) => (
+                                <li
+                                  key={m.id}
+                                  className={`${cardSurface} p-3 ${m.mine ? 'ml-6' : 'mr-6'}`}
+                                >
+                                  <div className="text-xs uppercase tracking-widest text-fog light:text-fog-light">
+                                    {m.mine ? 'You' : threadMemberName} · {new Date(m.createdAt).toLocaleString()}
+                                    {m.kind !== 'message' && (
+                                      <span className="ml-2 normal-case tracking-normal opacity-80">{m.kind}</span>
+                                    )}
+                                  </div>
+                                  <p className="m-0 mt-1 text-sm whitespace-pre-wrap">{m.body}</p>
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+                          <div className="space-y-2">
+                            <textarea
+                              value={threadBody}
+                              onChange={(e) => setThreadBody(e.target.value)}
+                              rows={3}
+                              placeholder="Write a message"
+                              className="w-full bg-smoke light:bg-smoke-light border border-white/10 light:border-black/10 px-3 py-2 text-sm text-chalk light:text-chalk-light"
+                            />
+                            {threadError && <p className="text-xs text-red-300 light:text-red-700">{threadError}</p>}
+                            <button
+                              type="button"
+                              disabled={threadBusy || !threadBody.trim()}
+                              onClick={() => void sendThreadReply()}
+                              className="px-4 py-2 bg-cta text-cta-ink font-barlow-condensed font-bold text-sm tracking-widest uppercase disabled:opacity-50"
+                            >
+                              {threadBusy ? 'Sending…' : 'Send'}
+                            </button>
+                          </div>
+                        </>
+                      )}
+                    </>
+                  ) : inbox === null ? (
+                    <div className="flex justify-center py-10">
+                      <Loader className="w-8 h-8 animate-spin text-accent light:text-accent-light" />
+                    </div>
+                  ) : inbox.length === 0 ? (
+                    <p className="text-center py-10 text-fog light:text-fog-light">
+                      No conversations yet. Welcome or follow up with a team member to start one.
+                    </p>
+                  ) : (
+                    inbox.map((item) => (
+                      <button
+                        key={item.conversationId}
+                        type="button"
+                        onClick={() => void openThread(item.memberId, item.memberName)}
+                        className={`${cardSurface} p-4 w-full text-left flex flex-wrap justify-between gap-3`}
+                      >
+                        <div className="min-w-0">
+                          <p className="font-barlow-condensed font-bold text-lg">
+                            {item.memberName}
+                            {item.unreadCount > 0 && (
+                              <span className="ml-2 text-xs text-accent light:text-accent-light">
+                                {item.unreadCount} new
+                              </span>
+                            )}
+                          </p>
+                          <p className="text-sm text-fog light:text-fog-light truncate">
+                            {item.lastMessagePreview || 'No messages'}
+                          </p>
+                        </div>
+                        <span className="text-xs text-fog light:text-fog-light">
+                          {new Date(item.lastMessageAt).toLocaleDateString()}
+                        </span>
+                      </button>
                     ))
                   )}
                 </div>
@@ -765,6 +1068,43 @@ function CaptainContent() {
           onChanged={() => getAttendanceEvents().then(setAttendanceEvents).catch(() => undefined)}
         />
       )}
+      {compose && (
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 p-4">
+          <div className={`${cardSurface} w-full max-w-md p-5 space-y-4`}>
+            <h3 className="font-barlow-condensed font-bold text-xl tracking-tight">
+              {compose.kind === 'welcome' ? 'Welcome' : 'Follow up'} · {compose.member.name}
+            </h3>
+            <p className="text-sm text-fog light:text-fog-light">
+              Sends in the TRFC app. If they shared WhatsApp with you, WhatsApp opens with the same text.
+            </p>
+            <textarea
+              value={composeBody}
+              onChange={(e) => setComposeBody(e.target.value)}
+              rows={4}
+              className="w-full bg-smoke light:bg-smoke-light border border-white/10 light:border-black/10 px-3 py-2 text-sm text-chalk light:text-chalk-light"
+            />
+            {composeError && <p className="text-xs text-red-300 light:text-red-700">{composeError}</p>}
+            <div className="flex flex-wrap gap-2 justify-end">
+              <button
+                type="button"
+                disabled={composeBusy}
+                onClick={() => setCompose(null)}
+                className="px-4 py-2 border border-white/10 light:border-black/10 font-barlow-condensed font-bold text-sm tracking-widest uppercase disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={composeBusy}
+                onClick={() => void submitCompose()}
+                className="px-4 py-2 bg-cta text-cta-ink font-barlow-condensed font-bold text-sm tracking-widest uppercase disabled:opacity-50"
+              >
+                {composeBusy ? 'Sending…' : 'Send'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </>
   )
 }
@@ -776,7 +1116,8 @@ function ZoneOverviewCard({ overview, zoneName }: { overview: CaptainZoneOvervie
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 className="font-barlow-condensed font-bold text-xl tracking-tighter">{zoneName} zone overview</h2>
         <p className="text-xs text-fog light:text-fog-light">
-          {overview.new_count} new · {overview.active_count} active · {overview.missing_count} missing
+          {overview.new_count} new · {overview.active_count} active · {overview.at_risk_count} at risk ·{' '}
+          {overview.flagged_count} flagged
         </p>
       </div>
       <div className="grid gap-6 md:grid-cols-[1fr_auto] items-end">

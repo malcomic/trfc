@@ -4,6 +4,7 @@ vi.mock('../../config/db.js', () => ({ query: vi.fn(), getClient: vi.fn() }))
 
 import { query } from '../../config/db.js'
 import {
+  computeBatchFill,
   dateOpenWeek,
   defaultGraduationDate,
   defaultWeekDates,
@@ -26,6 +27,7 @@ const batch: BatchInfo = {
   enrolClosesOn: '2026-12-28',
   graduationDate: '2027-03-13',
   status: 'scheduled',
+  placesLimit: 100,
   weekOpens: ['2027-01-04', '2027-01-11', '2027-01-18', '2027-01-25'],
 }
 
@@ -121,6 +123,34 @@ describe('validateBatchInput', () => {
   it('needs a name and published weeks', () => {
     expect(validateBatchInput({ ...good, name: ' ' }, 4, '2026-12-02')).toMatchObject({ ok: false })
     expect(validateBatchInput(good, 0, '2026-12-02')).toMatchObject({ ok: false })
+  })
+
+  it('defaults places limit to 100 and rejects invalid limits', () => {
+    const ok = validateBatchInput(good, 4, '2026-12-02')
+    expect(ok).toMatchObject({ ok: true })
+    if (ok.ok) expect(ok.value.placesLimit).toBe(100)
+    expect(validateBatchInput({ ...good, placesLimit: 0 }, 4, '2026-12-02')).toMatchObject({ ok: false })
+    const custom = validateBatchInput({ ...good, placesLimit: 55 }, 4, '2026-12-02')
+    expect(custom).toMatchObject({ ok: true })
+    if (custom.ok) expect(custom.value.placesLimit).toBe(55)
+  })
+})
+
+describe('computeBatchFill', () => {
+  it('computes percent, places left, and full flag', () => {
+    expect(computeBatchFill(batch, 55)).toEqual({
+      batchId: 'b1',
+      name: 'January',
+      startDate: '2027-01-04',
+      limit: 100,
+      taken: 55,
+      left: 45,
+      percent: 55,
+      full: false,
+    })
+    expect(computeBatchFill(batch, 100).full).toBe(true)
+    expect(computeBatchFill(batch, 100).left).toBe(0)
+    expect(computeBatchFill(batch, 100).percent).toBe(100)
   })
 })
 

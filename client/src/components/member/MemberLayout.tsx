@@ -27,6 +27,9 @@ import { ThemeToggle } from '../ThemeToggle'
 
 import { isMemberNavActive, memberNavItems, type MemberNavItem } from './memberNav'
 
+/** Main content column: fluid, left-aligned beside the rail (not centered). */
+const memberContentShell = 'w-full max-w-[1600px] px-4 sm:px-6 lg:px-8 py-6 lg:py-10 pb-20'
+
 const linkBase =
   'flex items-center gap-3 px-4 py-3 min-h-[44px] font-barlow-condensed font-bold text-sm tracking-widest uppercase no-underline transition-colors'
 const linkIdle =
@@ -273,7 +276,7 @@ function MemberShell() {
         </header>
 
         <main ref={mainRef} className="flex-1 min-w-0">
-          <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-10 py-6 lg:py-10 pb-20">
+          <div className={memberContentShell}>
             <CaptainGate>
               <Outlet />
             </CaptainGate>

@@ -23,7 +23,9 @@ vi.mock('../../utils/qrCodeGenerator.js', () => ({
 import { query } from '../../config/db.js'
 import { FREE_PROGRAM_ID } from '../../config/onboarding.js'
 import {
-  MISSING_AFTER_SATURDAYS,
+  AT_RISK_AFTER_SATURDAYS,
+  FLAG_MIN_FOLLOW_UPS,
+  FLAGGED_AFTER_SATURDAYS,
   NEW_MEMBER_DAYS,
   OPEN_LOG_THROTTLE_MINUTES,
   ZONE_ACTIVITY_CTES,
@@ -74,14 +76,19 @@ const callMatching = (fragment: string) =>
 beforeEach(() => vi.clearAllMocks())
 
 describe('ZONE_ACTIVITY_CTES status rules', () => {
-  it(`marks members new for ${NEW_MEMBER_DAYS} days, and new wins over missing`, () => {
+  it(`marks members new for ${NEW_MEMBER_DAYS} days, and new wins over at_risk/flagged`, () => {
     expect(ZONE_ACTIVITY_CTES).toContain(`make_interval(days => ${NEW_MEMBER_DAYS})`)
-    expect(ZONE_ACTIVITY_CTES).toMatch(/WHEN ma\.signed_up_at >= NOW\(\) - make_interval\(days => 14\) THEN 'new'/)
+    expect(ZONE_ACTIVITY_CTES).toMatch(/WHEN ma\.signed_up_at >= NOW\(\) - make_interval\(days => 28\) THEN 'new'/)
     expect(ZONE_ACTIVITY_CTES).toMatch(
-      new RegExp(`WHEN ma\\.missed_saturdays >= ${MISSING_AFTER_SATURDAYS} THEN 'missing'`)
+      new RegExp(`WHEN ma\\.missed_saturdays >= ${FLAGGED_AFTER_SATURDAYS}`)
+    )
+    expect(ZONE_ACTIVITY_CTES).toContain(`ma.follow_up_count >= ${FLAG_MIN_FOLLOW_UPS}`)
+    expect(ZONE_ACTIVITY_CTES).toMatch(
+      new RegExp(`WHEN ma\\.missed_saturdays >= ${AT_RISK_AFTER_SATURDAYS} THEN 'at_risk'`)
     )
     const caseBlock = ZONE_ACTIVITY_CTES.slice(ZONE_ACTIVITY_CTES.indexOf('CASE'))
-    expect(caseBlock.indexOf("'new'")).toBeLessThan(caseBlock.indexOf("'missing'"))
+    expect(caseBlock.indexOf("'new'")).toBeLessThan(caseBlock.indexOf("'flagged'"))
+    expect(caseBlock.indexOf("'flagged'")).toBeLessThan(caseBlock.indexOf("'at_risk'"))
   })
 
   it('counts missed Saturdays from the later of last_seen and sign-up, and ignores cancelled events', () => {
@@ -90,10 +97,12 @@ describe('ZONE_ACTIVITY_CTES status rules', () => {
     expect(ZONE_ACTIVITY_CTES).toContain('EXTRACT(DOW FROM e.event_date) = 6')
   })
 
-  it('accepts only new, active and missing as member statuses', () => {
+  it('accepts only new, active, at_risk and flagged as member statuses', () => {
     expect(isMemberStatus('new')).toBe(true)
     expect(isMemberStatus('active')).toBe(true)
-    expect(isMemberStatus('missing')).toBe(true)
+    expect(isMemberStatus('at_risk')).toBe(true)
+    expect(isMemberStatus('flagged')).toBe(true)
+    expect(isMemberStatus('missing')).toBe(false)
     expect(isMemberStatus('inactive')).toBe(false)
     expect(isMemberStatus(null)).toBe(false)
   })
@@ -112,12 +121,14 @@ describe('loadZoneTeam', () => {
   })
 
   it('applies name search and status filters', async () => {
-    routeQueries(() => ({ rows: [{ id: MEMBER_ID, name: 'Jane', status: 'missing' }] }))
-    const rows = await loadZoneTeam(CAPTAIN_ID, { q: 'Jane_50%', status: 'missing' })
+    routeQueries(() => ({ rows: [{ id: MEMBER_ID, name: 'Jane', status: 'at_risk' }] }))
+    const rows = await loadZoneTeam(CAPTAIN_ID, { q: 'Jane_50%', status: 'at_risk' })
     const [sql, params] = callMatching('FROM member_status m')!
-    expect(params).toEqual([CAPTAIN_ID, FREE_PROGRAM_ID, '%Jane\\_50\\%%', 'missing'])
+    expect(params).toEqual([CAPTAIN_ID, FREE_PROGRAM_ID, '%Jane\\_50\\%%', 'at_risk'])
     expect(String(sql)).toContain('m.name ILIKE')
     expect(String(sql)).toContain('m.status =')
+    expect(String(sql)).toContain('can_welcome')
+    expect(String(sql)).toContain('can_follow_up')
     expect(rows).toHaveLength(1)
   })
 })

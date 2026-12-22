@@ -250,6 +250,20 @@ export async function admitMemberCheckin(
     }
 
     await client.query('COMMIT')
+
+    import('./captainPoints.js')
+      .then(({ awardScanPointsForCheckin }) =>
+        awardScanPointsForCheckin({
+          memberId: member.id,
+          checkinId: inserted.rows[0].id,
+          event: {
+            points_kind: event.points_kind,
+            is_community_run: event.is_community_run,
+          },
+        })
+      )
+      .catch((err: Error) => console.error('Captain scan points failed:', err?.message || err))
+
     if (pointsAwarded > 0) {
       import('./pointsAlerts.js')
         .then(({ notifyRankAfterScan }) => notifyRankAfterScan(member.id, event.title))

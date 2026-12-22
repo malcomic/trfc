@@ -5,6 +5,7 @@ import {
   queryPaymentStatus,
   getPaymentHistory,
 } from '../controllers/paymentsController.js'
+import { initializePaystack, verifyPaystack } from '../controllers/paystackController.js'
 import { authMiddleware, optionalAuthMiddleware } from '../middleware/auth.js'
 import { validatePaymentRequest } from '../middleware/paymentValidation.js'
 import {
@@ -24,6 +25,9 @@ router.post(
   validateWebhookSignature,
   handleCallback
 )
+
+router.post('/paystack/initialize', authMiddleware, initializePaystack)
+router.get('/paystack/verify/:reference', authMiddleware, verifyPaystack)
 
 router.get('/status/:checkoutRequestId', optionalAuthMiddleware, queryPaymentStatus)
 

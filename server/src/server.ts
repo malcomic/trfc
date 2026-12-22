@@ -26,6 +26,7 @@ import productCategoriesRoutes from './routes/productCategories.js';
 import flashSalesRoutes from './routes/flashSales.js';
 import ordersRoutes from './routes/orders.js';
 import paymentsRoutes from './routes/payments.js';
+import paystackWebhookRoutes from './routes/paystackWebhook.js';
 import testimonialsRoutes from './routes/testimonials.js';
 import galleryRoutes from './routes/gallery.js';
 import equipmentRoutes from './routes/equipment.js';
@@ -55,6 +56,7 @@ import membershipRoutes from './routes/membership.js';
 import pointsRoutes from './routes/points.js';
 import policiesRoutes from './routes/policies.js';
 import privacyRoutes from './routes/privacy.js';
+import memberCaptainRoutes from './routes/memberCaptain.js';
 import { startPointsScheduler } from './jobs/pointsJobs.js';
 import { attachGroupWebSocketServer } from './utils/groupWsHub.js';
 
@@ -64,7 +66,33 @@ const app = express();
 const PORT = process.env.PORT || 5000;
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 50 * 1024 * 1024 } });
 
-app.use(cors());
+const corsOrigins = [
+  process.env.FRONTEND_URL_DEV,
+  process.env.FRONTEND_URL,
+  'http://localhost:3000',
+]
+  .filter((origin): origin is string => Boolean(origin))
+  .map((origin) => origin.replace(/\/$/, ''));
+
+app.use(
+  cors({
+    origin: (origin, callback) => {
+      // Allow non-browser clients (no Origin) and configured frontends.
+      if (!origin || corsOrigins.includes(origin.replace(/\/$/, ''))) {
+        callback(null, true);
+        return;
+      }
+      callback(null, false);
+    },
+    credentials: true,
+  })
+);
+// Paystack webhook needs the raw body for HMAC verification (must be before express.json).
+app.use(
+  '/api/payments/paystack/webhook',
+  express.raw({ type: 'application/json' }),
+  paystackWebhookRoutes
+);
 app.use(express.json({ limit: '50mb' }));
 app.use(express.urlencoded({ limit: '50mb', extended: true }));
 
@@ -111,6 +139,7 @@ app.use('/api/membership', membershipRoutes);
 app.use('/api/points', pointsRoutes);
 app.use('/api/policies', policiesRoutes);
 app.use('/api/me/privacy', privacyRoutes);
+app.use('/api/me/captain', memberCaptainRoutes);
 
 // Start server
 const startServer = async () => {

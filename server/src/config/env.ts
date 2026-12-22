@@ -80,6 +80,10 @@ export const config = {
     apiKey: process.env.AT_API_KEY || '',
     username: process.env.AT_USERNAME || 'sandbox',
   },
+  paystack: {
+    secretKey: process.env.PAYSTACK_SECRET_KEY || '',
+    publicKey: process.env.PAYSTACK_PUBLIC_KEY || '',
+  },
 };
 
 // Validate required env vars

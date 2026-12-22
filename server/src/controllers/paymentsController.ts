@@ -345,7 +345,8 @@ export async function initiateSTKPush(req: Request, res: Response) {
     } else if (signupId) {
       // A retry after a failed or cancelled prompt resets the signup to pending
       await query(
-        `UPDATE signups SET checkout_request_id = $1, payment_status = 'pending'
+        `UPDATE signups
+         SET checkout_request_id = $1, payment_provider = 'mpesa', payment_status = 'pending'
          WHERE id = $2 AND payment_status <> 'paid'`,
         [checkoutRequestId, signupId]
       )

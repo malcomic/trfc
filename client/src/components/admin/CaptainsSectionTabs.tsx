@@ -3,6 +3,8 @@ import { NavLink } from 'react-router-dom'
 const tabs = [
   { to: '/admin/captains', label: 'Captains', end: true },
   { to: '/admin/captains/regions', label: 'Regions', end: false },
+  { to: '/admin/captains/points', label: 'Points', end: false },
+  { to: '/admin/captains/duties', label: 'Duties', end: false },
 ]
 
 export default function CaptainsSectionTabs() {

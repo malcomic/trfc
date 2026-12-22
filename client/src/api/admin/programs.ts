@@ -203,6 +203,8 @@ export interface AdminBatch {
   graduationDate: string | null
   /** Date each week opens, index 0 is week 1. */
   weekOpens: string[]
+  /** Max paid joiners for this intake. */
+  placesLimit: number
   enrolledCount: number
 }
 
@@ -212,6 +214,7 @@ export interface BatchInput {
   enrolClosesOn: string
   graduationDate?: string | null
   weekOpens?: string[]
+  placesLimit?: number
 }
 
 export const listProgramBatches = async (id: string): Promise<{ totalWeeks: number; batches: AdminBatch[] }> => {

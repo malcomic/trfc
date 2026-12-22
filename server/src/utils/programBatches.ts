@@ -10,8 +10,21 @@ export interface BatchInfo {
   enrolClosesOn: string
   graduationDate: string | null
   status: 'scheduled' | 'cancelled'
+  /** Max paid joiners for this intake (finder Offer fill bar). */
+  placesLimit: number
   /** Date each week opens, index 0 is week 1. */
   weekOpens: string[]
+}
+
+export interface BatchFill {
+  batchId: string
+  name: string
+  startDate: string
+  limit: number
+  taken: number
+  left: number
+  percent: number
+  full: boolean
 }
 
 export interface FreezeInfo {
@@ -86,6 +99,7 @@ export interface BatchInput {
   enrolClosesOn?: unknown
   graduationDate?: unknown
   weekOpens?: unknown
+  placesLimit?: unknown
 }
 
 export interface CleanBatch {
@@ -94,6 +108,15 @@ export interface CleanBatch {
   enrolClosesOn: string
   graduationDate: string
   weekOpens: string[]
+  placesLimit: number
+}
+
+/** Parse a positive integer places limit; empty uses fallback. */
+export function parsePlacesLimit(raw: unknown, fallback = 100): number | null {
+  if (raw === undefined || raw === null || raw === '') return fallback
+  const n = typeof raw === 'number' ? raw : Number(raw)
+  if (!Number.isFinite(n) || !Number.isInteger(n) || n < 1) return null
+  return n
 }
 
 export type BatchValidation = { ok: true; value: CleanBatch } | { ok: false; error: string }
@@ -133,9 +156,18 @@ export function validateBatchInput(input: BatchInput, totalWeeks: number, today:
     return { ok: false, error: 'Enter a valid graduation date' }
   }
   if (graduationDate <= lastOpens) return { ok: false, error: 'Graduation must be after the last week opens' }
+  const placesLimit = parsePlacesLimit(input.placesLimit, 100)
+  if (placesLimit === null) return { ok: false, error: 'Places limit must be a whole number of at least 1' }
   return {
     ok: true,
-    value: { name, startDate, enrolClosesOn: input.enrolClosesOn, graduationDate, weekOpens: weekOpens as string[] },
+    value: {
+      name,
+      startDate,
+      enrolClosesOn: input.enrolClosesOn as string,
+      graduationDate,
+      weekOpens: weekOpens as string[],
+      placesLimit,
+    },
   }
 }
 
@@ -149,14 +181,16 @@ interface BatchRow {
   enrol_closes_on: string
   graduation_date: string | null
   status: 'scheduled' | 'cancelled'
+  places_limit: number | string
 }
 
-const BATCH_COLUMNS = `b.id, b.program_id, b.name, b.status,
+const BATCH_COLUMNS = `b.id, b.program_id, b.name, b.status, b.places_limit,
   to_char(b.start_date, 'YYYY-MM-DD') AS start_date,
   to_char(b.enrol_closes_on, 'YYYY-MM-DD') AS enrol_closes_on,
   to_char(b.graduation_date, 'YYYY-MM-DD') AS graduation_date`
 
 function mapBatch(row: BatchRow, weekOpens: string[]): BatchInfo {
+  const placesLimit = Number(row.places_limit)
   return {
     id: row.id,
     programId: row.program_id,
@@ -165,8 +199,44 @@ function mapBatch(row: BatchRow, weekOpens: string[]): BatchInfo {
     enrolClosesOn: row.enrol_closes_on,
     graduationDate: row.graduation_date,
     status: row.status,
+    placesLimit: Number.isFinite(placesLimit) && placesLimit > 0 ? placesLimit : 100,
     weekOpens,
   }
+}
+
+/** Pure fill stats for the Offer bar and join checks. */
+export function computeBatchFill(
+  batch: Pick<BatchInfo, 'id' | 'name' | 'startDate' | 'placesLimit'>,
+  taken: number
+): BatchFill {
+  const limit = Math.max(1, batch.placesLimit)
+  const safeTaken = Math.max(0, Math.floor(taken))
+  const percent = Math.min(100, Math.round((safeTaken / limit) * 100))
+  const left = Math.max(0, limit - safeTaken)
+  return {
+    batchId: batch.id,
+    name: batch.name,
+    startDate: batch.startDate,
+    limit,
+    taken: safeTaken,
+    left,
+    percent,
+    full: safeTaken >= limit,
+  }
+}
+
+export async function countBatchPlacesTaken(batchId: string): Promise<number> {
+  const result = await query(
+    `SELECT COUNT(*)::int AS cnt
+     FROM program_enrollments
+     WHERE batch_id = $1 AND status = 'active'`,
+    [batchId]
+  )
+  return Number(result.rows[0]?.cnt ?? 0)
+}
+
+export async function getBatchFill(batch: BatchInfo): Promise<BatchFill> {
+  return computeBatchFill(batch, await countBatchPlacesTaken(batch.id))
 }
 
 /** Batches with their week dates, for the given ids. */

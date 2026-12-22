@@ -53,19 +53,75 @@ export interface CaptainTeamMember {
   /** Saturdays with a run since the member was last seen (or signed up). */
   missed_saturdays: number
   status: MemberStatus
+  welcomed_at: string | null
+  follow_up_count: number
+  can_welcome: boolean
+  can_follow_up: boolean
   /** Couch to 5K only. */
   programs: CaptainTeamProgram[]
   /** Only present while the member has turned on WhatsApp sharing with this captain. */
   whatsapp: string | null
 }
 
-export type MemberStatus = 'new' | 'active' | 'missing'
+export type MemberStatus = 'new' | 'active' | 'at_risk' | 'flagged'
 
 export const MEMBER_STATUS_OPTIONS: { value: MemberStatus; label: string }[] = [
   { value: 'new', label: 'New' },
   { value: 'active', label: 'Active' },
-  { value: 'missing', label: 'Missing' },
+  { value: 'at_risk', label: 'At risk' },
+  { value: 'flagged', label: 'Flagged' },
 ]
+
+export type CaptainMessageKind = 'message' | 'welcome' | 'follow_up'
+
+export interface CaptainChatMessage {
+  id: string
+  senderId: string
+  body: string
+  createdAt: string
+  readAt: string | null
+  kind: CaptainMessageKind
+  mine: boolean
+}
+
+export interface TeamWelcomeResult {
+  welcomed_at: string
+  whatsapp: string | null
+  message: CaptainChatMessage
+}
+
+export interface TeamFollowUpResult {
+  follow_up_count: number
+  status: MemberStatus
+  whatsapp: string | null
+  message: CaptainChatMessage
+}
+
+export interface CaptainInboxItem {
+  conversationId: string
+  memberId: string
+  memberName: string
+  lastMessageAt: string
+  lastMessagePreview: string
+  unreadCount: number
+  lastFrom: 'member' | 'captain'
+}
+
+export interface CaptainInboxResponse {
+  conversations: CaptainInboxItem[]
+  unreadCount: number
+}
+
+export interface CaptainThreadResponse {
+  conversation: {
+    id: string
+    captainId: string
+    memberId: string
+    lastMessageAt: string
+  } | null
+  messages: CaptainChatMessage[]
+  member: { id: string; name: string }
+}
 
 export interface TeamFilters {
   q?: string
@@ -88,7 +144,8 @@ export interface CaptainZoneOverview {
   no_captain_count: number
   new_count: number
   active_count: number
-  missing_count: number
+  at_risk_count: number
+  flagged_count: number
   last_four_saturdays: { date: string; attended: number }[]
 }
 
@@ -239,6 +296,34 @@ export const getMyTeam = async (filters: TeamFilters = {}): Promise<CaptainTeamM
   return response.data
 }
 
+export const postTeamWelcome = async (memberId: string, body: string): Promise<TeamWelcomeResult> => {
+  const response = await api.post(`/captains/me/team/${encodeURIComponent(memberId)}/welcome`, { body })
+  return response.data
+}
+
+export const postTeamFollowUp = async (memberId: string, body: string): Promise<TeamFollowUpResult> => {
+  const response = await api.post(`/captains/me/team/${encodeURIComponent(memberId)}/follow-up`, { body })
+  return response.data
+}
+
+export const getCaptainInbox = async (): Promise<CaptainInboxResponse> => {
+  const response = await api.get('/captains/me/inbox')
+  return response.data
+}
+
+export const getTeamMessages = async (memberId: string): Promise<CaptainThreadResponse> => {
+  const response = await api.get(`/captains/me/team/${encodeURIComponent(memberId)}/messages`)
+  return response.data
+}
+
+export const postTeamMessage = async (
+  memberId: string,
+  body: string
+): Promise<{ message: CaptainChatMessage }> => {
+  const response = await api.post(`/captains/me/team/${encodeURIComponent(memberId)}/messages`, { body })
+  return response.data
+}
+
 /** The list to copy or export. The server logs every call for the admin access log. */
 export const exportMyTeam = async (
   action: 'copy' | 'export',
@@ -246,6 +331,31 @@ export const exportMyTeam = async (
 ): Promise<CaptainTeamExportRow[]> => {
   const response = await api.get('/captains/me/team/export', { params: { ...filters, action } })
   return response.data
+}
+
+export interface CaptainPointsLedgerRow {
+  id: string
+  points: number
+  kind: string
+  month: string
+  note: string | null
+  source_type: string | null
+  source_id: string | null
+  created_by: string | null
+  created_at: string
+}
+
+export interface CaptainPointsSummary {
+  month: string
+  monthScore: number
+  total: number
+  line: number
+  recent: CaptainPointsLedgerRow[]
+}
+
+export const getMyCaptainPoints = async (): Promise<CaptainPointsSummary> => {
+  const { data } = await api.get('/captains/me/points')
+  return data
 }
 
 export interface CaptainScorecard {

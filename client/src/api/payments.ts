@@ -93,6 +93,38 @@ export async function initiateSTKPush(data: PaymentInitiateRequest) {
   return response.data
 }
 
+export type PaystackMethod = 'card' | 'airtel'
+
+export interface PaystackInitializeResponse {
+  publicKey: string
+  accessCode: string
+  authorizationUrl: string
+  reference: string
+}
+
+export interface PaystackVerifyResponse {
+  payment_status: 'paid' | 'pending' | 'failed' | string
+  reference: string
+  signupId: string
+  amount?: number
+}
+
+export async function initializePaystack(data: {
+  signupId: string
+  method: PaystackMethod
+  email?: string
+}) {
+  const response = await api.post<PaystackInitializeResponse>('/payments/paystack/initialize', data)
+  return response.data
+}
+
+export async function verifyPaystack(reference: string) {
+  const response = await api.get<PaystackVerifyResponse>(
+    `/payments/paystack/verify/${encodeURIComponent(reference)}`
+  )
+  return response.data
+}
+
 export async function initiateTicketPayment(data: {
   phone: string
   amount: number

@@ -31,9 +31,17 @@ interface Draft {
   startDate: string
   enrolClosesOn: string
   graduationDate: string
+  placesLimit: number
 }
 
-const blankDraft: Draft = { id: null, name: '', startDate: '', enrolClosesOn: '', graduationDate: '' }
+const blankDraft: Draft = {
+  id: null,
+  name: '',
+  startDate: '',
+  enrolClosesOn: '',
+  graduationDate: '',
+  placesLimit: 100,
+}
 
 function DateField({
   label,
@@ -104,6 +112,7 @@ export default function BatchesTab({ api }: { api: ProgramEditorApi }) {
         await updateProgramBatch(programId, draft.id, {
           name: draft.name,
           enrolClosesOn: draft.enrolClosesOn,
+          placesLimit: draft.placesLimit,
           ...(datesLocked ? {} : { startDate: draft.startDate, graduationDate: draft.graduationDate || null }),
         })
       } else {
@@ -112,6 +121,7 @@ export default function BatchesTab({ api }: { api: ProgramEditorApi }) {
           startDate: draft.startDate,
           enrolClosesOn: draft.enrolClosesOn,
           graduationDate: draft.graduationDate || null,
+          placesLimit: draft.placesLimit,
         })
       }
       setDraft(null)
@@ -205,10 +215,19 @@ export default function BatchesTab({ api }: { api: ProgramEditorApi }) {
               hint="Leave empty to use the default after the last week."
             />
           </div>
+          <TextField
+            label="Places limit"
+            value={String(draft.placesLimit)}
+            onChange={(value) => {
+              const n = Number(value.replace(/\D/g, ''))
+              setDraft({ ...draft, placesLimit: Number.isFinite(n) && n > 0 ? n : draft.placesLimit })
+            }}
+            hint="Max paid joiners for this batch (shown on the finder Offer bar)."
+          />
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
-              disabled={busy || !draft.name.trim() || !draft.startDate || !draft.enrolClosesOn}
+              disabled={busy || !draft.name.trim() || !draft.startDate || !draft.enrolClosesOn || draft.placesLimit < 1}
               onClick={() => void save()}
               className={primaryButton}
             >
@@ -236,7 +255,8 @@ export default function BatchesTab({ api }: { api: ProgramEditorApi }) {
                     </span>
                   </p>
                   <p className={hintClass}>
-                    Starts {formatDay(b.startDate)} · enrolment closes {formatDay(b.enrolClosesOn)} · graduation {formatDay(b.graduationDate)}
+                    Starts {formatDay(b.startDate)} · enrolment closes {formatDay(b.enrolClosesOn)} · graduation{' '}
+                    {formatDay(b.graduationDate)} · {b.placesLimit} places
                   </p>
                   <p className={hintClass}>
                     <Link
@@ -258,6 +278,7 @@ export default function BatchesTab({ api }: { api: ProgramEditorApi }) {
                       startDate: b.startDate,
                       enrolClosesOn: b.enrolClosesOn,
                       graduationDate: b.graduationDate ?? '',
+                      placesLimit: b.placesLimit ?? 100,
                     })
                   }
                 >

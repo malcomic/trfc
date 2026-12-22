@@ -2,13 +2,17 @@ import { query } from '../config/db.js'
 import { FREE_PROGRAM_ID } from '../config/onboarding.js'
 
 /** Members who signed up this many days ago or less are New, whatever their attendance. */
-export const NEW_MEMBER_DAYS = 14
-/** Members who missed this many Saturdays in a row (or more) are Missing. */
-export const MISSING_AFTER_SATURDAYS = 3
+export const NEW_MEMBER_DAYS = 28
+/** Missed Saturdays before a member is at risk (after the new-member window). */
+export const AT_RISK_AFTER_SATURDAYS = 4
+/** Missed Saturdays before flagged, when enough follow-ups are also logged. */
+export const FLAGGED_AFTER_SATURDAYS = 6
+/** Follow-ups required (with missed Saturdays) before a member is flagged. */
+export const FLAG_MIN_FOLLOW_UPS = 2
 /** A captain reopening the dashboard within this many minutes is not logged again. */
 export const OPEN_LOG_THROTTLE_MINUTES = 10
 
-export const MEMBER_STATUSES = ['new', 'active', 'missing'] as const
+export const MEMBER_STATUSES = ['new', 'active', 'at_risk', 'flagged'] as const
 export type MemberStatus = (typeof MEMBER_STATUSES)[number]
 export type CaptainAccessAction = 'open' | 'export' | 'copy'
 
@@ -62,20 +66,35 @@ export const ZONE_ACTIVITY_CTES = `
     SELECT user_id, COUNT(*)::int AS saturdays_attended, MAX(day) AS last_seen
     FROM attendance GROUP BY user_id
   ),
+  member_actions AS (
+    SELECT zm.id AS member_id,
+           (SELECT a.created_at FROM captain_member_actions a
+            WHERE a.captain_id = me.user_id AND a.member_id = zm.id AND a.kind = 'welcome'
+            LIMIT 1) AS welcomed_at,
+           (SELECT COUNT(*)::int FROM captain_member_actions a
+            WHERE a.captain_id = me.user_id AND a.member_id = zm.id AND a.kind = 'follow_up') AS follow_up_count
+    FROM zone_members zm
+    CROSS JOIN me
+  ),
   member_activity AS (
     SELECT zm.*,
            COALESCE(att.saturdays_attended, 0) AS saturdays_attended,
            att.last_seen,
            (SELECT COUNT(*)::int FROM saturdays s
-            WHERE s.day > GREATEST(att.last_seen, zm.signed_up_at::date)) AS missed_saturdays
+            WHERE s.day > GREATEST(att.last_seen, zm.signed_up_at::date)) AS missed_saturdays,
+           act.welcomed_at,
+           COALESCE(act.follow_up_count, 0) AS follow_up_count
     FROM zone_members zm
     LEFT JOIN attended att ON att.user_id = zm.id
+    LEFT JOIN member_actions act ON act.member_id = zm.id
   ),
   member_status AS (
     SELECT ma.*,
            CASE
              WHEN ma.signed_up_at >= NOW() - make_interval(days => ${NEW_MEMBER_DAYS}) THEN 'new'
-             WHEN ma.missed_saturdays >= ${MISSING_AFTER_SATURDAYS} THEN 'missing'
+             WHEN ma.missed_saturdays >= ${FLAGGED_AFTER_SATURDAYS}
+               AND ma.follow_up_count >= ${FLAG_MIN_FOLLOW_UPS} THEN 'flagged'
+             WHEN ma.missed_saturdays >= ${AT_RISK_AFTER_SATURDAYS} THEN 'at_risk'
              ELSE 'active'
            END AS status
     FROM member_activity ma
@@ -112,6 +131,9 @@ export async function loadZoneTeam(captainId: string, filters: TeamFilters = {})
     `WITH ${ZONE_ACTIVITY_CTES}
      SELECT m.id, m.name, m.zone, m.joined_at, m.joined_via, m.is_my_member, m.signed_up_at,
             m.saturdays_attended, to_char(m.last_seen, 'YYYY-MM-DD') AS last_seen, m.missed_saturdays, m.status,
+            m.welcomed_at, m.follow_up_count,
+            (m.is_my_member AND m.welcomed_at IS NULL) AS can_welcome,
+            (m.is_my_member AND m.status IN ('at_risk', 'flagged')) AS can_follow_up,
             COALESCE((
               SELECT json_agg(json_build_object(
                 'program', pe.program,
@@ -162,7 +184,8 @@ export async function loadZoneOverview(captainId: string) {
             COUNT(*) FILTER (WHERE m.captain_id IS NULL)::int AS no_captain_count,
             COUNT(*) FILTER (WHERE m.status = 'new')::int AS new_count,
             COUNT(*) FILTER (WHERE m.status = 'active')::int AS active_count,
-            COUNT(*) FILTER (WHERE m.status = 'missing')::int AS missing_count
+            COUNT(*) FILTER (WHERE m.status = 'at_risk')::int AS at_risk_count,
+            COUNT(*) FILTER (WHERE m.status = 'flagged')::int AS flagged_count
      FROM member_status m`,
     [captainId]
   )

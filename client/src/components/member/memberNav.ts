@@ -9,6 +9,7 @@ import {
   Library,
   LifeBuoy,
   MapPin,
+  MessageCircle,
   Settings,
   ShieldCheck,
   Star,
@@ -46,6 +47,7 @@ export function memberNavItems(
     { path: '/dashboard/calendar', label: 'Calendar', icon: CalendarDays },
     { path: '/dashboard/programs', label: 'My Programs', icon: BookOpen },
     { path: '/dashboard/zone', label: 'My Zone', icon: MapPin },
+    { path: '/dashboard/captain-messages', label: 'My captain', icon: MessageCircle },
     { path: '/dashboard/membership', label: 'Membership', icon: Crown },
     isMember
       ? { path: '/dashboard/points', label: 'Points', icon: Star }

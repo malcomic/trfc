@@ -126,7 +126,17 @@ describe('createSignup', () => {
     vi.mocked(getPublishedContent).mockResolvedValue({ page: { price: 997 } } as any)
     vi.mocked(planJoin).mockResolvedValue({
       gender: 'man',
-      batch: { id: 'b-1', name: 'January', startDate: '2027-01-09', enrolClosesOn: '2027-01-02', graduationDate: null, programId: 'hiking', status: 'scheduled', weekOpens: [] },
+      batch: {
+        id: 'b-1',
+        name: 'January',
+        startDate: '2027-01-09',
+        enrolClosesOn: '2027-01-02',
+        graduationDate: null,
+        programId: 'hiking',
+        status: 'scheduled',
+        placesLimit: 100,
+        weekOpens: [],
+      },
       alreadyEnrolled: false,
     })
     mockQuery

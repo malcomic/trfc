@@ -10,8 +10,14 @@ import {
   getMyReferralQr,
   getMyOverview,
   getMyScorecard,
+  getMyPoints,
   getMyLinkStats,
   exportMyTeam,
+  postTeamWelcome,
+  postTeamFollowUp,
+  getMyInbox,
+  getTeamMessages,
+  postTeamMessage,
   recordLinkVisit,
 } from '../controllers/captainsController.js'
 import {
@@ -30,10 +36,16 @@ router.post('/ref/:code/visit', simpleRateLimit(30, 60_000), recordLinkVisit)
 router.get('/me', authMiddleware, captainMiddleware, getMyCaptainProfile)
 router.get('/me/overview', authMiddleware, captainMiddleware, getMyOverview)
 router.get('/me/scorecard', authMiddleware, captainMiddleware, getMyScorecard)
+router.get('/me/points', authMiddleware, captainMiddleware, getMyPoints)
 router.get('/me/link-stats', authMiddleware, captainMiddleware, getMyLinkStats)
 router.get('/me/referrals', authMiddleware, captainMiddleware, getMyReferrals)
+router.get('/me/inbox', authMiddleware, captainMiddleware, getMyInbox)
 router.get('/me/team', authMiddleware, captainMiddleware, getMyTeam)
 router.get('/me/team/export', authMiddleware, captainMiddleware, exportMyTeam)
+router.post('/me/team/:memberId/welcome', authMiddleware, captainMiddleware, postTeamWelcome)
+router.post('/me/team/:memberId/follow-up', authMiddleware, captainMiddleware, postTeamFollowUp)
+router.get('/me/team/:memberId/messages', authMiddleware, captainMiddleware, getTeamMessages)
+router.post('/me/team/:memberId/messages', authMiddleware, captainMiddleware, postTeamMessage)
 router.get('/me/commissions', authMiddleware, captainMiddleware, getMyCommissions)
 router.get('/me/payouts', authMiddleware, captainMiddleware, getMyPayouts)
 router.get('/me/qr', authMiddleware, captainMiddleware, getMyReferralQr)

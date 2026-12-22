@@ -21,9 +21,9 @@ export function formatProgramMonth(day: string | null | undefined): string {
   return Number.isNaN(date.getTime()) ? '' : date.toLocaleDateString('en-GB', { month: 'long', timeZone: 'UTC' })
 }
 
-export type JoinErrorCode = 'GENDER_REQUIRED' | 'ENROLMENT_CLOSED' | 'COACH_FULL'
+export type JoinErrorCode = 'GENDER_REQUIRED' | 'ENROLMENT_CLOSED' | 'COACH_FULL' | 'BATCH_FULL'
 
-const JOIN_CODES: JoinErrorCode[] = ['GENDER_REQUIRED', 'ENROLMENT_CLOSED', 'COACH_FULL']
+const JOIN_CODES: JoinErrorCode[] = ['GENDER_REQUIRED', 'ENROLMENT_CLOSED', 'COACH_FULL', 'BATCH_FULL']
 
 /** The join rule the server refused, if that is what went wrong. */
 export function joinErrorCode(err: any): JoinErrorCode | null {
@@ -40,6 +40,9 @@ export function joinErrorMessage(err: any, fallback: string): string {
   }
   if (data?.code === 'GENDER_REQUIRED') {
     return `${base} You can set it under Settings.`
+  }
+  if (data?.code === 'BATCH_FULL') {
+    return base
   }
   return base
 }

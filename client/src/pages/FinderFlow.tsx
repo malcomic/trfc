@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { FINDER_BODY_SLOTS, FINDER_STORY_SLOTS, getSiteImages, type SiteImages } from '../api/siteImages'
 import { resolveResultSlides } from '../content/finder/storySlides'
 import {
@@ -10,7 +10,8 @@ import {
   upsertFinderLead,
 } from '../api/finder'
 import { buildFinderFunnelEvent } from '../content/finder/funnel'
-import { initiateSTKPush } from '../api/payments'
+import { initializePaystack, initiateSTKPush, verifyPaystack } from '../api/payments'
+import { openPaystackCheckout } from '../utils/paystackInline'
 import { enrollProgram } from '../api/programs'
 import { joinErrorCode, joinErrorMessage } from '../utils/joinError'
 import { saveAuthPrefill } from '../utils/authPrefill'
@@ -113,6 +114,7 @@ const inputClass =
 export default function FinderFlow() {
   const navigate = useNavigate()
   const { user, isLoading: authLoading } = useAuth()
+  const [searchParams, setSearchParams] = useSearchParams()
   const [draft, setDraft] = useState<FinderDraft>(() =>
     escapeDisabledFinderStep(loadFinderDraft() ?? emptyDraft())
   )
@@ -127,12 +129,19 @@ export default function FinderFlow() {
   const [error, setError] = useState('')
   const [pendingH5, setPendingH5] = useState<string | undefined>()
   const [payMethod, setPayMethod] = useState<FinderPayMethod>('mpesa')
+  const [offerBatchFull, setOfferBatchFull] = useState(false)
   const [checkoutSession, setCheckoutSession] = useState<{
     signupId: string
     amount: number
     phone: string
     checkoutRequestId: string
+    paystackReference?: string
   } | null>(null)
+  const paystackReturnHandled = useRef(false)
+
+  const onOfferBatchFullChange = useCallback((full: boolean) => {
+    setOfferBatchFull(full)
+  }, [])
 
   const stepId = draft.stepId
   const answers = draft.answers
@@ -280,7 +289,8 @@ export default function FinderFlow() {
       return
     }
     if (stepId === 'Checkout') {
-      await startMpesaCheckout()
+      if (payMethod === 'mpesa') await startMpesaCheckout()
+      else await startPaystackCheckout(payMethod)
       return
     }
     if (stepId === 'Success') {
@@ -424,54 +434,13 @@ export default function FinderFlow() {
     setBusy(true)
     setError('')
     try {
-      const program = match.program
-      const phone = (answers.phone || draft.identity?.phone || '').trim()
-      if (!phone) {
-        setError('Add a phone number so we can send the M-Pesa prompt')
-        return
-      }
-      if (!(answers.name || '').trim()) {
-        setError('Add your name to continue')
-        return
-      }
-
-      let signupId = checkoutSession?.signupId || ''
-      let amount = checkoutSession?.amount ?? 0
-      let payPhone = checkoutSession?.phone || phone
-
-      if (!signupId) {
-        const checkout = await createFinderCheckout({
-          name: answers.name || 'Member',
-          phone,
-          email: answers.email,
-          program: program.id,
-          tier: 'plus',
-          quizAnswers: quizPayload(),
-        })
-        if (!checkout.amount || checkout.amount <= 0) {
-          clearFinderDraft()
-          navigate('/dashboard', { state: { joined: program.id, joinedName: program.name } })
-          return
-        }
-        signupId = checkout.signupId
-        amount = checkout.amount
-        payPhone = checkout.phone || phone
-        trackMetaInitiateCheckout(checkout.signupId, checkout.amount, [
-          { id: `program_${checkout.program}_${checkout.tier}`, quantity: 1, item_price: checkout.amount },
-        ])
-      }
-
-      setCheckoutSession({
-        signupId,
-        amount,
-        phone: payPhone,
-        checkoutRequestId: checkoutSession?.checkoutRequestId || '',
-      })
+      const session = await ensureFinderSignup()
+      if (!session) return
 
       const stk = await initiateSTKPush({
-        phone: payPhone,
-        amount,
-        signupId,
+        phone: session.phone,
+        amount: session.amount,
+        signupId: session.signupId,
       })
       if (!stk.checkoutRequestId) {
         setError('Could not start M-Pesa. Please try again.')
@@ -479,9 +448,9 @@ export default function FinderFlow() {
         return
       }
       setCheckoutSession({
-        signupId,
-        amount,
-        phone: payPhone,
+        signupId: session.signupId,
+        amount: session.amount,
+        phone: session.phone,
         checkoutRequestId: stk.checkoutRequestId,
       })
       go('MpesaWaiting')
@@ -489,6 +458,14 @@ export default function FinderFlow() {
       if (joinErrorCode(err)) {
         // The program cannot take this member right now. That is not a payment failure, so stay on checkout.
         setError(joinErrorMessage(err, 'Could not start checkout'))
+        return
+      }
+      if (err?.code === 'phone') {
+        setError('Add a phone number so we can send the M-Pesa prompt')
+        return
+      }
+      if (err?.code === 'name') {
+        setError(err.message)
         return
       }
       setError(
@@ -502,9 +479,176 @@ export default function FinderFlow() {
     }
   }
 
-  const retryMpesa = () => {
-    void startMpesaCheckout()
+  const ensureFinderSignup = async () => {
+    if (!match) throw new Error('No program match')
+    const program = match.program
+    const phone = (answers.phone || draft.identity?.phone || '').trim()
+    if (!phone) {
+      throw Object.assign(new Error('Add a phone number to continue'), { code: 'phone' })
+    }
+    if (!(answers.name || '').trim()) {
+      throw Object.assign(new Error('Add your name to continue'), { code: 'name' })
+    }
+
+    let signupId = checkoutSession?.signupId || ''
+    let amount = checkoutSession?.amount ?? 0
+    let payPhone = checkoutSession?.phone || phone
+
+    if (!signupId) {
+      const checkout = await createFinderCheckout({
+        name: answers.name || 'Member',
+        phone,
+        email: answers.email,
+        program: program.id,
+        tier: 'plus',
+        quizAnswers: quizPayload(),
+      })
+      if (!checkout.amount || checkout.amount <= 0) {
+        clearFinderDraft()
+        navigate('/dashboard', { state: { joined: program.id, joinedName: program.name } })
+        return null
+      }
+      signupId = checkout.signupId
+      amount = checkout.amount
+      payPhone = checkout.phone || phone
+      trackMetaInitiateCheckout(checkout.signupId, checkout.amount, [
+        { id: `program_${checkout.program}_${checkout.tier}`, quantity: 1, item_price: checkout.amount },
+      ])
+    }
+
+    setCheckoutSession({
+      signupId,
+      amount,
+      phone: payPhone,
+      checkoutRequestId: checkoutSession?.checkoutRequestId || '',
+      paystackReference: checkoutSession?.paystackReference,
+    })
+    return { signupId, amount, phone: payPhone }
   }
+
+  const startPaystackCheckout = async (method: 'card' | 'airtel') => {
+    if (!match) return
+    if (!requireAuthForFinder('Checkout')) return
+    setBusy(true)
+    setError('')
+    try {
+      const email = (answers.email || draft.identity?.email || user?.email || '').trim()
+      if (!email || !email.includes('@')) {
+        setError('Add your email to pay by card or Airtel Money')
+        return
+      }
+
+      const session = await ensureFinderSignup()
+      if (!session) return
+
+      const init = await initializePaystack({
+        signupId: session.signupId,
+        method,
+        email,
+      })
+      setCheckoutSession({
+        signupId: session.signupId,
+        amount: session.amount,
+        phone: session.phone,
+        checkoutRequestId: '',
+        paystackReference: init.reference,
+      })
+
+      const result = await openPaystackCheckout({
+        publicKey: init.publicKey,
+        accessCode: init.accessCode,
+        authorizationUrl: init.authorizationUrl,
+        reference: init.reference,
+      })
+
+      if (result.outcome === 'redirect') return
+
+      if (result.outcome === 'closed') {
+        const verified = await verifyPaystack(init.reference).catch(() => null)
+        if (verified?.payment_status === 'paid') {
+          setCheckoutSession({
+            signupId: session.signupId,
+            amount: session.amount,
+            phone: session.phone,
+            checkoutRequestId: '',
+            paystackReference: init.reference,
+          })
+          go('Success')
+          return
+        }
+        return
+      }
+
+      const verified = await verifyPaystack(result.reference)
+      if (verified.payment_status === 'paid') {
+        setCheckoutSession({
+          signupId: session.signupId,
+          amount: verified.amount ?? session.amount,
+          phone: session.phone,
+          checkoutRequestId: '',
+          paystackReference: verified.reference,
+        })
+        go('Success')
+        return
+      }
+      go('Failed')
+    } catch (err: any) {
+      if (joinErrorCode(err)) {
+        setError(joinErrorMessage(err, 'Could not start checkout'))
+        return
+      }
+      if (err?.code === 'phone' || err?.code === 'name') {
+        setError(err.message)
+        return
+      }
+      setError(err?.response?.data?.error || 'Could not start payment')
+      go('Failed')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const retryPayment = () => {
+    if (payMethod === 'mpesa') void startMpesaCheckout()
+    else void startPaystackCheckout(payMethod)
+  }
+
+  // Resume after Paystack redirect: ?paystack_ref=...
+  useEffect(() => {
+    const ref = searchParams.get('paystack_ref')
+    if (!ref || paystackReturnHandled.current || authLoading) return
+    if (!user) {
+      requireAuthForFinder('Checkout')
+      return
+    }
+    paystackReturnHandled.current = true
+    setBusy(true)
+    setError('')
+    void (async () => {
+      try {
+        const verified = await verifyPaystack(ref)
+        setCheckoutSession((prev) => ({
+          signupId: verified.signupId || prev?.signupId || '',
+          amount: verified.amount ?? prev?.amount ?? 0,
+          phone: prev?.phone || answers.phone || '',
+          checkoutRequestId: '',
+          paystackReference: verified.reference,
+        }))
+        setPayMethod((prev) => (prev === 'mpesa' ? 'card' : prev))
+        setSearchParams({}, { replace: true })
+        if (verified.payment_status === 'paid') go('Success')
+        else go('Failed')
+      } catch {
+        setSearchParams({}, { replace: true })
+        setError('Could not confirm your payment. Try again or choose another method.')
+        go('Failed')
+      } finally {
+        setBusy(false)
+      }
+    })()
+    // Intentionally once per landing with paystack_ref.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchParams, authLoading, user])
 
   const canContinue = (): boolean => {
     switch (stepId) {
@@ -603,10 +747,17 @@ export default function FinderFlow() {
       case 'R3':
       case 'H4':
         return true
-      case 'Checkout':
-        return !!(answers.name?.trim() && (answers.phone || draft.identity?.phone || '').trim())
+      case 'Checkout': {
+        const phoneOk = !!(answers.name?.trim() && (answers.phone || draft.identity?.phone || '').trim())
+        if (!phoneOk) return false
+        if (payMethod === 'card' || payMethod === 'airtel') {
+          const email = (answers.email || draft.identity?.email || user?.email || '').trim()
+          return email.includes('@')
+        }
+        return true
+      }
       case 'Offer':
-        return !!match
+        return !!match && !offerBatchFull
       case 'Success':
         return true
       case 'MpesaWaiting':
@@ -905,7 +1056,12 @@ export default function FinderFlow() {
         return <FinderResultTimeline slides={resolveResultSlides(sex, bodyImages)} goalWindow={goalWindow} />
       case 'Offer':
         return match ? (
-          <FinderOffer program={match.program} elite={match.elite} name={answers.name} />
+          <FinderOffer
+            program={match.program}
+            elite={match.elite}
+            name={answers.name}
+            onBatchFullChange={onOfferBatchFullChange}
+          />
         ) : null
       case 'Checkout':
         return match ? (
@@ -958,7 +1114,13 @@ export default function FinderFlow() {
         ) : null
       case 'Failed':
         return (
-          <FinderPayFailed onRetryMpesa={retryMpesa} onChooseAnother={returnToCheckout} />
+          <FinderPayFailed
+            onRetry={retryPayment}
+            onChooseAnother={returnToCheckout}
+            methodLabel={
+              payMethod === 'card' ? 'card' : payMethod === 'airtel' ? 'Airtel Money' : 'M-PESA'
+            }
+          />
         )
       default:
         return interstitial ? (
@@ -986,7 +1148,9 @@ export default function FinderFlow() {
             : stepId === 'Result'
               ? 'See my program'
               : stepId === 'Offer'
-                ? 'Continue to payment'
+                ? offerBatchFull
+                  ? 'This batch is full'
+                  : 'Continue to payment'
                 : stepId === 'Checkout'
                   ? busy
                     ? 'Sending…'
@@ -1039,7 +1203,11 @@ export default function FinderFlow() {
       continueDisabled={!canContinue() || busy}
       hideContinue={hideContinue}
       continueHint={
-        stepId === 'Checkout' ? 'Secure payment. Your card details never reach TRFC.' : undefined
+        stepId === 'Checkout'
+          ? payMethod === 'mpesa'
+            ? 'We send an M-PESA prompt to your phone. Enter your PIN to finish.'
+            : 'Secure payment. Your card and wallet details stay with Paystack.'
+          : undefined
       }
     >
       {body}

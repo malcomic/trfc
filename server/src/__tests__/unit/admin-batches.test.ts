@@ -40,6 +40,7 @@ function routeBatch(enrolled: number, startDate = future(30)) {
             start_date: startDate,
             enrol_closes_on: startDate,
             graduation_date: null,
+            places_limit: 100,
           },
         ],
       }

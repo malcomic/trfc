@@ -4,9 +4,9 @@ import { getAssignedCoach } from './coachAccess.js'
 import { countCoachPlaces } from './coachRoster.js'
 import { GenderRequiredError, resolveMemberGender, type Gender } from './gender.js'
 import { nairobiToday } from './nairobiDate.js'
-import { resolveJoinBatch, type BatchInfo } from './programBatches.js'
+import { getBatchFill, resolveJoinBatch, type BatchInfo } from './programBatches.js'
 
-export type JoinErrorCode = 'GENDER_REQUIRED' | 'ENROLMENT_CLOSED' | 'COACH_FULL'
+export type JoinErrorCode = 'GENDER_REQUIRED' | 'ENROLMENT_CLOSED' | 'COACH_FULL' | 'BATCH_FULL'
 
 export class JoinError extends Error {
   constructor(
@@ -64,6 +64,13 @@ export async function planJoin(input: {
     throw new JoinError('ENROLMENT_CLOSED', 'Enrolment for this program is closed right now.', 409, {
       nextBatch: batchSummary(join.next),
     })
+  }
+
+  if (join.mode === 'batch') {
+    const fill = await getBatchFill(join.batch)
+    if (fill.full) {
+      throw new JoinError('BATCH_FULL', 'This batch is full right now.', 409, { fill })
+    }
   }
 
   const coach = await getAssignedCoach(programId)

@@ -13,6 +13,36 @@ import {
   verifyFinderLeadUnsubscribeToken,
 } from '../utils/finderLeads.js'
 import { captureMetaContext, reportMetaLead } from '../utils/metaConversions.js'
+import { findProgramById } from '../utils/programCatalog.js'
+import { getBatchFill, resolveJoinBatch } from '../utils/programBatches.js'
+
+/**
+ * Public fill stats for the open batch of a program (finder Offer places bar).
+ * Auth not required.
+ */
+export async function getFinderBatchFill(req: Request, res: Response) {
+  try {
+    const programId = typeof req.query.programId === 'string' ? req.query.programId.trim() : ''
+    if (!programId || programId.length > 40) {
+      return res.status(400).json({ error: 'programId is required' })
+    }
+    const program = await findProgramById(programId)
+    if (!program) {
+      return res.status(404).json({ error: 'Program not found' })
+    }
+
+    const join = await resolveJoinBatch(program.id)
+    if (join.mode !== 'batch') {
+      return res.json({ available: false as const })
+    }
+
+    const fill = await getBatchFill(join.batch)
+    return res.json({ available: true as const, ...fill })
+  } catch (error) {
+    console.error('Finder batch fill error:', error)
+    res.status(500).json({ error: 'Could not load batch places' })
+  }
+}
 
 /**
  * Look up whether email/phone already belongs to a TRFC account.

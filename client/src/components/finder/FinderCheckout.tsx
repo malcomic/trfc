@@ -46,8 +46,8 @@ export default function FinderCheckout({
 
   const methods: { id: FinderPayMethod; title: string; sub: string; enabled: boolean }[] = [
     { id: 'mpesa', title: 'M-PESA', sub: 'Pay from your phone, no card needed', enabled: true },
-    { id: 'card', title: 'Card', sub: 'Coming soon — use M-PESA for now', enabled: false },
-    { id: 'airtel', title: 'Airtel Money', sub: 'Coming soon — use M-PESA for now', enabled: false },
+    { id: 'card', title: 'Card', sub: 'Visa or Mastercard — card details stay with Paystack', enabled: true },
+    { id: 'airtel', title: 'Airtel Money', sub: 'Pay from your Airtel Money wallet', enabled: true },
   ]
 
   return (
