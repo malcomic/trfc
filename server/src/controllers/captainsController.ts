@@ -30,6 +30,7 @@ import {
   postMessage,
   unreadCountForCaptain,
 } from '../utils/captainMessaging.js'
+import { MemberCareError, logExcuse } from '../utils/memberCare.js'
 
 const COMMISSION_STATUSES = ['pending', 'approved', 'paid', 'reversed'] as const
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -209,6 +210,27 @@ export async function postTeamWelcome(req: Request, res: Response) {
   }
 }
 
+/** Excuse: pauses Saturday misses for this member, up to the care setting window. */
+export async function postTeamExcuse(req: Request, res: Response) {
+  try {
+    res.json(
+      await logExcuse({
+        captainId: req.user!.id,
+        memberId: String(req.params.memberId),
+        reason: String(req.body?.reason ?? ''),
+        startsOn: typeof req.body?.startsOn === 'string' ? req.body.startsOn : undefined,
+        endsOn: typeof req.body?.endsOn === 'string' ? req.body.endsOn : undefined,
+      })
+    )
+  } catch (error) {
+    if (error instanceof MemberCareError) {
+      return res.status(error.status).json({ error: error.message })
+    }
+    console.error(error)
+    res.status(500).json({ error: 'Failed to log excuse' })
+  }
+}
+
 /** Follow-up: in-app message + action log when at risk or flagged. Body required. */
 export async function postTeamFollowUp(req: Request, res: Response) {
   try {
@@ -310,10 +332,27 @@ export async function getMyOverview(req: Request, res: Response) {
 export async function getMyPoints(req: Request, res: Response) {
   try {
     const { getCaptainPointsSummary } = await import('../utils/captainPoints.js')
-    res.json(await getCaptainPointsSummary(req.user!.id))
+    const { getCaptainLadderSummary } = await import('../utils/captainLadder.js')
+    const [points, ladder] = await Promise.all([
+      getCaptainPointsSummary(req.user!.id),
+      getCaptainLadderSummary(req.user!.id),
+    ])
+    res.json({ ...points, ladder })
   } catch (error) {
     console.error(error)
     res.status(500).json({ error: 'Failed to load captain points' })
+  }
+}
+
+/** Same-share captain leaderboard for the current or requested month. */
+export async function getMyLeaderboard(req: Request, res: Response) {
+  try {
+    const month = typeof req.query.month === 'string' ? req.query.month : undefined
+    const { getCaptainLeaderboard } = await import('../utils/captainLeaderboard.js')
+    res.json(await getCaptainLeaderboard(req.user!.id, month))
+  } catch (error) {
+    console.error(error)
+    res.status(500).json({ error: 'Failed to load leaderboard' })
   }
 }
 
@@ -408,6 +447,7 @@ export async function getMyCaptainProfile(req: Request, res: Response) {
     const captainId = req.user!.id
     const profile = await query(
       `SELECT c.user_id, c.referral_code, c.payout_phone, c.photo_url, c.status, c.created_at, u.name, u.email, u.phone,
+              c.commission_rate::float AS commission_rate,
               r.id AS region_id, r.name AS region_name, r.code AS region_code
        FROM captains c
        JOIN users u ON u.id = c.user_id
@@ -774,6 +814,7 @@ export async function getAdminCaptains(req: Request, res: Response) {
 
     const result = await query(
       `SELECT c.user_id, c.referral_code, c.payout_phone, c.photo_url, c.status, c.created_at, u.name, u.email, u.phone,
+              c.commission_rate::float AS commission_rate,
               r.id AS region_id, r.name AS region_name, r.code AS region_code,
               (r.lead_captain_id = c.user_id) AS is_lead,
               (SELECT COUNT(*)::int FROM users tu WHERE tu.captain_id = c.user_id) AS team_members,

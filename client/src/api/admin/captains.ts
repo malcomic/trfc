@@ -16,6 +16,7 @@ export interface AdminCaptain {
   region_name: string
   region_code: string
   is_lead: boolean
+  commission_rate: number
   team_members: number
   /** The captain's own shop commissions, which are never shared with the zone. */
   pending_amount: number

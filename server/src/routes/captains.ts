@@ -11,10 +11,12 @@ import {
   getMyOverview,
   getMyScorecard,
   getMyPoints,
+  getMyLeaderboard,
   getMyLinkStats,
   exportMyTeam,
   postTeamWelcome,
   postTeamFollowUp,
+  postTeamExcuse,
   getMyInbox,
   getTeamMessages,
   postTeamMessage,
@@ -37,6 +39,7 @@ router.get('/me', authMiddleware, captainMiddleware, getMyCaptainProfile)
 router.get('/me/overview', authMiddleware, captainMiddleware, getMyOverview)
 router.get('/me/scorecard', authMiddleware, captainMiddleware, getMyScorecard)
 router.get('/me/points', authMiddleware, captainMiddleware, getMyPoints)
+router.get('/me/leaderboard', authMiddleware, captainMiddleware, getMyLeaderboard)
 router.get('/me/link-stats', authMiddleware, captainMiddleware, getMyLinkStats)
 router.get('/me/referrals', authMiddleware, captainMiddleware, getMyReferrals)
 router.get('/me/inbox', authMiddleware, captainMiddleware, getMyInbox)
@@ -44,6 +47,7 @@ router.get('/me/team', authMiddleware, captainMiddleware, getMyTeam)
 router.get('/me/team/export', authMiddleware, captainMiddleware, exportMyTeam)
 router.post('/me/team/:memberId/welcome', authMiddleware, captainMiddleware, postTeamWelcome)
 router.post('/me/team/:memberId/follow-up', authMiddleware, captainMiddleware, postTeamFollowUp)
+router.post('/me/team/:memberId/excuse', authMiddleware, captainMiddleware, postTeamExcuse)
 router.get('/me/team/:memberId/messages', authMiddleware, captainMiddleware, getTeamMessages)
 router.post('/me/team/:memberId/messages', authMiddleware, captainMiddleware, postTeamMessage)
 router.get('/me/commissions', authMiddleware, captainMiddleware, getMyCommissions)

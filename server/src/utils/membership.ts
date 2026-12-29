@@ -347,6 +347,16 @@ export async function settleMembershipByCheckoutId(
   if (!settled) return 0
   void sendMembershipWelcome(settled)
   await recordCaptainCommission('membership', settled)
+  try {
+    const paid = await query(`SELECT user_id FROM memberships WHERE id = $1`, [settled])
+    const userId = paid.rows[0]?.user_id as string | undefined
+    if (userId) {
+      const { restoreAfterMembership } = await import('./memberCare.js')
+      await restoreAfterMembership(userId, settled)
+    }
+  } catch (error) {
+    console.error('Member care restore failed:', (error as Error)?.message || error)
+  }
   return 1
 }
 
@@ -392,6 +402,14 @@ export async function grantMembership(adminId: string, userId: string, months: n
     await ensureFullyPaidAt(userId, now, db)
     await grantReferralRewardIfDue(userId, db)
     return inserted.rows[0] as { id: string; starts_at: Date; ends_at: Date }
+  }).then(async (row) => {
+    try {
+      const { restoreAfterMembership } = await import('./memberCare.js')
+      await restoreAfterMembership(userId, row.id)
+    } catch (error) {
+      console.error('Member care restore failed:', (error as Error)?.message || error)
+    }
+    return row
   })
 }
 

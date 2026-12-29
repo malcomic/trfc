@@ -172,6 +172,33 @@ describe('admitMemberCheckin', () => {
     expect(result.status).toBe('self_scan')
   })
 
+  it('blocks members removed from the community', async () => {
+    setup()
+    vi.mocked(query).mockImplementation((async (sql: string) => {
+      if (sql.includes('FROM events WHERE id = $1')) {
+        return {
+          rows: [
+            {
+              id: EVENT_ID,
+              title: 'Saturday Community Run',
+              cancelled_at: null,
+              event_date: new Date(),
+              ends_at: null,
+              season_id: 'season-1',
+              points_kind: 'zone_run',
+              is_community_run: true,
+            },
+          ],
+        }
+      }
+      if (sql.includes('WHERE u.member_code = $1')) return { rows: [MEMBER] }
+      if (sql.includes('FROM member_care_state')) return { rows: [{ '?column?': 1 }] }
+      return { rows: [] }
+    }) as any)
+    const result = await admitMemberCheckin(ADMIN, EVENT_ID, INPUT)
+    expect(result.status).toBe('removed')
+  })
+
   it('blocks unpaid members', async () => {
     setup()
     vi.mocked(isPaidActiveOn).mockResolvedValueOnce(false)

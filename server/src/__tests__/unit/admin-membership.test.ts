@@ -106,6 +106,7 @@ describe('perk update validation', () => {
 describe('grant and cancel', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    vi.mocked(query).mockResolvedValue({ rows: [] } as any)
     client.query.mockImplementation((async (sql: string) => {
       if (sql.includes('FROM users WHERE id = $1 FOR UPDATE')) return { rows: [{ id: USER }] }
       if (sql.includes('MAX(ends_at)')) return { rows: [{ ends_at: new Date(Date.now() + 10 * DAY) }] }

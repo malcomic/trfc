@@ -5,6 +5,9 @@ const tabs = [
   { to: '/admin/captains/regions', label: 'Regions', end: false },
   { to: '/admin/captains/points', label: 'Points', end: false },
   { to: '/admin/captains/duties', label: 'Duties', end: false },
+  { to: '/admin/captains/month-close', label: 'Month close', end: false },
+  { to: '/admin/captains/leaderboard', label: 'Leaderboard', end: false },
+  { to: '/admin/captains/flagged', label: 'Flagged', end: false },
 ]
 
 export default function CaptainsSectionTabs() {

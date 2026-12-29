@@ -48,7 +48,7 @@ export interface CaptainTeamMember {
   is_my_member: boolean
   signed_up_at: string
   saturdays_attended: number
-  /** The last Saturday (YYYY-MM-DD) the member was checked in, if ever. */
+  /** The last started event day (YYYY-MM-DD) the member scanned, if ever. */
   last_seen: string | null
   /** Saturdays with a run since the member was last seen (or signed up). */
   missed_saturdays: number
@@ -57,19 +57,23 @@ export interface CaptainTeamMember {
   follow_up_count: number
   can_welcome: boolean
   can_follow_up: boolean
+  can_excuse: boolean
+  excused_until: string | null
+  is_paid: boolean
   /** Couch to 5K only. */
   programs: CaptainTeamProgram[]
   /** Only present while the member has turned on WhatsApp sharing with this captain. */
   whatsapp: string | null
 }
 
-export type MemberStatus = 'new' | 'active' | 'at_risk' | 'flagged'
+export type MemberStatus = 'new' | 'active' | 'at_risk' | 'flagged' | 'pending_removal' | 'removed'
 
 export const MEMBER_STATUS_OPTIONS: { value: MemberStatus; label: string }[] = [
   { value: 'new', label: 'New' },
   { value: 'active', label: 'Active' },
   { value: 'at_risk', label: 'At risk' },
   { value: 'flagged', label: 'Flagged' },
+  { value: 'pending_removal', label: 'Pending removal' },
 ]
 
 export type CaptainMessageKind = 'message' | 'welcome' | 'follow_up'
@@ -146,6 +150,7 @@ export interface CaptainZoneOverview {
   active_count: number
   at_risk_count: number
   flagged_count: number
+  pending_removal_count: number
   last_four_saturdays: { date: string; attended: number }[]
 }
 
@@ -205,6 +210,8 @@ export interface CaptainProfile {
   region_id: string
   region_name: string
   region_code: string
+  /** Personal shop commission share from the raise ladder. */
+  commission_rate: number
   zone: CaptainZoneSummary
   stats: CaptainStats
 }
@@ -306,6 +313,14 @@ export const postTeamFollowUp = async (memberId: string, body: string): Promise<
   return response.data
 }
 
+export const postTeamExcuse = async (
+  memberId: string,
+  body: { reason: string; startsOn?: string; endsOn?: string }
+): Promise<{ id: string; starts_on: string; ends_on: string; reason: string }> => {
+  const response = await api.post(`/captains/me/team/${encodeURIComponent(memberId)}/excuse`, body)
+  return response.data
+}
+
 export const getCaptainInbox = async (): Promise<CaptainInboxResponse> => {
   const response = await api.get('/captains/me/inbox')
   return response.data
@@ -345,16 +360,66 @@ export interface CaptainPointsLedgerRow {
   created_at: string
 }
 
+export interface CaptainLadderSummary {
+  share: number
+  rawTotal: number
+  ladderTotal: number
+  nextShare: number | null
+  nextPoints: number | null
+  pointsToNextRaise: number
+  month: string
+  monthScore: number
+  line: number
+  daysLeft: number
+  latestClosed: {
+    month: string
+    outcome: string
+    monthScore: number
+    rateAfter: number
+  } | null
+}
+
 export interface CaptainPointsSummary {
   month: string
   monthScore: number
   total: number
   line: number
   recent: CaptainPointsLedgerRow[]
+  ladder?: CaptainLadderSummary
 }
 
 export const getMyCaptainPoints = async (): Promise<CaptainPointsSummary> => {
   const { data } = await api.get('/captains/me/points')
+  return data
+}
+
+export interface CaptainLeaderboardRow {
+  captainId: string
+  name: string
+  zone: string | null
+  share: number
+  monthScore: number
+  seasonTotal: number
+  monthPlace: number
+  seasonPlace: number
+  cotmPlace: number | null
+  cotmPoints: number | null
+}
+
+export interface CaptainLeaderboard {
+  month: string
+  share: number
+  monthPlace: number | null
+  seasonPlace: number | null
+  monthBoard: CaptainLeaderboardRow[]
+  seasonBoard: CaptainLeaderboardRow[]
+  lastClosedMonth: string | null
+  lastCotm: Array<Record<string, unknown>>
+  practice: boolean
+}
+
+export const getMyCaptainLeaderboard = async (month?: string): Promise<CaptainLeaderboard> => {
+  const { data } = await api.get('/captains/me/leaderboard', { params: month ? { month } : undefined })
   return data
 }
 

@@ -2976,6 +2976,162 @@ const MIGRATIONS: { name: string; sql: string }[] = [
       END $$;
     `,
   },
+  {
+    name: '099_captain_ladder',
+    sql: `
+      ALTER TABLE captain_points_settings
+        ADD COLUMN IF NOT EXISTS relegation_score_line INT NOT NULL DEFAULT 60,
+        ADD COLUMN IF NOT EXISTS warnings_start_month CHAR(7) NOT NULL DEFAULT '2027-01',
+        ADD COLUMN IF NOT EXISTS ladder_steps JSONB NOT NULL DEFAULT '[
+          {"share":0.125,"points":250},
+          {"share":0.15,"points":700},
+          {"share":0.175,"points":2000},
+          {"share":0.20,"points":4000},
+          {"share":0.225,"points":5550},
+          {"share":0.25,"points":7200},
+          {"share":0.275,"points":8900},
+          {"share":0.30,"points":10700}
+        ]'::jsonb;
+
+      UPDATE captains c
+      SET commission_rate = r.commission_rate
+      FROM regions r
+      WHERE r.id = c.region_id
+        AND c.commission_rate = 0.10
+        AND r.commission_rate IS DISTINCT FROM 0.10;
+
+      CREATE TABLE IF NOT EXISTS captain_ladder_offsets (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        captain_id UUID NOT NULL REFERENCES captains(user_id) ON DELETE CASCADE,
+        month CHAR(7) NOT NULL,
+        points INT NOT NULL,
+        reason VARCHAR(20) NOT NULL CHECK (reason IN ('relegation', 'demotion')),
+        created_by UUID REFERENCES users(id) ON DELETE SET NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        UNIQUE (captain_id, month, reason)
+      );
+      CREATE INDEX IF NOT EXISTS idx_captain_ladder_offsets_captain
+        ON captain_ladder_offsets(captain_id);
+
+      CREATE TABLE IF NOT EXISTS captain_month_closes (
+        month CHAR(7) PRIMARY KEY,
+        status VARCHAR(12) NOT NULL CHECK (status IN ('draft', 'closed')),
+        drafted_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        closed_by UUID REFERENCES users(id) ON DELETE SET NULL,
+        closed_at TIMESTAMPTZ
+      );
+
+      CREATE TABLE IF NOT EXISTS captain_month_results (
+        captain_id UUID NOT NULL REFERENCES captains(user_id) ON DELETE CASCADE,
+        month CHAR(7) NOT NULL,
+        month_score INT NOT NULL,
+        raw_total INT NOT NULL,
+        ladder_total INT NOT NULL,
+        outcome VARCHAR(16) NOT NULL
+          CHECK (outcome IN ('practice', 'safe', 'warning', 'relegated', 'demoted')),
+        rate_before NUMERIC(5,4) NOT NULL,
+        rate_after NUMERIC(5,4) NOT NULL,
+        needs_hc_review BOOLEAN NOT NULL DEFAULT false,
+        PRIMARY KEY (captain_id, month)
+      );
+      CREATE INDEX IF NOT EXISTS idx_captain_month_results_month
+        ON captain_month_results(month, outcome);
+
+      CREATE TABLE IF NOT EXISTS captain_raise_requests (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        captain_id UUID NOT NULL REFERENCES captains(user_id) ON DELETE CASCADE,
+        from_rate NUMERIC(5,4) NOT NULL,
+        to_rate NUMERIC(5,4) NOT NULL,
+        ladder_total INT NOT NULL,
+        eligible_month CHAR(7) NOT NULL,
+        status VARCHAR(12) NOT NULL DEFAULT 'pending'
+          CHECK (status IN ('pending', 'approved', 'rejected')),
+        decided_by UUID REFERENCES users(id) ON DELETE SET NULL,
+        decided_at TIMESTAMPTZ,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS uq_captain_raise_pending
+        ON captain_raise_requests(captain_id)
+        WHERE status = 'pending';
+      CREATE INDEX IF NOT EXISTS idx_captain_raise_requests_status
+        ON captain_raise_requests(status, created_at DESC);
+    `,
+  },
+  {
+    name: '100_member_care',
+    sql: `
+      ALTER TABLE captain_points_settings
+        ADD COLUMN IF NOT EXISTS new_member_days INT NOT NULL DEFAULT 28,
+        ADD COLUMN IF NOT EXISTS at_risk_saturdays INT NOT NULL DEFAULT 4,
+        ADD COLUMN IF NOT EXISTS flagged_saturdays INT NOT NULL DEFAULT 6,
+        ADD COLUMN IF NOT EXISTS flag_min_follow_ups INT NOT NULL DEFAULT 2,
+        ADD COLUMN IF NOT EXISTS removal_saturdays INT NOT NULL DEFAULT 2,
+        ADD COLUMN IF NOT EXISTS excuse_max_days INT NOT NULL DEFAULT 28,
+        ADD COLUMN IF NOT EXISTS flagged_return_points INT NOT NULL DEFAULT 20;
+
+      CREATE TABLE IF NOT EXISTS captain_member_excuses (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        captain_id UUID NOT NULL REFERENCES captains(user_id) ON DELETE CASCADE,
+        member_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        reason TEXT NOT NULL,
+        starts_on DATE NOT NULL,
+        ends_on DATE NOT NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        CHECK (ends_on >= starts_on)
+      );
+      CREATE INDEX IF NOT EXISTS idx_captain_member_excuses_member
+        ON captain_member_excuses(member_id, ends_on DESC);
+
+      CREATE TABLE IF NOT EXISTS member_care_state (
+        member_id UUID PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+        flagged_at TIMESTAMPTZ,
+        pending_removal_at TIMESTAMPTZ,
+        removed_at TIMESTAMPTZ,
+        removed_by UUID REFERENCES users(id) ON DELETE SET NULL,
+        restored_at TIMESTAMPTZ
+      );
+
+      CREATE TABLE IF NOT EXISTS member_removal_requests (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        member_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        captain_id UUID REFERENCES captains(user_id) ON DELETE SET NULL,
+        status VARCHAR(12) NOT NULL DEFAULT 'pending'
+          CHECK (status IN ('pending', 'approved', 'rejected')),
+        decided_by UUID REFERENCES users(id) ON DELETE SET NULL,
+        decided_at TIMESTAMPTZ,
+        note TEXT,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS uq_member_removal_pending
+        ON member_removal_requests(member_id)
+        WHERE status = 'pending';
+      CREATE INDEX IF NOT EXISTS idx_member_removal_requests_status
+        ON member_removal_requests(status, created_at DESC);
+    `,
+  },
+  {
+    name: '101_captain_leaderboard',
+    sql: `
+      ALTER TABLE captain_points_settings
+        ADD COLUMN IF NOT EXISTS cotm_first_points INT NOT NULL DEFAULT 80,
+        ADD COLUMN IF NOT EXISTS cotm_second_points INT NOT NULL DEFAULT 50,
+        ADD COLUMN IF NOT EXISTS cotm_third_points INT NOT NULL DEFAULT 30,
+        ADD COLUMN IF NOT EXISTS cotm_start_month CHAR(7) NOT NULL DEFAULT '2027-01';
+
+      CREATE TABLE IF NOT EXISTS captain_cotm_awards (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        captain_id UUID NOT NULL REFERENCES captains(user_id) ON DELETE CASCADE,
+        month CHAR(7) NOT NULL,
+        place INT NOT NULL CHECK (place IN (1, 2, 3)),
+        month_score INT NOT NULL,
+        points INT NOT NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        UNIQUE (captain_id, month)
+      );
+      CREATE INDEX IF NOT EXISTS idx_captain_cotm_awards_month
+        ON captain_cotm_awards(month, place);
+    `,
+  },
 ]
 
 export async function runMigrations() {

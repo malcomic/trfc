@@ -23,6 +23,7 @@ export type MemberCheckinStatus =
   | 'outside_window'
   | 'self_scan'
   | 'season_frozen'
+  | 'removed'
 
 export type CheckinMethod = 'qr' | 'code'
 
@@ -139,6 +140,10 @@ export async function lookupMemberCheckin(
 ): Promise<MemberCheckinResult> {
   const found = await resolveMember(actor, eventId, input)
   if (found.status !== 'valid') return { ...found, checkedInAt: null }
+  const { isCommunityRemoved } = await import('./memberCare.js')
+  if (await isCommunityRemoved(found.member.id)) {
+    return { status: 'removed', member: found.member, checkedInAt: null }
+  }
   const checkedInAt = await existingCheckin(eventId, found.member.id)
   return { status: checkedInAt ? 'already_checked_in' : 'valid', member: found.member, checkedInAt }
 }
@@ -155,6 +160,11 @@ export async function admitMemberCheckin(
 
   if (actor.id === member.id) {
     return { status: 'self_scan', member, checkedInAt: null }
+  }
+
+  const { isCommunityRemoved } = await import('./memberCare.js')
+  if (await isCommunityRemoved(member.id)) {
+    return { status: 'removed', member, checkedInAt: null }
   }
 
   const event = await loadEvent(eventId)
@@ -250,6 +260,10 @@ export async function admitMemberCheckin(
     }
 
     await client.query('COMMIT')
+
+    import('./memberCare.js')
+      .then(({ clearCareOnScan }) => clearCareOnScan(member.id))
+      .catch((err: Error) => console.error('Member care reset failed:', err?.message || err))
 
     import('./captainPoints.js')
       .then(({ awardScanPointsForCheckin }) =>

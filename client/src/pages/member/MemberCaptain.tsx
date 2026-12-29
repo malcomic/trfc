@@ -28,6 +28,7 @@ import {
   exportMyTeam,
   getMyCaptainProfile,
   getMyCaptainPoints,
+  getMyCaptainLeaderboard,
   getMyCaptainScorecard,
   getMyCommissions,
   getMyLinkStats,
@@ -39,6 +40,7 @@ import {
   getMyZoneOverview,
   getTeamMessages,
   MEMBER_STATUS_OPTIONS,
+  postTeamExcuse,
   postTeamFollowUp,
   postTeamMessage,
   postTeamWelcome,
@@ -52,6 +54,7 @@ import {
   type CaptainReferral,
   type CaptainReferralQr,
   type CaptainPointsSummary,
+  type CaptainLeaderboard,
   type CaptainScorecard,
   type CaptainTeamExportRow,
   type CaptainTeamMember,
@@ -93,6 +96,8 @@ const STATUS_BADGE_STYLES: Record<MemberStatus, string> = {
   active: 'bg-emerald-500/15 border-emerald-500/30 text-emerald-300 light:text-emerald-700',
   at_risk: 'bg-amber-500/15 border-amber-500/30 text-amber-300 light:text-amber-700',
   flagged: 'bg-red-500/15 border-red-500/30 text-red-300 light:text-red-700',
+  pending_removal: 'bg-red-700/20 border-red-700/40 text-red-200 light:text-red-800',
+  removed: 'bg-white/10 border-white/20 text-fog light:text-fog-light',
 }
 
 const WELCOME_WA_TEXT =
@@ -103,6 +108,8 @@ const FOLLOW_UP_WA_TEXT =
 function statusLabel(status: MemberStatus, missed: number): string {
   if (status === 'at_risk') return `At risk · ${missed} Saturday${missed === 1 ? '' : 's'}`
   if (status === 'flagged') return `Flagged · ${missed} Saturday${missed === 1 ? '' : 's'}`
+  if (status === 'pending_removal') return 'Pending removal'
+  if (status === 'removed') return 'Removed'
   return status === 'new' ? 'New' : 'Active'
 }
 
@@ -152,6 +159,7 @@ function CaptainContent() {
   const [overview, setOverview] = useState<CaptainZoneOverview | null>(null)
   const [scorecard, setScorecard] = useState<CaptainScorecard | null>(null)
   const [points, setPoints] = useState<CaptainPointsSummary | null>(null)
+  const [leaderboard, setLeaderboard] = useState<CaptainLeaderboard | null>(null)
   const [linkStats, setLinkStats] = useState<CaptainLinkStats | null>(null)
   const [teamSearch, setTeamSearch] = useState('')
   const [teamQuery, setTeamQuery] = useState('')
@@ -163,6 +171,10 @@ function CaptainContent() {
   const [composeBody, setComposeBody] = useState('')
   const [composeBusy, setComposeBusy] = useState(false)
   const [composeError, setComposeError] = useState('')
+  const [excuseMember, setExcuseMember] = useState<CaptainTeamMember | null>(null)
+  const [excuseReason, setExcuseReason] = useState('')
+  const [excuseBusy, setExcuseBusy] = useState(false)
+  const [excuseError, setExcuseError] = useState('')
   const [inbox, setInbox] = useState<CaptainInboxItem[] | null>(null)
   const [threadMemberId, setThreadMemberId] = useState<string | null>(null)
   const [threadMemberName, setThreadMemberName] = useState('')
@@ -188,6 +200,9 @@ function CaptainContent() {
         getMyCaptainPoints()
           .then(setPoints)
           .catch(() => setPoints(null))
+        getMyCaptainLeaderboard()
+          .then(setLeaderboard)
+          .catch(() => setLeaderboard(null))
         getMyLinkStats(30)
           .then(setLinkStats)
           .catch(() => setLinkStats(null))
@@ -419,7 +434,7 @@ function CaptainContent() {
                 </span>
               )}
               <span>
-                You earn {formatRate(profile.zone.commission_rate)} on shop purchases by members who chose you
+                You earn {formatRate(profile.commission_rate ?? profile.zone.commission_rate)} on shop purchases by members who chose you
               </span>
             </div>
           )
@@ -456,6 +471,29 @@ function CaptainContent() {
                 <p>
                   Lifetime total: <strong>{points.total}</strong>
                 </p>
+                {points.ladder && (
+                  <>
+                    <p>
+                      Shop share: <strong>{formatRate(points.ladder.share)}</strong>
+                      {points.ladder.nextShare != null && (
+                        <>
+                          {' · '}
+                          {points.ladder.pointsToNextRaise} pts to {formatRate(points.ladder.nextShare)}
+                        </>
+                      )}
+                    </p>
+                    <p>
+                      Ladder total: <strong>{points.ladder.ladderTotal}</strong>
+                      {' · '}
+                      {points.ladder.daysLeft} day{points.ladder.daysLeft === 1 ? '' : 's'} left this month
+                    </p>
+                    {points.ladder.latestClosed && points.ladder.latestClosed.outcome !== 'safe' && (
+                      <p className="text-amber-400">
+                        Last closed month ({points.ladder.latestClosed.month}): {points.ladder.latestClosed.outcome}
+                      </p>
+                    )}
+                  </>
+                )}
                 {points.recent.length > 0 ? (
                   <ul className="space-y-1 max-h-48 overflow-y-auto text-fog light:text-fog-light">
                     {points.recent.slice(0, 12).map((row) => (
@@ -473,6 +511,102 @@ function CaptainContent() {
                   </ul>
                 ) : (
                   <p className="text-fog light:text-fog-light">Points appear as you earn them.</p>
+                )}
+              </div>
+            )}
+            {leaderboard && (
+              <div className={`${cardSurface} p-4 text-sm space-y-4`}>
+                <h3 className="font-semibold">Leaderboard</h3>
+                <p className="text-fog light:text-fog-light">
+                  Captains on your current share ({formatRate(leaderboard.share)}). Monthly score is this Nairobi
+                  month; season total starts in December 2026.
+                  {leaderboard.monthPlace != null && (
+                    <>
+                      {' '}
+                      You are place <strong>{leaderboard.monthPlace}</strong> this month
+                      {leaderboard.seasonPlace != null && (
+                        <>
+                          {' '}
+                          and place <strong>{leaderboard.seasonPlace}</strong> for the season
+                        </>
+                      )}
+                      .
+                    </>
+                  )}
+                </p>
+                {leaderboard.practice && (
+                  <p className="text-amber-400">
+                    This month is a practice board. Captain of the Month bonuses start with the January 2027 close.
+                  </p>
+                )}
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div className="space-y-2">
+                    <h4 className="font-medium">This month ({leaderboard.month})</h4>
+                    {leaderboard.monthBoard.length === 0 ? (
+                      <p className="text-fog light:text-fog-light">No captains on this share yet.</p>
+                    ) : (
+                      <ol className="space-y-1">
+                        {leaderboard.monthBoard.map((row) => (
+                          <li
+                            key={`month-${row.captainId}`}
+                            className={`flex justify-between gap-3 ${
+                              row.captainId === profile.user_id ? 'font-semibold text-accent light:text-accent-light' : ''
+                            }`}
+                          >
+                            <span>
+                              {row.monthPlace}. {row.name}
+                              {row.captainId === profile.user_id ? ' (you)' : ''}
+                            </span>
+                            <span>{row.monthScore}</span>
+                          </li>
+                        ))}
+                      </ol>
+                    )}
+                  </div>
+                  <div className="space-y-2">
+                    <h4 className="font-medium">Season</h4>
+                    {leaderboard.seasonBoard.length === 0 ? (
+                      <p className="text-fog light:text-fog-light">No captains on this share yet.</p>
+                    ) : (
+                      <ol className="space-y-1">
+                        {leaderboard.seasonBoard.map((row) => (
+                          <li
+                            key={`season-${row.captainId}`}
+                            className={`flex justify-between gap-3 ${
+                              row.captainId === profile.user_id ? 'font-semibold text-accent light:text-accent-light' : ''
+                            }`}
+                          >
+                            <span>
+                              {row.seasonPlace}. {row.name}
+                              {row.captainId === profile.user_id ? ' (you)' : ''}
+                            </span>
+                            <span>{row.seasonTotal}</span>
+                          </li>
+                        ))}
+                      </ol>
+                    )}
+                  </div>
+                </div>
+                {leaderboard.lastClosedMonth && (
+                  <div className="space-y-1">
+                    <h4 className="font-medium">Captain of the Month ({leaderboard.lastClosedMonth})</h4>
+                    {leaderboard.lastCotm.length === 0 ? (
+                      <p className="text-fog light:text-fog-light">
+                        {leaderboard.lastClosedMonth < '2027-01'
+                          ? 'Practice month, no Captain of the Month bonus.'
+                          : 'No Captain of the Month awards for that close.'}
+                      </p>
+                    ) : (
+                      <ul className="space-y-1">
+                        {leaderboard.lastCotm.map((row, index) => (
+                          <li key={String(row.id ?? index)}>
+                            Place {String(row.place)} · {String(row.captain_name ?? row.captain_id)} · +
+                            {String(row.points)}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
                 )}
               </div>
             )}
@@ -820,6 +954,17 @@ function CaptainContent() {
                             {member.saturdays_attended === 1 ? '' : 's'} · Last seen{' '}
                             {member.last_seen ? formatDate(member.last_seen) : 'never'}
                           </p>
+                          {member.excused_until && (
+                            <p className="text-sm text-sky-300 light:text-sky-700">
+                              Excused until {formatDate(member.excused_until)} — Saturday misses are paused.
+                            </p>
+                          )}
+                          {member.status === 'pending_removal' && (
+                            <p className="text-sm text-red-300 light:text-red-700">
+                              Head Coach will decide on removal. Keep following up. If they are removed, take them
+                              off WhatsApp yourself.
+                            </p>
+                          )}
                           {member.programs.length > 0 && (
                             <ul className="text-sm text-fog light:text-fog-light">
                               {member.programs.map((p) => (
@@ -864,6 +1009,20 @@ function CaptainContent() {
                               className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-amber-500/40 text-amber-200 light:text-amber-800 text-xs font-barlow-condensed font-bold tracking-widest uppercase disabled:opacity-50"
                             >
                               Follow up{member.follow_up_count > 0 ? ` (${member.follow_up_count})` : ''}
+                            </button>
+                          )}
+                          {member.can_excuse && (
+                            <button
+                              type="button"
+                              disabled={memberActionId === member.id || excuseBusy}
+                              onClick={() => {
+                                setExcuseMember(member)
+                                setExcuseReason('')
+                                setExcuseError('')
+                              }}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-sky-500/40 text-sky-200 light:text-sky-800 text-xs font-barlow-condensed font-bold tracking-widest uppercase disabled:opacity-50"
+                            >
+                              Excuse
                             </button>
                           )}
                           {member.is_my_member && (
@@ -1068,6 +1227,65 @@ function CaptainContent() {
           onChanged={() => getAttendanceEvents().then(setAttendanceEvents).catch(() => undefined)}
         />
       )}
+      {excuseMember && (
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 p-4">
+          <div className={`${cardSurface} w-full max-w-md p-5 space-y-4`}>
+            <h3 className="font-barlow-condensed font-bold text-xl tracking-tight">
+              Excuse · {excuseMember.name}
+            </h3>
+            <p className="text-sm text-fog light:text-fog-light">
+              Pauses Saturday misses for up to 4 weeks. They stay on your team.
+            </p>
+            <textarea
+              value={excuseReason}
+              onChange={(e) => setExcuseReason(e.target.value)}
+              rows={3}
+              placeholder="Reason for the excuse"
+              className="w-full bg-smoke light:bg-smoke-light border border-white/10 light:border-black/10 px-3 py-2 text-sm text-chalk light:text-chalk-light"
+            />
+            {excuseError && <p className="text-xs text-red-300 light:text-red-700">{excuseError}</p>}
+            <div className="flex flex-wrap gap-2 justify-end">
+              <button
+                type="button"
+                disabled={excuseBusy}
+                onClick={() => setExcuseMember(null)}
+                className="px-4 py-2 border border-white/10 light:border-black/10 font-barlow-condensed font-bold text-sm tracking-widest uppercase disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={excuseBusy}
+                onClick={() => {
+                  void (async () => {
+                    if (!excuseReason.trim()) {
+                      setExcuseError('Give a short reason.')
+                      return
+                    }
+                    setExcuseBusy(true)
+                    setExcuseError('')
+                    try {
+                      await postTeamExcuse(excuseMember.id, { reason: excuseReason.trim() })
+                      setExcuseMember(null)
+                      await refreshTeamAndOverview()
+                    } catch (error) {
+                      const message =
+                        (error as { response?: { data?: { error?: string } } })?.response?.data?.error ||
+                        'Could not save the excuse.'
+                      setExcuseError(message)
+                    } finally {
+                      setExcuseBusy(false)
+                    }
+                  })()
+                }}
+                className="px-4 py-2 bg-cta text-cta-ink font-barlow-condensed font-bold text-sm tracking-widest uppercase disabled:opacity-50"
+              >
+                {excuseBusy ? 'Saving…' : 'Save excuse'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       {compose && (
         <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 p-4">
           <div className={`${cardSurface} w-full max-w-md p-5 space-y-4`}>
@@ -1118,6 +1336,7 @@ function ZoneOverviewCard({ overview, zoneName }: { overview: CaptainZoneOvervie
         <p className="text-xs text-fog light:text-fog-light">
           {overview.new_count} new · {overview.active_count} active · {overview.at_risk_count} at risk ·{' '}
           {overview.flagged_count} flagged
+          {overview.pending_removal_count ? ` · ${overview.pending_removal_count} pending removal` : ''}
         </p>
       </div>
       <div className="grid gap-6 md:grid-cols-[1fr_auto] items-end">

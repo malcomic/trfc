@@ -18,6 +18,24 @@ import {
   updateCaptainPointsSettings,
   type CaptainPointsSettings,
 } from '../utils/captainPoints.js'
+import {
+  CaptainLadderError,
+  approveRaise,
+  closeMonth,
+  draftMonth,
+  getMonthClose,
+  listDemotionReviews,
+  listPendingRaises,
+  markDemotionReviewed,
+  rejectRaise,
+} from '../utils/captainLadder.js'
+import {
+  MemberCareError,
+  approveRemoval,
+  listFlaggedMembersAdmin,
+  listPendingRemovals,
+  rejectRemoval,
+} from '../utils/memberCare.js'
 
 function parseSettingsPatch(body: unknown): Partial<CaptainPointsSettings> | string {
   if (!body || typeof body !== 'object') return 'Invalid body'
@@ -54,6 +72,17 @@ function parseSettingsPatch(body: unknown): Partial<CaptainPointsSettings> | str
     'ruleBreakPenalty',
     'seriousBreachPenalty',
     'monthlySafeLine',
+    'relegationScoreLine',
+    'newMemberDays',
+    'atRiskSaturdays',
+    'flaggedSaturdays',
+    'flagMinFollowUps',
+    'removalSaturdays',
+    'excuseMaxDays',
+    'flaggedReturnPoints',
+    'cotmFirstPoints',
+    'cotmSecondPoints',
+    'cotmThirdPoints',
   ]
   for (const key of intKeys) {
     if (src[key] === undefined) continue
@@ -65,6 +94,30 @@ function parseSettingsPatch(body: unknown): Partial<CaptainPointsSettings> | str
     const m = String(src.pointsStartMonth)
     if (!/^\d{4}-\d{2}$/.test(m)) return 'pointsStartMonth must be YYYY-MM'
     patch.pointsStartMonth = m
+  }
+  if (src.warningsStartMonth !== undefined) {
+    const m = String(src.warningsStartMonth)
+    if (!/^\d{4}-\d{2}$/.test(m)) return 'warningsStartMonth must be YYYY-MM'
+    patch.warningsStartMonth = m
+  }
+  if (src.cotmStartMonth !== undefined) {
+    const m = String(src.cotmStartMonth)
+    if (!/^\d{4}-\d{2}$/.test(m)) return 'cotmStartMonth must be YYYY-MM'
+    patch.cotmStartMonth = m
+  }
+  if (src.ladderSteps !== undefined) {
+    if (!Array.isArray(src.ladderSteps) || src.ladderSteps.length === 0) {
+      return 'ladderSteps must be a non-empty array'
+    }
+    const steps: Array<{ share: number; points: number }> = []
+    for (const item of src.ladderSteps) {
+      const share = Number((item as { share?: unknown }).share)
+      const points = Number((item as { points?: unknown }).points)
+      if (!Number.isFinite(share) || share <= 0 || share > 1) return 'Each ladder share must be between 0 and 1'
+      if (!Number.isInteger(points) || points < 0) return 'Each ladder points value must be a non-negative integer'
+      steps.push({ share, points })
+    }
+    patch.ladderSteps = steps
   }
   return patch
 }
@@ -290,5 +343,156 @@ export async function recordRuleBreakHandler(req: Request, res: Response) {
     }
     console.error(error)
     res.status(500).json({ error: 'Failed to record rule break' })
+  }
+}
+
+function monthParam(req: Request): string {
+  return typeof req.query.month === 'string'
+    ? req.query.month
+    : typeof req.body?.month === 'string'
+      ? req.body.month
+      : ''
+}
+
+export async function getCaptainLeaderboardHandler(req: Request, res: Response) {
+  try {
+    const month = monthParam(req)
+    const target = /^\d{4}-\d{2}$/.test(month) ? month : undefined
+    const { loadLeaderboard } = await import('../utils/captainLeaderboard.js')
+    const { nairobiMonthKey } = await import('../utils/captainPoints.js')
+    res.json(await loadLeaderboard(target ?? nairobiMonthKey()))
+  } catch (error) {
+    console.error(error)
+    res.status(500).json({ error: 'Failed to load captain leaderboard' })
+  }
+}
+
+export async function getMonthCloseHandler(req: Request, res: Response) {
+  try {
+    const month = monthParam(req)
+    if (!/^\d{4}-\d{2}$/.test(month)) return res.status(400).json({ error: 'month must be YYYY-MM' })
+    res.json(await getMonthClose(month))
+  } catch (error) {
+    console.error(error)
+    res.status(500).json({ error: 'Failed to load month close' })
+  }
+}
+
+export async function draftMonthHandler(req: Request, res: Response) {
+  try {
+    const month = monthParam(req)
+    res.json(await draftMonth(month))
+  } catch (error) {
+    if (error instanceof CaptainLadderError) {
+      return res.status(error.status).json({ error: error.message })
+    }
+    console.error(error)
+    res.status(500).json({ error: 'Failed to draft month' })
+  }
+}
+
+export async function closeMonthHandler(req: Request, res: Response) {
+  try {
+    const month = monthParam(req)
+    res.json(await closeMonth(month, req.user!.id))
+  } catch (error) {
+    if (error instanceof CaptainLadderError) {
+      return res.status(error.status).json({ error: error.message })
+    }
+    console.error(error)
+    res.status(500).json({ error: 'Failed to close month' })
+  }
+}
+
+export async function listPendingRaisesHandler(_req: Request, res: Response) {
+  try {
+    res.json(await listPendingRaises())
+  } catch (error) {
+    console.error(error)
+    res.status(500).json({ error: 'Failed to list raises' })
+  }
+}
+
+export async function approveRaiseHandler(req: Request, res: Response) {
+  try {
+    res.json(await approveRaise(req.params.id, req.user!.id))
+  } catch (error) {
+    if (error instanceof CaptainLadderError) {
+      return res.status(error.status).json({ error: error.message })
+    }
+    console.error(error)
+    res.status(500).json({ error: 'Failed to approve raise' })
+  }
+}
+
+export async function rejectRaiseHandler(req: Request, res: Response) {
+  try {
+    res.json(await rejectRaise(req.params.id, req.user!.id))
+  } catch (error) {
+    if (error instanceof CaptainLadderError) {
+      return res.status(error.status).json({ error: error.message })
+    }
+    console.error(error)
+    res.status(500).json({ error: 'Failed to reject raise' })
+  }
+}
+
+export async function listDemotionReviewsHandler(_req: Request, res: Response) {
+  try {
+    res.json(await listDemotionReviews())
+  } catch (error) {
+    console.error(error)
+    res.status(500).json({ error: 'Failed to list demotion reviews' })
+  }
+}
+
+export async function markDemotionReviewedHandler(req: Request, res: Response) {
+  try {
+    const captainId = typeof req.body?.captainId === 'string' ? req.body.captainId : ''
+    const month = typeof req.body?.month === 'string' ? req.body.month : ''
+    if (!captainId || !month) return res.status(400).json({ error: 'captainId and month are required' })
+    res.json(await markDemotionReviewed(captainId, month))
+  } catch (error) {
+    if (error instanceof CaptainLadderError) {
+      return res.status(error.status).json({ error: error.message })
+    }
+    console.error(error)
+    res.status(500).json({ error: 'Failed to mark demotion reviewed' })
+  }
+}
+
+export async function listFlaggedMembersHandler(_req: Request, res: Response) {
+  try {
+    const [members, pending] = await Promise.all([listFlaggedMembersAdmin(), listPendingRemovals()])
+    res.json({ members, pending })
+  } catch (error) {
+    console.error(error)
+    res.status(500).json({ error: 'Failed to load flagged members' })
+  }
+}
+
+export async function approveRemovalHandler(req: Request, res: Response) {
+  try {
+    const note = typeof req.body?.note === 'string' ? req.body.note : undefined
+    res.json(await approveRemoval(String(req.params.id), req.user!.id, note))
+  } catch (error) {
+    if (error instanceof MemberCareError) {
+      return res.status(error.status).json({ error: error.message })
+    }
+    console.error(error)
+    res.status(500).json({ error: 'Failed to approve removal' })
+  }
+}
+
+export async function rejectRemovalHandler(req: Request, res: Response) {
+  try {
+    const note = typeof req.body?.note === 'string' ? req.body.note : undefined
+    res.json(await rejectRemoval(String(req.params.id), req.user!.id, note))
+  } catch (error) {
+    if (error instanceof MemberCareError) {
+      return res.status(error.status).json({ error: error.message })
+    }
+    console.error(error)
+    res.status(500).json({ error: 'Failed to reject removal' })
   }
 }

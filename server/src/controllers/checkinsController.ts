@@ -30,6 +30,7 @@ const STATUS_HTTP: Record<string, number> = {
   outside_window: 403,
   self_scan: 403,
   season_frozen: 403,
+  removed: 403,
 }
 
 export async function getCheckinEvents(req: Request, res: Response) {

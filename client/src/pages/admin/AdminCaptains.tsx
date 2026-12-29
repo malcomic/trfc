@@ -335,7 +335,7 @@ function CaptainsView({
         <table className="w-full min-w-[800px]">
           <thead className="bg-gray-100 dark:bg-gray-700 border-b border-gray-200 dark:border-gray-600">
             <tr>
-              {['#', 'Captain', 'Zone', 'Team members', 'Payout phone', 'Status', 'Actions'].map((h) => (
+              {['#', 'Captain', 'Zone', 'Share', 'Team members', 'Payout phone', 'Status', 'Actions'].map((h) => (
                 <th key={h} className={thClass}>
                   {h}
                 </th>
@@ -358,6 +358,7 @@ function CaptainsView({
                   </div>
                 </td>
                 <td className={tdClass}><RegionBadge name={c.region_name} code={c.region_code} /></td>
+                <td className={tdClass}>{((c.commission_rate ?? 0.1) * 100).toFixed(1)}%</td>
                 <td className={tdClass}>{c.team_members}</td>
                 <td className={tdClass}>{c.payout_phone || c.phone}</td>
                 <td className={tdClass}><CaptainStatusBadge status={c.status} /></td>
@@ -379,6 +380,7 @@ function CaptainsView({
             <CaptainStatusBadge status={c.status} />
           </div>
           <AdminMobileCardRow label="Zone" value={<RegionBadge name={c.region_name} code={c.region_code} />} />
+          <AdminMobileCardRow label="Share" value={`${((c.commission_rate ?? 0.1) * 100).toFixed(1)}%`} />
           <AdminMobileCardRow label="Team members" value={c.team_members} />
           <AdminMobileCardRow label="Payout phone" value={c.payout_phone || c.phone} />
         </AdminMobileCard>

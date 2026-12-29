@@ -77,31 +77,34 @@ beforeEach(() => vi.clearAllMocks())
 
 describe('ZONE_ACTIVITY_CTES status rules', () => {
   it(`marks members new for ${NEW_MEMBER_DAYS} days, and new wins over at_risk/flagged`, () => {
-    expect(ZONE_ACTIVITY_CTES).toContain(`make_interval(days => ${NEW_MEMBER_DAYS})`)
-    expect(ZONE_ACTIVITY_CTES).toMatch(/WHEN ma\.signed_up_at >= NOW\(\) - make_interval\(days => 28\) THEN 'new'/)
-    expect(ZONE_ACTIVITY_CTES).toMatch(
-      new RegExp(`WHEN ma\\.missed_saturdays >= ${FLAGGED_AFTER_SATURDAYS}`)
-    )
-    expect(ZONE_ACTIVITY_CTES).toContain(`ma.follow_up_count >= ${FLAG_MIN_FOLLOW_UPS}`)
-    expect(ZONE_ACTIVITY_CTES).toMatch(
-      new RegExp(`WHEN ma\\.missed_saturdays >= ${AT_RISK_AFTER_SATURDAYS} THEN 'at_risk'`)
-    )
-    const caseBlock = ZONE_ACTIVITY_CTES.slice(ZONE_ACTIVITY_CTES.indexOf('CASE'))
+    expect(ZONE_ACTIVITY_CTES).toContain(`COALESCE((SELECT new_member_days FROM care), ${NEW_MEMBER_DAYS})`)
+    expect(ZONE_ACTIVITY_CTES).toMatch(/THEN 'new'/)
+    expect(ZONE_ACTIVITY_CTES).toContain(`COALESCE((SELECT flagged_saturdays FROM care), ${FLAGGED_AFTER_SATURDAYS})`)
+    expect(ZONE_ACTIVITY_CTES).toContain(`COALESCE((SELECT flag_min_follow_ups FROM care), ${FLAG_MIN_FOLLOW_UPS})`)
+    expect(ZONE_ACTIVITY_CTES).toContain(`COALESCE((SELECT at_risk_saturdays FROM care), ${AT_RISK_AFTER_SATURDAYS})`)
+    const caseBlock = ZONE_ACTIVITY_CTES.slice(ZONE_ACTIVITY_CTES.indexOf('member_status AS'))
     expect(caseBlock.indexOf("'new'")).toBeLessThan(caseBlock.indexOf("'flagged'"))
     expect(caseBlock.indexOf("'flagged'")).toBeLessThan(caseBlock.indexOf("'at_risk'"))
+    expect(caseBlock.indexOf("'removed'")).toBeLessThan(caseBlock.indexOf("'new'"))
+    expect(caseBlock).toContain('WHEN ma.is_paid THEN \'active\'')
   })
 
   it('counts missed Saturdays from the later of last_seen and sign-up, and ignores cancelled events', () => {
     expect(ZONE_ACTIVITY_CTES).toContain('GREATEST(att.last_seen, zm.signed_up_at::date)')
     expect(ZONE_ACTIVITY_CTES).toContain('e.cancelled_at IS NULL')
-    expect(ZONE_ACTIVITY_CTES).toContain('EXTRACT(DOW FROM e.event_date) = 6')
+    expect(ZONE_ACTIVITY_CTES).toContain('EXTRACT(DOW FROM day) = 6')
+    expect(ZONE_ACTIVITY_CTES).toContain('FROM any_attendance GROUP BY user_id')
+    expect(ZONE_ACTIVITY_CTES).toContain('captain_member_excuses')
+    expect(ZONE_ACTIVITY_CTES).toContain("mb.status = 'paid' AND mb.ends_at > NOW()")
   })
 
-  it('accepts only new, active, at_risk and flagged as member statuses', () => {
+  it('accepts new, active, at_risk, flagged, pending_removal and removed as member statuses', () => {
     expect(isMemberStatus('new')).toBe(true)
     expect(isMemberStatus('active')).toBe(true)
     expect(isMemberStatus('at_risk')).toBe(true)
     expect(isMemberStatus('flagged')).toBe(true)
+    expect(isMemberStatus('pending_removal')).toBe(true)
+    expect(isMemberStatus('removed')).toBe(true)
     expect(isMemberStatus('missing')).toBe(false)
     expect(isMemberStatus('inactive')).toBe(false)
     expect(isMemberStatus(null)).toBe(false)
@@ -112,7 +115,7 @@ describe('loadZoneTeam', () => {
   it('asks only for Couch to 5K and never selects a phone without a share', async () => {
     routeQueries(() => ({ rows: [] }))
     await loadZoneTeam(CAPTAIN_ID)
-    const [sql, params] = callMatching('FROM member_status m')!
+    const [sql, params] = callMatching('pe.program = $2')!
     expect(params).toEqual([CAPTAIN_ID, FREE_PROGRAM_ID])
     expect(FREE_PROGRAM_ID).toBe('foundations')
     expect(String(sql)).toContain('pe.program = $2')
@@ -123,7 +126,7 @@ describe('loadZoneTeam', () => {
   it('applies name search and status filters', async () => {
     routeQueries(() => ({ rows: [{ id: MEMBER_ID, name: 'Jane', status: 'at_risk' }] }))
     const rows = await loadZoneTeam(CAPTAIN_ID, { q: 'Jane_50%', status: 'at_risk' })
-    const [sql, params] = callMatching('FROM member_status m')!
+    const [sql, params] = callMatching('pe.program = $2')!
     expect(params).toEqual([CAPTAIN_ID, FREE_PROGRAM_ID, '%Jane\\_50\\%%', 'at_risk'])
     expect(String(sql)).toContain('m.name ILIKE')
     expect(String(sql)).toContain('m.status =')
@@ -244,7 +247,7 @@ describe('getMyTeam endpoint', () => {
     routeQueries(() => ({ rows: [] }))
     const res = makeRes()
     await getMyTeam({ user: { id: CAPTAIN_ID }, query: { q: 'Tom', status: 'new' } } as any, res)
-    const [sql, params] = callMatching('FROM member_status m')!
+    const [sql, params] = callMatching('pe.program = $2')!
     expect(params).toEqual([CAPTAIN_ID, FREE_PROGRAM_ID, '%Tom%', 'new'])
     expect(String(sql)).toContain('pe.program = $2')
     expect(res.json).toHaveBeenCalledWith([])

@@ -29,6 +29,8 @@ export type CaptainPointsKind =
   | 'report_late'
   | 'rule_break'
   | 'serious_breach'
+  | 'flagged_return'
+  | 'cotm_bonus'
 
 export interface CaptainPointsSettings {
   leadSaturdayPoints: number
@@ -62,8 +64,33 @@ export interface CaptainPointsSettings {
   seriousBreachPenalty: number
   monthlySafeLine: number
   pointsStartMonth: string
+  relegationScoreLine: number
+  warningsStartMonth: string
+  ladderSteps: Array<{ share: number; points: number }>
+  newMemberDays: number
+  atRiskSaturdays: number
+  flaggedSaturdays: number
+  flagMinFollowUps: number
+  removalSaturdays: number
+  excuseMaxDays: number
+  flaggedReturnPoints: number
+  cotmFirstPoints: number
+  cotmSecondPoints: number
+  cotmThirdPoints: number
+  cotmStartMonth: string
   updatedAt: Date | null
 }
+
+export const DEFAULT_LADDER_STEPS: Array<{ share: number; points: number }> = [
+  { share: 0.125, points: 250 },
+  { share: 0.15, points: 700 },
+  { share: 0.175, points: 2000 },
+  { share: 0.2, points: 4000 },
+  { share: 0.225, points: 5550 },
+  { share: 0.25, points: 7200 },
+  { share: 0.275, points: 8900 },
+  { share: 0.3, points: 10700 },
+]
 
 export const DEFAULT_CAPTAIN_POINTS_SETTINGS: CaptainPointsSettings = {
   leadSaturdayPoints: 10,
@@ -97,14 +124,48 @@ export const DEFAULT_CAPTAIN_POINTS_SETTINGS: CaptainPointsSettings = {
   seriousBreachPenalty: 150,
   monthlySafeLine: 100,
   pointsStartMonth: '2026-12',
+  relegationScoreLine: 60,
+  warningsStartMonth: '2027-01',
+  ladderSteps: DEFAULT_LADDER_STEPS.map((s) => ({ ...s })),
+  newMemberDays: 28,
+  atRiskSaturdays: 4,
+  flaggedSaturdays: 6,
+  flagMinFollowUps: 2,
+  removalSaturdays: 2,
+  excuseMaxDays: 28,
+  flaggedReturnPoints: 20,
+  cotmFirstPoints: 80,
+  cotmSecondPoints: 50,
+  cotmThirdPoints: 30,
+  cotmStartMonth: '2027-01',
   updatedAt: null,
 }
 
 const CACHE_TTL_MS = 60_000
 let cached: { value: CaptainPointsSettings; expiresAt: number } | null = null
 
+function parseLadderSteps(raw: unknown): Array<{ share: number; points: number }> {
+  const fallback = DEFAULT_LADDER_STEPS.map((s) => ({ ...s }))
+  let value = raw
+  if (typeof raw === 'string') {
+    try {
+      value = JSON.parse(raw)
+    } catch {
+      return fallback
+    }
+  }
+  if (!Array.isArray(value) || value.length === 0) return fallback
+  const steps = value
+    .map((item) => ({
+      share: Number((item as { share?: unknown }).share),
+      points: Number((item as { points?: unknown }).points),
+    }))
+    .filter((item) => Number.isFinite(item.share) && Number.isFinite(item.points))
+  return steps.length ? steps : fallback
+}
+
 function settingsFromRow(row: Record<string, unknown> | undefined): CaptainPointsSettings {
-  if (!row) return { ...DEFAULT_CAPTAIN_POINTS_SETTINGS }
+  if (!row) return { ...DEFAULT_CAPTAIN_POINTS_SETTINGS, ladderSteps: DEFAULT_LADDER_STEPS.map((s) => ({ ...s })) }
   return {
     leadSaturdayPoints: Number(row.lead_saturday_points),
     leadMidweekPoints: Number(row.lead_midweek_points),
@@ -135,8 +196,22 @@ function settingsFromRow(row: Record<string, unknown> | undefined): CaptainPoint
     reportLatePenalty: Number(row.report_late_penalty),
     ruleBreakPenalty: Number(row.rule_break_penalty),
     seriousBreachPenalty: Number(row.serious_breach_penalty),
-    monthlySafeLine: Number(row.monthly_safe_line),
+    monthlySafeLine: Number(row.monthly_safe_line ?? 100),
     pointsStartMonth: String(row.points_start_month || '2026-12'),
+    relegationScoreLine: Number(row.relegation_score_line ?? 60),
+    warningsStartMonth: String(row.warnings_start_month || '2027-01'),
+    ladderSteps: parseLadderSteps(row.ladder_steps),
+    newMemberDays: Number(row.new_member_days ?? 28),
+    atRiskSaturdays: Number(row.at_risk_saturdays ?? 4),
+    flaggedSaturdays: Number(row.flagged_saturdays ?? 6),
+    flagMinFollowUps: Number(row.flag_min_follow_ups ?? 2),
+    removalSaturdays: Number(row.removal_saturdays ?? 2),
+    excuseMaxDays: Number(row.excuse_max_days ?? 28),
+    flaggedReturnPoints: Number(row.flagged_return_points ?? 20),
+    cotmFirstPoints: Number(row.cotm_first_points ?? 80),
+    cotmSecondPoints: Number(row.cotm_second_points ?? 50),
+    cotmThirdPoints: Number(row.cotm_third_points ?? 30),
+    cotmStartMonth: String(row.cotm_start_month || '2027-01'),
     updatedAt: row.updated_at ? new Date(String(row.updated_at)) : null,
   }
 }
@@ -442,6 +517,20 @@ const SETTINGS_COLUMN_MAP: Record<keyof Omit<CaptainPointsSettings, 'updatedAt'>
   seriousBreachPenalty: 'serious_breach_penalty',
   monthlySafeLine: 'monthly_safe_line',
   pointsStartMonth: 'points_start_month',
+  relegationScoreLine: 'relegation_score_line',
+  warningsStartMonth: 'warnings_start_month',
+  ladderSteps: 'ladder_steps',
+  newMemberDays: 'new_member_days',
+  atRiskSaturdays: 'at_risk_saturdays',
+  flaggedSaturdays: 'flagged_saturdays',
+  flagMinFollowUps: 'flag_min_follow_ups',
+  removalSaturdays: 'removal_saturdays',
+  excuseMaxDays: 'excuse_max_days',
+  flaggedReturnPoints: 'flagged_return_points',
+  cotmFirstPoints: 'cotm_first_points',
+  cotmSecondPoints: 'cotm_second_points',
+  cotmThirdPoints: 'cotm_third_points',
+  cotmStartMonth: 'cotm_start_month',
 }
 
 export async function updateCaptainPointsSettings(
@@ -455,8 +544,8 @@ export async function updateCaptainPointsSettings(
     string,
   ][]) {
     if (patch[key] === undefined) continue
-    params.push(patch[key])
-    sets.push(`${column} = $${params.length}`)
+    params.push(key === 'ladderSteps' ? JSON.stringify(patch[key]) : patch[key])
+    sets.push(key === 'ladderSteps' ? `${column} = $${params.length}::jsonb` : `${column} = $${params.length}`)
   }
   if (sets.length === 0) return getCaptainPointsSettings({ fresh: true })
   params.push(updatedBy)

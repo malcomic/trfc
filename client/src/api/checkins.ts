@@ -21,6 +21,7 @@ export type MemberCheckinStatus =
   | 'outside_window'
   | 'self_scan'
   | 'season_frozen'
+  | 'removed'
 
 export interface MemberCheckinResult {
   kind: 'member'
@@ -86,4 +87,5 @@ export const MEMBER_STATUS_LABELS: Record<MemberCheckinStatus, string> = {
   outside_window: 'Outside scan window',
   self_scan: 'Cannot scan yourself',
   season_frozen: 'Season is frozen',
+  removed: 'Removed until membership is paid',
 }

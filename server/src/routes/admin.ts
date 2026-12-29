@@ -312,5 +312,17 @@ router.post(
 router.post('/captain-points/reports', captainPoints.decideReportHandler)
 router.post('/captain-points/whatsapp-sizes', captainPoints.enterWhatsappSizeHandler)
 router.post('/captain-points/rule-breaks', captainPoints.recordRuleBreakHandler)
+router.get('/captain-points/leaderboard', captainPoints.getCaptainLeaderboardHandler)
+router.get('/captain-points/month', captainPoints.getMonthCloseHandler)
+router.post('/captain-points/month/draft', captainPoints.draftMonthHandler)
+router.post('/captain-points/month/close', captainPoints.closeMonthHandler)
+router.get('/captain-points/raises', captainPoints.listPendingRaisesHandler)
+router.post('/captain-points/raises/:id/approve', captainPoints.approveRaiseHandler)
+router.post('/captain-points/raises/:id/reject', captainPoints.rejectRaiseHandler)
+router.get('/captain-points/demotions', captainPoints.listDemotionReviewsHandler)
+router.post('/captain-points/demotions/reviewed', captainPoints.markDemotionReviewedHandler)
+router.get('/captain-points/flagged', captainPoints.listFlaggedMembersHandler)
+router.post('/captain-points/removals/:id/approve', captainPoints.approveRemovalHandler)
+router.post('/captain-points/removals/:id/reject', captainPoints.rejectRemovalHandler)
 
 export default router

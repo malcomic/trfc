@@ -141,7 +141,7 @@ export async function logFollowUp(captainId: string, memberId: string, body: unk
   if (!care) {
     throw new CaptainMemberActionError('That member is not registered under you', 403)
   }
-  if (care.status !== 'at_risk' && care.status !== 'flagged') {
+  if (care.status !== 'at_risk' && care.status !== 'flagged' && care.status !== 'pending_removal') {
     throw new CaptainMemberActionError('Follow-up is only for members who are at risk or flagged', 400)
   }
 

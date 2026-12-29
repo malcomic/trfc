@@ -154,6 +154,12 @@ export async function markPresent(ticketId: string, actor: Actor, now = new Date
     throw new AttendanceError('You can only update scan lists for events in your zone', 403)
   }
   if (ticket.payment_status !== 'paid') throw new AttendanceError('Only paid tickets can be marked present')
+  if (ticket.user_id) {
+    const { isCommunityRemoved } = await import('./memberCare.js')
+    if (await isCommunityRemoved(ticket.user_id)) {
+      throw new AttendanceError('This member was removed from the community until they buy membership', 403)
+    }
+  }
   if (ticket.attendance_status === 'attended') return { voided: 0 }
   const deadline = new Date(ticket.starts_at).getTime() + rules.markPresentHours * HOUR_MS
   if (now.getTime() > deadline) {
@@ -180,6 +186,12 @@ export async function markPresent(ticketId: string, actor: Actor, now = new Date
   }
   const ownerId: string | undefined = credit.rows[0]?.user_id
   const voided = ownerId ? await withWallet(ownerId, apply) : await apply(poolDb)
+  if (ticket.user_id) {
+    const { clearCareOnScan } = await import('./memberCare.js')
+    await clearCareOnScan(ticket.user_id).catch((err: Error) =>
+      console.error('Member care reset failed:', err?.message || err)
+    )
+  }
   return { voided }
 }
 

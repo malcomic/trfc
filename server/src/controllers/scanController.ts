@@ -375,6 +375,16 @@ export async function admitScan(req: Request, res: Response) {
       if (status === 'already_checked_in') {
         return res.status(409).json(ticketResponse(existing, 'already_checked_in'))
       }
+      if (existing.user_id) {
+        const { isCommunityRemoved } = await import('../utils/memberCare.js')
+        if (await isCommunityRemoved(existing.user_id)) {
+          return res.status(403).json({
+            kind: 'ticket',
+            status: 'removed',
+            error: 'This member was removed from the community until they buy membership',
+          })
+        }
+      }
 
       const result = await query(
         `UPDATE tickets
@@ -394,6 +404,12 @@ export async function admitScan(req: Request, res: Response) {
       }
 
       const updated = await findTicketById(id)
+      if (updated?.user_id) {
+        const { clearCareOnScan } = await import('../utils/memberCare.js')
+        await clearCareOnScan(updated.user_id).catch((err: Error) =>
+          console.error('Member care reset failed:', err?.message || err)
+        )
+      }
       return res.json(ticketResponse(updated, 'already_checked_in'))
     }
 

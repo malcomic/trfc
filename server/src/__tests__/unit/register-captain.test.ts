@@ -290,11 +290,15 @@ describe('getMyTeam', () => {
       { id: 'a', name: 'Jane Wanjiku', zone: 'Thika', saturdays_attended: 3, status: 'active', programs: [], whatsapp: null },
       { id: 'b', name: 'Tom', zone: 'Thika', saturdays_attended: 1, status: 'new', programs: [], whatsapp: '254712345678' },
     ]
-    vi.mocked(query).mockResolvedValueOnce({ rows } as any)
+    vi.mocked(query).mockImplementation((async (sql: string) => {
+      if (String(sql).includes('pe.program = $2')) return { rows }
+      return { rows: [] }
+    }) as any)
     const res = makeRes()
     await getMyTeam({ user: { id: CAPTAIN_ID }, query: {} } as any, res)
 
-    const [sql, params] = vi.mocked(query).mock.calls[0]
+    const teamCall = vi.mocked(query).mock.calls.find(([sql]) => String(sql).includes('pe.program = $2'))!
+    const [sql, params] = teamCall
     expect(String(sql)).toContain('captain_whatsapp_shares s ON s.member_id = m.id AND s.captain_id = $1')
     expect(String(sql)).toContain('CASE WHEN s.enabled THEN')
     expect(String(sql)).toContain('pe.program = $2')

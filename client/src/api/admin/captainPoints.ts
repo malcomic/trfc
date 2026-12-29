@@ -32,6 +32,20 @@ export type CaptainPointsSettings = {
   seriousBreachPenalty: number
   monthlySafeLine: number
   pointsStartMonth: string
+  relegationScoreLine: number
+  warningsStartMonth: string
+  ladderSteps: Array<{ share: number; points: number }>
+  newMemberDays: number
+  atRiskSaturdays: number
+  flaggedSaturdays: number
+  flagMinFollowUps: number
+  removalSaturdays: number
+  excuseMaxDays: number
+  flaggedReturnPoints: number
+  cotmFirstPoints: number
+  cotmSecondPoints: number
+  cotmThirdPoints: number
+  cotmStartMonth: string
   updatedAt: string | null
 }
 
@@ -145,5 +159,79 @@ export const recordCaptainRuleBreak = async (body: {
   reason: string
 }) => {
   const { data } = await api.post('/admin/captain-points/rule-breaks', body)
+  return data
+}
+
+export const getCaptainMonthClose = async (month: string) => {
+  const { data } = await api.get('/admin/captain-points/month', { params: { month } })
+  return data as {
+    close: { month: string; status: string; drafted_at: string; closed_at: string | null } | null
+    results: Array<Record<string, unknown>>
+    awards?: Array<Record<string, unknown>>
+    practice?: boolean
+  }
+}
+
+export const getCaptainLeaderboard = async (month?: string) => {
+  const { data } = await api.get('/admin/captain-points/leaderboard', { params: month ? { month } : undefined })
+  return data as {
+    month: string
+    closed: boolean
+    practice: boolean
+    rows: Array<Record<string, unknown>>
+    awards: Array<Record<string, unknown>>
+  }
+}
+
+export const draftCaptainMonth = async (month: string) => {
+  const { data } = await api.post('/admin/captain-points/month/draft', { month })
+  return data
+}
+
+export const closeCaptainMonth = async (month: string) => {
+  const { data } = await api.post('/admin/captain-points/month/close', { month })
+  return data
+}
+
+export const listPendingCaptainRaises = async () => {
+  const { data } = await api.get('/admin/captain-points/raises')
+  return data as Array<Record<string, unknown>>
+}
+
+export const approveCaptainRaise = async (id: string) => {
+  const { data } = await api.post(`/admin/captain-points/raises/${id}/approve`)
+  return data
+}
+
+export const rejectCaptainRaise = async (id: string) => {
+  const { data } = await api.post(`/admin/captain-points/raises/${id}/reject`)
+  return data
+}
+
+export const listCaptainDemotions = async () => {
+  const { data } = await api.get('/admin/captain-points/demotions')
+  return data as Array<Record<string, unknown>>
+}
+
+export const listFlaggedMembers = async () => {
+  const { data } = await api.get('/admin/captain-points/flagged')
+  return data as {
+    members: Array<Record<string, unknown>>
+    pending: Array<Record<string, unknown>>
+  }
+}
+
+export const approveMemberRemoval = async (id: string, note?: string) => {
+  const { data } = await api.post(`/admin/captain-points/removals/${id}/approve`, { note })
+  return data
+}
+
+export const rejectMemberRemoval = async (id: string, note?: string) => {
+  const { data } = await api.post(`/admin/captain-points/removals/${id}/reject`, { note })
+  return data
+}
+
+export const markCaptainDemotionReviewed = async (body: { captainId: string; month: string }) => {
+  const { data } = await api.post('/admin/captain-points/demotions/reviewed', body)
   return data
 }

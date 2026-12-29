@@ -38,6 +38,17 @@ const SETTING_FIELDS: Array<[keyof CaptainPointsSettings, string]> = [
   ['ruleBreakPenalty', 'Rule break'],
   ['seriousBreachPenalty', 'Serious breach'],
   ['monthlySafeLine', 'Monthly safe line'],
+  ['relegationScoreLine', 'Relegation score line'],
+  ['newMemberDays', 'New member days'],
+  ['atRiskSaturdays', 'At risk after Saturdays'],
+  ['flaggedSaturdays', 'Flagged after Saturdays'],
+  ['flagMinFollowUps', 'Follow-ups needed to flag'],
+  ['removalSaturdays', 'Saturdays after flag before removal'],
+  ['excuseMaxDays', 'Excuse max days'],
+  ['flaggedReturnPoints', 'Flagged return points'],
+  ['cotmFirstPoints', 'Captain of the Month first'],
+  ['cotmSecondPoints', 'Captain of the Month second'],
+  ['cotmThirdPoints', 'Captain of the Month third'],
 ]
 
 export default function AdminCaptainPoints() {
@@ -94,6 +105,60 @@ export default function AdminCaptainPoints() {
               placeholder="YYYY-MM"
             />
           </label>
+          <label className="text-sm">
+            <span className="text-gray-500">Warnings start month</span>
+            <input
+              type="text"
+              className="mt-1 w-full rounded border px-3 py-2 dark:bg-gray-900"
+              value={settings.warningsStartMonth ?? '2027-01'}
+              onChange={(e) => setSettings({ ...settings, warningsStartMonth: e.target.value })}
+              placeholder="YYYY-MM"
+            />
+          </label>
+          <label className="text-sm">
+            <span className="text-gray-500">CotM start month</span>
+            <input
+              type="text"
+              className="mt-1 w-full rounded border px-3 py-2 dark:bg-gray-900"
+              value={settings.cotmStartMonth ?? '2027-01'}
+              onChange={(e) => setSettings({ ...settings, cotmStartMonth: e.target.value })}
+              placeholder="YYYY-MM"
+            />
+          </label>
+        </div>
+        <div className="space-y-2">
+          <h3 className="text-sm font-medium">Raise ladder steps</h3>
+          {(settings.ladderSteps ?? []).map((step, index) => (
+            <div key={index} className="grid grid-cols-2 gap-3">
+              <label className="text-sm">
+                <span className="text-gray-500">Share (0-1)</span>
+                <input
+                  type="number"
+                  step="0.001"
+                  className="mt-1 w-full rounded border px-3 py-2 dark:bg-gray-900"
+                  value={step.share}
+                  onChange={(e) => {
+                    const ladderSteps = [...(settings.ladderSteps ?? [])]
+                    ladderSteps[index] = { ...step, share: Number(e.target.value) }
+                    setSettings({ ...settings, ladderSteps })
+                  }}
+                />
+              </label>
+              <label className="text-sm">
+                <span className="text-gray-500">Points needed</span>
+                <input
+                  type="number"
+                  className="mt-1 w-full rounded border px-3 py-2 dark:bg-gray-900"
+                  value={step.points}
+                  onChange={(e) => {
+                    const ladderSteps = [...(settings.ladderSteps ?? [])]
+                    ladderSteps[index] = { ...step, points: Number(e.target.value) }
+                    setSettings({ ...settings, ladderSteps })
+                  }}
+                />
+              </label>
+            </div>
+          ))}
         </div>
         <button
           type="button"

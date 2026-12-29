@@ -4,7 +4,7 @@ import { toKenyanMsisdn } from './phone.js'
 /**
  * Shop purchases earn commission for the buyer's chosen captain alone; it is never shared with the zone.
  * Tickets earn no referral commission; zones are paid for tickets through the event profit share.
- * Paid programs and memberships use a fixed 10% rate, still paid to the chosen captain.
+ * Shop uses the captain's personal ladder rate. Paid programs and memberships stay at a fixed 10%.
  */
 export type CommissionSourceType = 'order' | 'medal' | 'equipment_hire' | 'program' | 'membership'
 export type CommissionMatchMethod = 'account' | 'email' | 'phone'
@@ -167,7 +167,7 @@ export async function recordCaptainCommission(
       ? 'TRUE'
       : `${source.timingExpr} >= COALESCE(u.captain_chosen_at, '-infinity'::timestamptz)`
 
-    const rateExpr = source.fixedRate != null ? '$6::numeric' : 'r.commission_rate'
+    const rateExpr = source.fixedRate != null ? '$6::numeric' : 'c.commission_rate'
     const params: unknown[] =
       source.fixedRate != null
         ? [customer.userId, sourceType, customer.method, baseAmount, sourceId, source.fixedRate]

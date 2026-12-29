@@ -112,7 +112,10 @@ function stubMessagingAndMember(opts?: {
       followUps += 1
       return { rows: [{ id: `action-follow-up-${followUps}` }], rowCount: 1 }
     }
-    if (sql.includes('FROM captain_points_settings') || sql.includes('INSERT INTO captain_points_ledger')) {
+    if (
+      (sql.includes('FROM captain_points_settings') && !sql.includes('member_status')) ||
+      sql.includes('INSERT INTO captain_points_ledger')
+    ) {
       return { rows: [] }
     }
     if (sql.includes('SUM(points)') && sql.includes('captain_points_ledger')) {

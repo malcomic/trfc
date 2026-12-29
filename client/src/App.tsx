@@ -84,6 +84,9 @@ import AdminScan from './pages/admin/AdminScan'
 import AdminCaptains from './pages/admin/AdminCaptains'
 import AdminCaptainPoints from './pages/admin/AdminCaptainPoints'
 import AdminCaptainDuties from './pages/admin/AdminCaptainDuties'
+import AdminCaptainMonthClose from './pages/admin/AdminCaptainMonthClose'
+import AdminCaptainFlagged from './pages/admin/AdminCaptainFlagged'
+import AdminCaptainLeaderboard from './pages/admin/AdminCaptainLeaderboard'
 import AdminRegions from './pages/admin/AdminRegions'
 import AdminAnnouncements from './pages/admin/AdminAnnouncements'
 import AdminPrograms from './pages/admin/AdminPrograms'
@@ -253,6 +256,9 @@ const router = createBrowserRouter(
           <Route path="captains/regions" element={<AdminRegions />} />
           <Route path="captains/points" element={<AdminCaptainPoints />} />
           <Route path="captains/duties" element={<AdminCaptainDuties />} />
+          <Route path="captains/month-close" element={<AdminCaptainMonthClose />} />
+          <Route path="captains/leaderboard" element={<AdminCaptainLeaderboard />} />
+          <Route path="captains/flagged" element={<AdminCaptainFlagged />} />
           <Route path="zones" element={<AdminRegions standalone />} />
         </Route>
 

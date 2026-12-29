@@ -91,11 +91,11 @@ describe('recordCaptainCommission', () => {
     expect(created).toBe(true)
     const [sql, params] = insertCall()!
     expect(params).toEqual([CUSTOMER_ID, 'order', 'account', 2500, ORDER_ID])
-    expect(String(sql)).toContain('ROUND($4::numeric * r.commission_rate, 2)')
+    expect(String(sql)).toContain('ROUND($4::numeric * c.commission_rate, 2)')
     expect(String(sql)).toContain('(captain_id, region_id, referred_user_id,')
   })
 
-  it("credits the buyer's chosen captain alone, at that captain's zone rate", async () => {
+  it("credits the buyer's chosen captain alone, at that captain's personal rate", async () => {
     routeQueries((sql) => {
       if (sql.includes('FROM orders o')) return { rows: [{ user_id: CUSTOMER_ID, email: null, phone: null, base_amount: 100 }] }
       return undefined

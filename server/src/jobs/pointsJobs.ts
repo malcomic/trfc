@@ -106,6 +106,10 @@ export async function runPointsTick(now = new Date()) {
     await runDailyWithin10Alerts(now).catch((err: Error) =>
       console.error('Within-10 alerts failed:', err?.message || err)
     )
+    const { draftPreviousNairobiMonth } = await import('../utils/captainLadder.js')
+    await draftPreviousNairobiMonth(now).catch((err: Error) =>
+      console.error('Captain ladder month draft failed:', err?.message || err)
+    )
   }
 
   const dow = now.toLocaleDateString('en-US', { timeZone: 'Africa/Nairobi', weekday: 'short' })
