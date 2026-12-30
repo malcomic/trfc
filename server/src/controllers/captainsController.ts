@@ -344,6 +344,16 @@ export async function getMyPoints(req: Request, res: Response) {
   }
 }
 
+export async function getMyCaptainEvents(req: Request, res: Response) {
+  try {
+    const { listCaptainEventProgress } = await import('../utils/eventCaptainRewards.js')
+    res.json(await listCaptainEventProgress(req.user!.id))
+  } catch (error) {
+    console.error(error)
+    res.status(500).json({ error: 'Failed to load event progress' })
+  }
+}
+
 /** Same-share captain leaderboard for the current or requested month. */
 export async function getMyLeaderboard(req: Request, res: Response) {
   try {
@@ -541,10 +551,12 @@ export async function getMyCommissions(req: Request, res: Response) {
       `SELECT cc.id, cc.source_type, cc.base_amount::float AS base_amount, cc.rate::float AS rate,
               cc.amount::float AS amount, cc.status, cc.created_at, cc.approved_at,
               CASE WHEN cc.captain_id IS NULL THEN 'zone' ELSE 'personal' END AS kind,
-              ev.title AS event_title, esl.used_tickets
+              COALESCE(ev.title, host_ev.title) AS event_title, esl.used_tickets
        FROM captain_commissions cc
        LEFT JOIN event_settlement_lines esl ON cc.source_type = 'event_share' AND esl.id = cc.source_id
        LEFT JOIN events ev ON ev.id = esl.event_id
+       LEFT JOIN event_settlement_host_lines hl ON cc.source_type = 'event_host' AND hl.id = cc.source_id
+       LEFT JOIN events host_ev ON host_ev.id = hl.event_id
        WHERE ${mine} ${statusFilter}
        ORDER BY cc.created_at DESC
        LIMIT ${limit} OFFSET ${offset}`,
@@ -999,6 +1011,32 @@ export async function removeCaptain(req: Request, res: Response) {
   }
 }
 
+export async function replaceCaptainHandler(req: Request, res: Response) {
+  const outgoingId = req.params.id
+  const replacementUserId = req.body?.replacementUserId
+  if (!UUID_PATTERN.test(outgoingId)) {
+    return res.status(400).json({ error: 'A valid captain id is required' })
+  }
+  if (typeof replacementUserId !== 'string' || !UUID_PATTERN.test(replacementUserId)) {
+    return res.status(400).json({ error: 'A valid replacementUserId is required' })
+  }
+  try {
+    const { replaceCaptain } = await import('../utils/captainReplace.js')
+    const result = await replaceCaptain({
+      outgoingCaptainId: outgoingId,
+      replacementUserId,
+    })
+    res.json(result)
+  } catch (error) {
+    const { CaptainReplaceError } = await import('../utils/captainReplace.js')
+    if (error instanceof CaptainReplaceError) {
+      return res.status(error.status).json({ error: error.message })
+    }
+    console.error(error)
+    res.status(500).json({ error: 'Failed to replace captain' })
+  }
+}
+
 // ---------- Admin: commissions & payouts ----------
 
 export async function getAdminCommissions(req: Request, res: Response) {
@@ -1411,5 +1449,97 @@ export async function getCaptainAccessLog(req: Request, res: Response) {
   } catch (error) {
     console.error(error)
     res.status(500).json({ error: 'Failed to load the captain access log' })
+  }
+}
+
+export async function getMyReports(req: Request, res: Response) {
+  try {
+    const { listCaptainReports } = await import('../utils/captainDuties.js')
+    res.json(await listCaptainReports(req.user!.id))
+  } catch (error) {
+    console.error(error)
+    res.status(500).json({ error: 'Failed to load reports' })
+  }
+}
+
+export async function postMyReport(req: Request, res: Response) {
+  try {
+    const { CaptainDutyError, submitCaptainReport } = await import('../utils/captainDuties.js')
+    const body = typeof req.body?.body === 'string' ? req.body.body : ''
+    res.status(201).json(await submitCaptainReport(req.user!.id, body))
+  } catch (error) {
+    const { CaptainDutyError } = await import('../utils/captainDuties.js')
+    if (error instanceof CaptainDutyError) return res.status(error.status).json({ error: error.message })
+    console.error(error)
+    res.status(500).json({ error: 'Failed to send the report' })
+  }
+}
+
+export async function getMyMemberPosts(req: Request, res: Response) {
+  try {
+    const { listCaptainMemberPosts } = await import('../utils/captainMemberPosts.js')
+    res.json(await listCaptainMemberPosts(req.user!.id))
+  } catch (error) {
+    console.error(error)
+    res.status(500).json({ error: 'Failed to load posts' })
+  }
+}
+
+export async function postMyMemberPost(req: Request, res: Response) {
+  try {
+    const { CaptainMemberPostError, publishCaptainMemberPost } = await import('../utils/captainMemberPosts.js')
+    const kind = req.body?.kind
+    res.status(201).json(
+      await publishCaptainMemberPost({
+        captainId: req.user!.id,
+        kind,
+        title: typeof req.body?.title === 'string' ? req.body.title : '',
+        body: typeof req.body?.body === 'string' ? req.body.body : '',
+      })
+    )
+  } catch (error) {
+    const { CaptainMemberPostError } = await import('../utils/captainMemberPosts.js')
+    if (error instanceof CaptainMemberPostError) return res.status(error.status).json({ error: error.message })
+    console.error(error)
+    res.status(500).json({ error: 'Failed to publish the post' })
+  }
+}
+
+export async function getMySocialPosts(req: Request, res: Response) {
+  try {
+    const { listCaptainSocialPosts } = await import('../utils/captainSocialPosts.js')
+    res.json(await listCaptainSocialPosts(req.user!.id))
+  } catch (error) {
+    console.error(error)
+    res.status(500).json({ error: 'Failed to load social posts' })
+  }
+}
+
+export async function postMySocialPost(req: Request, res: Response) {
+  try {
+    const { submitCaptainSocialPost } = await import('../utils/captainSocialPosts.js')
+    res.status(201).json(
+      await submitCaptainSocialPost({
+        captainId: req.user!.id,
+        url: typeof req.body?.url === 'string' ? req.body.url : '',
+        eventId: typeof req.body?.eventId === 'string' ? req.body.eventId : null,
+        note: typeof req.body?.note === 'string' ? req.body.note : null,
+      })
+    )
+  } catch (error) {
+    const { CaptainSocialPostError } = await import('../utils/captainSocialPosts.js')
+    if (error instanceof CaptainSocialPostError) return res.status(error.status).json({ error: error.message })
+    console.error(error)
+    res.status(500).json({ error: 'Failed to submit the social post' })
+  }
+}
+
+export async function getMyEventFeedback(req: Request, res: Response) {
+  try {
+    const { listCaptainEventFeedback } = await import('../utils/eventFeedback.js')
+    res.json(await listCaptainEventFeedback(req.user!.id))
+  } catch (error) {
+    console.error(error)
+    res.status(500).json({ error: 'Failed to load event replies' })
   }
 }

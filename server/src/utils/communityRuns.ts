@@ -40,8 +40,8 @@ export async function ensureUpcomingCommunityRuns(now = new Date()): Promise<num
     if (existing.rows.length > 0) continue
 
     const inserted = await query(
-      `INSERT INTO events (title, description, location, event_date, price, capacity, is_community_run)
-       VALUES ($1, $2, $3, $4::date + $5::time, 0, NULL, true)
+      `INSERT INTO events (title, description, location, event_date, price, capacity, is_community_run, points_kind)
+       VALUES ($1, $2, $3, $4::date + $5::time, 0, NULL, true, 'common_run')
        RETURNING id`,
       [COMMUNITY_RUN_TITLE, COMMUNITY_RUN_DESCRIPTION, location, day, runTime]
     )

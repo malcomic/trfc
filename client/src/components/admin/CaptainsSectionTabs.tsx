@@ -8,6 +8,7 @@ const tabs = [
   { to: '/admin/captains/month-close', label: 'Month close', end: false },
   { to: '/admin/captains/leaderboard', label: 'Leaderboard', end: false },
   { to: '/admin/captains/flagged', label: 'Flagged', end: false },
+  { to: '/admin/captains/issues', label: 'Issues', end: false },
 ]
 
 export default function CaptainsSectionTabs() {

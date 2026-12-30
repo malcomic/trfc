@@ -149,8 +149,8 @@ describe('restoreAfterMembership', () => {
   it('restores access and awards 20 once', async () => {
     let awarded = false
     routeQueries((sql, params) => {
-      if (sql.includes('SELECT removed_at, restored_at FROM member_care_state')) {
-        return { rows: [{ removed_at: '2026-12-01T00:00:00Z', restored_at: null }] }
+      if (sql.includes('FROM member_care_state WHERE member_id')) {
+        return { rows: [{ removed_at: '2026-12-01T00:00:00Z', restored_at: null, flagged_at: null, pending_removal_at: null }] }
       }
       if (sql.includes('UPDATE member_care_state')) return { rows: [] }
       if (sql.includes('SELECT captain_id FROM users')) return { rows: [{ captain_id: CAPTAIN_ID }] }
@@ -172,8 +172,8 @@ describe('restoreAfterMembership', () => {
     expect(insert?.[1]).toEqual(expect.arrayContaining([CAPTAIN_ID, 20, 'flagged_return', 'membership', MEMBERSHIP_ID]))
 
     routeQueries((sql) => {
-      if (sql.includes('SELECT removed_at, restored_at FROM member_care_state')) {
-        return { rows: [{ removed_at: '2026-12-01T00:00:00Z', restored_at: '2026-12-10T00:00:00Z' }] }
+      if (sql.includes('FROM member_care_state WHERE member_id')) {
+        return { rows: [{ removed_at: '2026-12-01T00:00:00Z', restored_at: '2026-12-10T00:00:00Z', flagged_at: null, pending_removal_at: null }] }
       }
       return undefined
     })

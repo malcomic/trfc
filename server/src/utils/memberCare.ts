@@ -216,26 +216,10 @@ export async function rejectRemoval(requestId: string, adminId: string, note?: s
   return updated.rows[0]
 }
 
-export async function restoreAfterMembership(userId: string, membershipId: string) {
-  const state = await query(
-    `SELECT removed_at, restored_at FROM member_care_state WHERE member_id = $1`,
-    [userId]
-  )
-  const row = state.rows[0]
-  if (!row?.removed_at) return null
-  if (row.restored_at && new Date(row.restored_at) >= new Date(row.removed_at)) return null
-
-  await query(
-    `UPDATE member_care_state
-     SET restored_at = NOW(), flagged_at = NULL, pending_removal_at = NULL
-     WHERE member_id = $1`,
-    [userId]
-  )
-
+async function awardFlaggedReturn(userId: string, membershipId: string, note: string) {
   const captain = await query(`SELECT captain_id FROM users WHERE id = $1`, [userId])
   const captainId = captain.rows[0]?.captain_id as string | undefined
-  if (!captainId) return { restored: true, awarded: false }
-
+  if (!captainId) return false
   const settings = await getCaptainPointsSettings()
   const awarded = await appendCaptainPoints({
     captainId,
@@ -243,7 +227,50 @@ export async function restoreAfterMembership(userId: string, membershipId: strin
     kind: 'flagged_return',
     sourceType: 'membership',
     sourceId: membershipId,
-    note: 'Removed member returned with a membership',
+    note,
   })
-  return { restored: true, awarded: !!awarded }
+  return !!awarded
+}
+
+export async function restoreAfterMembership(userId: string, membershipId: string) {
+  const state = await query(
+    `SELECT removed_at, restored_at, flagged_at, pending_removal_at FROM member_care_state WHERE member_id = $1`,
+    [userId]
+  )
+  const row = state.rows[0]
+  if (!row) return null
+
+  const currentlyRemoved =
+    !!row.removed_at && !(row.restored_at && new Date(row.restored_at) >= new Date(row.removed_at))
+  if (currentlyRemoved) {
+    await query(
+      `UPDATE member_care_state
+       SET restored_at = NOW(), flagged_at = NULL, pending_removal_at = NULL
+       WHERE member_id = $1`,
+      [userId]
+    )
+    const awarded = await awardFlaggedReturn(userId, membershipId, 'Removed member returned with a membership')
+    return { restored: true, awarded }
+  }
+
+  if (!row.flagged_at && !row.pending_removal_at) return null
+
+  await query(
+    `UPDATE member_care_state
+     SET flagged_at = NULL, pending_removal_at = NULL
+     WHERE member_id = $1`,
+    [userId]
+  )
+  await query(
+    `UPDATE member_removal_requests
+     SET status = 'rejected', decided_at = NOW(), note = COALESCE(note, 'Member bought membership before removal')
+     WHERE member_id = $1 AND status = 'pending'`,
+    [userId]
+  )
+  const awarded = await awardFlaggedReturn(
+    userId,
+    membershipId,
+    'Flagged member returned with a membership'
+  )
+  return { restored: false, awarded }
 }

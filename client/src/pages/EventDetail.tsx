@@ -88,8 +88,16 @@ export default function EventDetail() {
   const ticketTypes = (event.ticket_types || []).filter((t) => t.is_active)
   const formattedDate = event.event_date ? formatEventDate(event.event_date) : 'Date TBA'
   const formattedTime = event.event_date ? formatEventTime(event.event_date) : ''
-  const unitPrice = selectedType ? Number(selectedType.price) : 0
-  const isFree = unitPrice === 0
+  const listedPrice = selectedType ? Number(selectedType.price) : 0
+  const captainPrice =
+    selectedType?.captain_price != null && !event?.captain_reward?.alreadyHasSeat
+      ? Number(selectedType.captain_price)
+      : listedPrice
+  const isFree = listedPrice === 0 && captainPrice === 0
+  const checkoutTotal =
+    selectedType && event?.captain_reward && !event.captain_reward.alreadyHasSeat
+      ? captainPrice + listedPrice * Math.max(0, quantity - 1)
+      : listedPrice * quantity
   const seatLimit = event.seats_available ?? null
   const maxQty = Math.min(
     10,
@@ -160,6 +168,15 @@ export default function EventDetail() {
           </label>
           {event.member_early_until && <MemberBookingNotice until={event.member_early_until} isMember={isMember} />}
           {event.priority_note && <p className="text-sm text-fog light:text-fog-light mb-4">{event.priority_note}</p>}
+          {event.captain_reward && (
+            <p className="text-sm text-fog light:text-fog-light mb-4">
+              Your sales: {event.captain_reward.sales}. Discount on your own seat: {event.captain_reward.percentOff}%.
+              {event.captain_reward.salesStillNeeded > 0
+                ? ` ${event.captain_reward.salesStillNeeded} more sale${event.captain_reward.salesStillNeeded === 1 ? '' : 's'} for a free ticket.`
+                : ' Free ticket earned.'}{' '}
+              The reward fund is still charged.
+            </p>
+          )}
 
           {ticketTypes.length === 0 ? (
             <p className="text-fog light:text-fog-light mb-4">
@@ -213,7 +230,9 @@ export default function EventDetail() {
                           <span className="font-bebas text-xl text-accent light:text-accent-light">
                             {Number(type.price) === 0
                               ? 'FREE'
-                              : `KES ${Number(type.price).toLocaleString()}`}
+                              : type.captain_price != null && !event.captain_reward?.alreadyHasSeat
+                                ? `KES ${Number(type.captain_price).toLocaleString()}`
+                                : `KES ${Number(type.price).toLocaleString()}`}
                           </span>
                         )}
                       </div>
@@ -246,7 +265,7 @@ export default function EventDetail() {
                 <span className="text-fog light:text-fog-light ml-4">
                   Total:{' '}
                   <strong className="text-accent light:text-accent-light font-bebas text-2xl">
-                    {isFree ? 'FREE' : `KES ${(unitPrice * quantity).toLocaleString()}`}
+                    {isFree ? 'FREE' : `KES ${checkoutTotal.toLocaleString()}`}
                   </strong>
                 </span>
               </div>

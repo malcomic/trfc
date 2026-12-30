@@ -3132,6 +3132,260 @@ const MIGRATIONS: { name: string; sql: string }[] = [
         ON captain_cotm_awards(month, place);
     `,
   },
+  {
+    name: '102_captain_earn_actions',
+    sql: `
+      ALTER TABLE captain_points_settings
+        ADD COLUMN IF NOT EXISTS program_finish_points INT NOT NULL DEFAULT 20,
+        ADD COLUMN IF NOT EXISTS testimonial_points INT NOT NULL DEFAULT 10,
+        ADD COLUMN IF NOT EXISTS captain_program_finish_points INT NOT NULL DEFAULT 30;
+
+      ALTER TABLE testimonials
+        ADD COLUMN IF NOT EXISTS user_id UUID REFERENCES users(id) ON DELETE SET NULL;
+      CREATE INDEX IF NOT EXISTS idx_testimonials_user
+        ON testimonials(user_id) WHERE user_id IS NOT NULL;
+    `,
+  },
+  {
+    name: '103_captain_reports_posts_feedback',
+    sql: `
+      ALTER TABLE captain_points_settings
+        ADD COLUMN IF NOT EXISTS captain_post_points INT NOT NULL DEFAULT 3,
+        ADD COLUMN IF NOT EXISTS captain_post_cap INT NOT NULL DEFAULT 12,
+        ADD COLUMN IF NOT EXISTS social_post_points INT NOT NULL DEFAULT 5,
+        ADD COLUMN IF NOT EXISTS social_post_cap INT NOT NULL DEFAULT 4,
+        ADD COLUMN IF NOT EXISTS event_feedback_points INT NOT NULL DEFAULT 3;
+
+      ALTER TABLE captain_reports ADD COLUMN IF NOT EXISTS body TEXT;
+      ALTER TABLE captain_reports ALTER COLUMN decided_at DROP NOT NULL;
+      ALTER TABLE captain_reports ALTER COLUMN decided_at DROP DEFAULT;
+      ALTER TABLE captain_reports DROP CONSTRAINT IF EXISTS captain_reports_status_check;
+      ALTER TABLE captain_reports
+        ADD CONSTRAINT captain_reports_status_check
+        CHECK (status IN ('pending', 'on_time', 'late', 'missing'));
+
+      CREATE TABLE IF NOT EXISTS captain_member_posts (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        captain_id UUID NOT NULL REFERENCES captains(user_id) ON DELETE CASCADE,
+        kind VARCHAR(16) NOT NULL CHECK (kind IN ('announcement', 'motivation')),
+        title VARCHAR(150) NOT NULL,
+        body TEXT NOT NULL,
+        published_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS idx_captain_member_posts_captain
+        ON captain_member_posts(captain_id, published_at DESC);
+
+      CREATE TABLE IF NOT EXISTS captain_member_post_reads (
+        post_id UUID NOT NULL REFERENCES captain_member_posts(id) ON DELETE CASCADE,
+        user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        read_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        PRIMARY KEY (post_id, user_id)
+      );
+
+      CREATE TABLE IF NOT EXISTS captain_social_posts (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        captain_id UUID NOT NULL REFERENCES captains(user_id) ON DELETE CASCADE,
+        event_id UUID REFERENCES events(id) ON DELETE SET NULL,
+        url TEXT NOT NULL,
+        note TEXT,
+        status VARCHAR(12) NOT NULL DEFAULT 'pending'
+          CHECK (status IN ('pending', 'approved', 'rejected')),
+        decided_by UUID REFERENCES users(id) ON DELETE SET NULL,
+        decided_at TIMESTAMPTZ,
+        reject_reason TEXT,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS idx_captain_social_posts_status
+        ON captain_social_posts(status, created_at DESC);
+
+      CREATE TABLE IF NOT EXISTS event_feedback_sends (
+        event_id UUID PRIMARY KEY REFERENCES events(id) ON DELETE CASCADE,
+        sent_by UUID REFERENCES users(id) ON DELETE SET NULL,
+        sent_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        scanned_count INT NOT NULL DEFAULT 0,
+        emailed_count INT NOT NULL DEFAULT 0
+      );
+
+      CREATE TABLE IF NOT EXISTS event_feedback_emails (
+        event_id UUID NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+        user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        email TEXT NOT NULL,
+        status VARCHAR(12) NOT NULL DEFAULT 'pending'
+          CHECK (status IN ('pending', 'sending', 'sent', 'failed')),
+        claimed_at TIMESTAMPTZ,
+        sent_at TIMESTAMPTZ,
+        error TEXT,
+        PRIMARY KEY (event_id, user_id)
+      );
+      CREATE INDEX IF NOT EXISTS idx_event_feedback_emails_status
+        ON event_feedback_emails(status, event_id);
+
+      CREATE TABLE IF NOT EXISTS event_replies (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        event_id UUID NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+        user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        kind VARCHAR(16) NOT NULL CHECK (kind IN ('feedback', 'testimonial')),
+        message TEXT NOT NULL,
+        testimonial_id UUID REFERENCES testimonials(id) ON DELETE SET NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        UNIQUE (event_id, user_id)
+      );
+
+      ALTER TABLE testimonials
+        ADD COLUMN IF NOT EXISTS event_id UUID REFERENCES events(id) ON DELETE SET NULL;
+    `,
+  },
+  {
+    name: '104_issues_and_captain_replace',
+    sql: `
+      ALTER TABLE captain_points_settings
+        ADD COLUMN IF NOT EXISTS issue_solve_points INT NOT NULL DEFAULT 5;
+
+      CREATE TABLE IF NOT EXISTS member_issues (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        captain_id UUID REFERENCES captains(user_id) ON DELETE SET NULL,
+        kind VARCHAR(16) NOT NULL CHECK (kind IN ('feedback', 'issue')),
+        message TEXT NOT NULL,
+        status VARCHAR(12) NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'solved')),
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        solved_at TIMESTAMPTZ,
+        solved_by UUID REFERENCES users(id) ON DELETE SET NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_member_issues_captain
+        ON member_issues(captain_id, created_at DESC);
+      CREATE INDEX IF NOT EXISTS idx_member_issues_status
+        ON member_issues(status, created_at DESC);
+      CREATE INDEX IF NOT EXISTS idx_member_issues_user
+        ON member_issues(user_id, created_at DESC);
+    `,
+  },
+  {
+    name: '105_event_planner',
+    sql: `
+      CREATE TABLE IF NOT EXISTS event_planner_settings (
+        id INT PRIMARY KEY DEFAULT 1 CHECK (id = 1),
+        reward_fund NUMERIC(12,2) NOT NULL DEFAULT 200,
+        improvement_pct NUMERIC(5,2) NOT NULL DEFAULT 10,
+        captain_share_pct NUMERIC(5,2) NOT NULL DEFAULT 20,
+        paid_manager_pct NUMERIC(5,2) NOT NULL DEFAULT 20,
+        community_manager_pct NUMERIC(5,2) NOT NULL DEFAULT 10,
+        community_host_pct NUMERIC(5,2) NOT NULL DEFAULT 10,
+        ticket_points_quarter INT NOT NULL DEFAULT 4,
+        ticket_points_half INT NOT NULL DEFAULT 4,
+        ticket_points_three_quarter INT NOT NULL DEFAULT 6,
+        ticket_points_target INT NOT NULL DEFAULT 6,
+        extra_ticket_points INT NOT NULL DEFAULT 1,
+        extra_ticket_cap INT NOT NULL DEFAULT 10,
+        updated_at TIMESTAMPTZ DEFAULT NOW(),
+        updated_by UUID REFERENCES users(id)
+      );
+      INSERT INTO event_planner_settings (id) VALUES (1) ON CONFLICT (id) DO NOTHING;
+
+      ALTER TABLE event_ticket_types ADD COLUMN IF NOT EXISTS base_price NUMERIC(10,2);
+      UPDATE event_ticket_types SET base_price = price WHERE base_price IS NULL;
+      ALTER TABLE event_ticket_types ALTER COLUMN base_price SET DEFAULT 0;
+
+      CREATE TABLE IF NOT EXISTS event_planners (
+        event_id UUID PRIMARY KEY REFERENCES events(id) ON DELETE CASCADE,
+        reward_fund NUMERIC(12,2) NOT NULL DEFAULT 0,
+        improvement_pct NUMERIC(5,2) NOT NULL DEFAULT 10,
+        captain_share_pct NUMERIC(5,2) NOT NULL DEFAULT 20,
+        manager_pct NUMERIC(5,2),
+        host_pct NUMERIC(5,2),
+        previous_event_id UUID REFERENCES events(id) ON DELETE SET NULL,
+        previous_profit_manual NUMERIC(12,2),
+        custom_tickets INT,
+        points_quarter INT,
+        points_half INT,
+        points_three_quarter INT,
+        points_target INT,
+        extra_ticket_points INT,
+        extra_ticket_cap INT,
+        closed_at TIMESTAMPTZ,
+        actual_tickets INT,
+        actual_revenue NUMERIC(12,2),
+        actual_costs NUMERIC(12,2),
+        actual_trfc_keeps NUMERIC(12,2),
+        planned_snapshot JSONB,
+        updated_at TIMESTAMPTZ DEFAULT NOW(),
+        updated_by UUID REFERENCES users(id)
+      );
+
+      CREATE TABLE IF NOT EXISTS event_planner_cost_lines (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        event_id UUID NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+        kind VARCHAR(16) NOT NULL CHECK (kind IN ('fixed', 'per_head')),
+        label VARCHAR(150) NOT NULL,
+        amount NUMERIC(12,2) NOT NULL CHECK (amount >= 0),
+        sort_order INT NOT NULL DEFAULT 0,
+        created_at TIMESTAMPTZ DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS idx_event_planner_cost_lines_event
+        ON event_planner_cost_lines(event_id, kind, sort_order);
+
+      CREATE TABLE IF NOT EXISTS event_planner_changes (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        event_id UUID NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+        changed_by UUID REFERENCES users(id) ON DELETE SET NULL,
+        field VARCHAR(80) NOT NULL,
+        old_value TEXT,
+        new_value TEXT,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS idx_event_planner_changes_event
+        ON event_planner_changes(event_id, created_at DESC);
+
+      UPDATE events SET points_kind = 'common_run'
+      WHERE is_community_run = true AND (points_kind IS NULL OR points_kind = 'none');
+    `,
+  },
+  {
+    name: '106_event_planner_phase2',
+    sql: `
+      ALTER TABLE event_planner_settings
+        ADD COLUMN IF NOT EXISTS captain_share_raise_pct NUMERIC(5,2) NOT NULL DEFAULT 30,
+        ADD COLUMN IF NOT EXISTS captain_share_raise_at DATE;
+
+      ALTER TABLE event_planners
+        ADD COLUMN IF NOT EXISTS prices_published_at TIMESTAMPTZ,
+        ADD COLUMN IF NOT EXISTS captain_rewards_snapshot JSONB;
+
+      ALTER TABLE tickets
+        ADD COLUMN IF NOT EXISTS captain_discount_pct NUMERIC(5,2),
+        ADD COLUMN IF NOT EXISTS captain_reward_fund NUMERIC(12,2);
+
+      ALTER TABLE event_settlements
+        ADD COLUMN IF NOT EXISTS reward_fund_total NUMERIC(12,2) NOT NULL DEFAULT 0,
+        ADD COLUMN IF NOT EXISTS manager_share NUMERIC(12,2) NOT NULL DEFAULT 0,
+        ADD COLUMN IF NOT EXISTS host_share NUMERIC(12,2) NOT NULL DEFAULT 0,
+        ADD COLUMN IF NOT EXISTS host_share_paid NUMERIC(12,2) NOT NULL DEFAULT 0,
+        ADD COLUMN IF NOT EXISTS trfc_keeps NUMERIC(12,2),
+        ADD COLUMN IF NOT EXISTS host_region_id UUID REFERENCES regions(id) ON DELETE SET NULL;
+
+      CREATE TABLE IF NOT EXISTS event_host_checklists (
+        event_id UUID PRIMARY KEY REFERENCES events(id) ON DELETE CASCADE,
+        venue_confirmed BOOLEAN NOT NULL DEFAULT false,
+        route_confirmed BOOLEAN NOT NULL DEFAULT false,
+        volunteers_organized BOOLEAN NOT NULL DEFAULT false,
+        venue_verified_by UUID REFERENCES users(id) ON DELETE SET NULL,
+        route_verified_by UUID REFERENCES users(id) ON DELETE SET NULL,
+        volunteers_verified_by UUID REFERENCES users(id) ON DELETE SET NULL,
+        venue_verified_at TIMESTAMPTZ,
+        route_verified_at TIMESTAMPTZ,
+        volunteers_verified_at TIMESTAMPTZ,
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+
+      CREATE TABLE IF NOT EXISTS event_settlement_host_lines (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        event_id UUID NOT NULL REFERENCES event_settlements(event_id) ON DELETE CASCADE,
+        region_id UUID NOT NULL REFERENCES regions(id),
+        amount NUMERIC(12,2) NOT NULL,
+        UNIQUE (event_id, region_id)
+      );
+    `,
+  },
 ]
 
 export async function runMigrations() {

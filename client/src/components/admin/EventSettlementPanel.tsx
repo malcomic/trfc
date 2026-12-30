@@ -108,6 +108,13 @@ export default function EventSettlementPanel({ eventId, onClose }: { eventId: st
         perTicketValue: saved.per_ticket_value,
         captainPool: saved.captain_pool,
         lines: saved.lines,
+        publishedPlanner: saved.publishedPlanner,
+        rewardFundTotal: saved.reward_fund_total,
+        managerShare: saved.manager_share,
+        hostShare: saved.host_share,
+        hostSharePaid: saved.host_share_paid,
+        hostWithheld: saved.hostWithheld,
+        trfcKeeps: saved.trfc_keeps ?? undefined,
       }
     : view?.preview
 
@@ -264,10 +271,31 @@ export default function EventSettlementPanel({ eventId, onClose }: { eventId: st
                   <dd className="text-right">{kes(figures.revenue)}</dd>
                   <dt className="text-gray-500">Costs</dt>
                   <dd className="text-right">−{kes(figures.costs)}</dd>
+                  {figures.publishedPlanner && (
+                    <>
+                      <dt className="text-gray-500">Reward fund set aside</dt>
+                      <dd className="text-right">−{kes(figures.rewardFundTotal ?? 0)}</dd>
+                    </>
+                  )}
                   <dt className="text-gray-500">Gross profit</dt>
                   <dd className="text-right font-semibold">{kes(figures.grossProfit)}</dd>
                   <dt className="text-gray-500">Value of one used ticket ({figures.pct}%)</dt>
                   <dd className="text-right">{kes(figures.perTicketValue)}</dd>
+                  {figures.publishedPlanner && (
+                    <>
+                      <dt className="text-gray-500">Captains' pool</dt>
+                      <dd className="text-right">{kes(figures.captainPool)}</dd>
+                      <dt className="text-gray-500">Manager share kept by TRFC</dt>
+                      <dd className="text-right">{kes(figures.managerShare ?? 0)}</dd>
+                      <dt className="text-gray-500">Host share</dt>
+                      <dd className="text-right">
+                        {kes(figures.hostWithheld ? figures.hostShare ?? 0 : figures.hostSharePaid ?? 0)}
+                        {figures.hostWithheld ? ' · withheld until the host checklist is complete' : ''}
+                      </dd>
+                      <dt className="text-gray-500">TRFC keeps</dt>
+                      <dd className="text-right font-semibold">{kes(figures.trfcKeeps ?? 0)}</dd>
+                    </>
+                  )}
                 </dl>
                 <table className="w-full text-sm mb-4">
                   <thead>

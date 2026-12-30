@@ -153,6 +153,19 @@ export const removeCaptain = async (id: string) => {
   return response.data
 }
 
+export const replaceCaptain = async (id: string, replacementUserId: string) => {
+  const response = await api.post(`/admin/captains/${id}/replace`, { replacementUserId })
+  return response.data as {
+    outgoingCaptainId: string
+    replacementUserId: string
+    regionId: string
+    movedMembers: number
+    movedIssues: number
+    leadMoved: boolean
+    promoted: boolean
+  }
+}
+
 export const removeCaptainPhoto = async (id: string) => {
   const response = await api.delete(`/admin/captains/${id}/photo`)
   return response.data as { photo_url: null }

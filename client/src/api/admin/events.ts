@@ -7,6 +7,7 @@ export interface AdminTicketType {
   name: string;
   description?: string | null;
   price: number;
+  base_price?: number;
   capacity: number | null;
   sort_order: number;
   is_active: boolean;
@@ -35,6 +36,8 @@ export interface AdminEvent {
   payment_deadline_days?: number | null;
   member_priority_pct?: number | null;
   member_early_booking?: boolean;
+  points_kind?: string | null;
+  is_community_run?: boolean;
   created_at?: string;
   cancelled_at?: string | null;
   cancel_reason?: string | null;
@@ -66,6 +69,7 @@ export interface EventSettingsInput {
   member_early_booking?: boolean;
   capacity?: number | null;
   zone_ids?: string[];
+  points_kind?: string;
 }
 
 export const getEventsForAdmin = async (): Promise<AdminEvent[]> => {
@@ -193,6 +197,13 @@ export interface SettlementBreakdown {
   perTicketValue: number;
   captainPool: number;
   lines: SettlementLine[];
+  publishedPlanner?: boolean;
+  rewardFundTotal?: number;
+  managerShare?: number;
+  hostShare?: number;
+  hostSharePaid?: number;
+  hostWithheld?: boolean;
+  trfcKeeps?: number;
 }
 
 export interface SavedSettlement {
@@ -204,6 +215,13 @@ export interface SavedSettlement {
   used_count: number;
   per_ticket_value: number;
   captain_pool: number;
+  reward_fund_total?: number;
+  manager_share?: number;
+  host_share?: number;
+  host_share_paid?: number;
+  trfc_keeps?: number | null;
+  publishedPlanner?: boolean;
+  hostWithheld?: boolean;
   approved_at: string;
   approved_by_name: string | null;
   /** Captains are paid by M-Pesa by this date (7 days after the event). */
@@ -244,3 +262,24 @@ export const removeEventOtherRevenue = async (id: string, revenueId: string) =>
 
 export const approveEventSettlement = async (id: string): Promise<EventSettlementView> =>
   (await api.post(`/admin/events/${id}/settlement/approve`)).data;
+
+export interface EventFeedbackSummary {
+  event: { id: string; title: string; event_date: string; cancelled_at: string | null };
+  send: {
+    event_id: string;
+    sent_at: string;
+    scanned_count: number;
+    emailed_count: number;
+  } | null;
+  replyCount: number;
+}
+
+export const getEventFeedback = async (id: string): Promise<EventFeedbackSummary> =>
+  (await api.get(`/admin/events/${id}/feedback`)).data;
+
+export const sendEventFeedback = async (id: string) =>
+  (await api.post(`/admin/events/${id}/feedback`)).data as {
+    scannedCount: number;
+    emailedCount: number;
+    replyCount: number;
+  };

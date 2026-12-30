@@ -49,6 +49,15 @@ const SETTING_FIELDS: Array<[keyof CaptainPointsSettings, string]> = [
   ['cotmFirstPoints', 'Captain of the Month first'],
   ['cotmSecondPoints', 'Captain of the Month second'],
   ['cotmThirdPoints', 'Captain of the Month third'],
+  ['programFinishPoints', 'Member program finish'],
+  ['testimonialPoints', 'Approved testimonial'],
+  ['captainProgramFinishPoints', 'Captain free program finish'],
+  ['captainPostPoints', 'Captain announcement or motivation'],
+  ['captainPostCap', 'Captain post monthly cap'],
+  ['socialPostPoints', 'Approved social post'],
+  ['socialPostCap', 'Social post monthly cap'],
+  ['eventFeedbackPoints', 'Event feedback reply'],
+  ['issueSolvePoints', 'Issue solved within 7 days'],
 ]
 
 export default function AdminCaptainPoints() {

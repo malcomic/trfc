@@ -5,10 +5,13 @@ import {
   confirmMeetingAttendance,
   createCaptainMeeting,
   decideCaptainReport,
+  decideSocialPost,
   enterWhatsappSize,
   listCaptainMeetings,
+  listCaptainReports,
   listDutyCaptains,
   listDutyEvents,
+  listPendingSocialPosts,
   recordCaptainRuleBreak,
 } from '../../api/admin/captainPoints'
 
@@ -37,6 +40,26 @@ export default function AdminCaptainDuties() {
   const [reportCaptainId, setReportCaptainId] = useState('')
   const [periodKey, setPeriodKey] = useState('')
   const [reportStatus, setReportStatus] = useState<'on_time' | 'late' | 'missing'>('on_time')
+  const [reportRows, setReportRows] = useState<
+    Array<{
+      captain_id: string
+      captain_name: string
+      zone_name: string
+      status: string | null
+      body: string | null
+      submitted_at: string | null
+    }>
+  >([])
+  const [socialPosts, setSocialPosts] = useState<
+    Array<{
+      id: string
+      captain_name: string
+      url: string
+      note: string | null
+      event_title: string | null
+    }>
+  >([])
+  const [rejectReasons, setRejectReasons] = useState<Record<string, string>>({})
 
   const [waCaptainId, setWaCaptainId] = useState('')
   const [waMonth, setWaMonth] = useState('')
@@ -50,10 +73,21 @@ export default function AdminCaptainDuties() {
     listDutyCaptains().then(setCaptains).catch(() => setCaptains([]))
     listDutyEvents().then(setEvents).catch(() => setEvents([]))
     listCaptainMeetings().then(setMeetings).catch(() => setMeetings([]))
+    listPendingSocialPosts().then(setSocialPosts).catch(() => setSocialPosts([]))
+  }
+
+  const loadReports = (period?: string) => {
+    listCaptainReports(period)
+      .then((data) => {
+        setPeriodKey(data.periodKey)
+        setReportRows(data.reports)
+      })
+      .catch(() => setReportRows([]))
   }
 
   useEffect(() => {
     reload()
+    loadReports()
   }, [])
 
   const captainOptions = (
@@ -249,6 +283,53 @@ export default function AdminCaptainDuties() {
       <section className="rounded-xl border border-gray-200 dark:border-gray-700 p-4 space-y-3">
         <h2 className="font-semibold">Reports</h2>
         <div className="grid sm:grid-cols-3 gap-3">
+          <input
+            className="rounded border px-3 py-2 dark:bg-gray-900"
+            placeholder="Period key (e.g. 2026-12-A)"
+            value={periodKey}
+            onChange={(e) => setPeriodKey(e.target.value)}
+          />
+          <button
+            type="button"
+            className="rounded border px-4 py-2 text-sm"
+            onClick={() => loadReports(periodKey)}
+          >
+            Load period
+          </button>
+        </div>
+        <div className="space-y-3">
+          {reportRows.map((row) => (
+            <div key={row.captain_id} className="rounded border border-gray-200 dark:border-gray-700 p-3 space-y-2">
+              <p className="text-sm font-medium">
+                {row.captain_name} · {row.zone_name} · {row.status || 'not submitted'}
+              </p>
+              <p className="text-sm whitespace-pre-wrap text-gray-700 dark:text-gray-300">
+                {row.body || 'No report text yet.'}
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {(['on_time', 'late', 'missing'] as const).map((status) => (
+                  <button
+                    key={status}
+                    type="button"
+                    className="rounded bg-gray-900 text-white px-3 py-1.5 text-xs"
+                    onClick={async () => {
+                      try {
+                        await decideCaptainReport({ captainId: row.captain_id, periodKey, status })
+                        setMessage(`Marked ${row.captain_name} ${status.replace('_', ' ')}`)
+                        loadReports(periodKey)
+                      } catch {
+                        setMessage('Could not decide report')
+                      }
+                    }}
+                  >
+                    {status === 'on_time' ? 'On time' : status === 'late' ? 'Late' : 'Missing'}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+        <div className="grid sm:grid-cols-3 gap-3">
           <select
             className="rounded border px-3 py-2 dark:bg-gray-900"
             value={reportCaptainId}
@@ -256,12 +337,6 @@ export default function AdminCaptainDuties() {
           >
             {captainOptions}
           </select>
-          <input
-            className="rounded border px-3 py-2 dark:bg-gray-900"
-            placeholder="Period key (e.g. 2026-12-W1)"
-            value={periodKey}
-            onChange={(e) => setPeriodKey(e.target.value)}
-          />
           <select
             className="rounded border px-3 py-2 dark:bg-gray-900"
             value={reportStatus}
@@ -284,6 +359,7 @@ export default function AdminCaptainDuties() {
                 status: reportStatus,
               })
               setMessage('Report decided')
+              loadReports(periodKey)
             } catch {
               setMessage('Could not decide report')
             }
@@ -291,6 +367,64 @@ export default function AdminCaptainDuties() {
         >
           Save report decision
         </button>
+      </section>
+
+      <section className="rounded-xl border border-gray-200 dark:border-gray-700 p-4 space-y-3">
+        <h2 className="font-semibold">Social posts</h2>
+        {socialPosts.length === 0 ? (
+          <p className="text-sm text-gray-500">No social posts waiting for review.</p>
+        ) : (
+          socialPosts.map((post) => (
+            <div key={post.id} className="rounded border border-gray-200 dark:border-gray-700 p-3 space-y-2">
+              <p className="text-sm font-medium">
+                {post.captain_name}
+                {post.event_title ? ` · ${post.event_title}` : ''}
+              </p>
+              <a href={post.url} className="text-sm underline break-all" target="_blank" rel="noreferrer">
+                {post.url}
+              </a>
+              {post.note && <p className="text-sm text-gray-600 dark:text-gray-300">{post.note}</p>}
+              <div className="flex flex-wrap gap-2 items-center">
+                <button
+                  type="button"
+                  className="rounded bg-gray-900 text-white px-3 py-1.5 text-xs"
+                  onClick={async () => {
+                    try {
+                      await decideSocialPost(post.id, { status: 'approved' })
+                      setMessage('Social post approved')
+                      reload()
+                    } catch {
+                      setMessage('Could not approve the social post')
+                    }
+                  }}
+                >
+                  Approve
+                </button>
+                <input
+                  className="rounded border px-3 py-1.5 text-sm dark:bg-gray-900"
+                  placeholder="Reject reason"
+                  value={rejectReasons[post.id] || ''}
+                  onChange={(e) => setRejectReasons((prev) => ({ ...prev, [post.id]: e.target.value }))}
+                />
+                <button
+                  type="button"
+                  className="rounded border px-3 py-1.5 text-xs"
+                  onClick={async () => {
+                    try {
+                      await decideSocialPost(post.id, { status: 'rejected', reason: rejectReasons[post.id] })
+                      setMessage('Social post rejected')
+                      reload()
+                    } catch {
+                      setMessage('Could not reject the social post')
+                    }
+                  }}
+                >
+                  Reject
+                </button>
+              </div>
+            </div>
+          ))
+        )}
       </section>
 
       <section className="rounded-xl border border-gray-200 dark:border-gray-700 p-4 space-y-3">

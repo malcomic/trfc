@@ -409,6 +409,10 @@ export async function admitScan(req: Request, res: Response) {
         await clearCareOnScan(updated.user_id).catch((err: Error) =>
           console.error('Member care reset failed:', err?.message || err)
         )
+        const { maybeAwardFriendReferral } = await import('../utils/captainPoints.js')
+        await maybeAwardFriendReferral(updated.user_id).catch((err: Error) =>
+          console.error('Captain friend referral points failed:', err?.message || err)
+        )
       }
       return res.json(ticketResponse(updated, 'already_checked_in'))
     }

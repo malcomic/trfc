@@ -345,6 +345,11 @@ export const submitCheckin = async (req: Request, res: Response) => {
       console.error('Check-in captain notice failed:', error)
     );
     maybePostCheckinWins(req.user!.id, row.id, week, totalWeeks, next.graduated).catch(() => undefined);
+    if (next.graduated) {
+      import('../utils/captainPoints.js')
+        .then(({ awardProgramFinish }) => awardProgramFinish(req.user!.id, row.id))
+        .catch((error) => console.error('Captain program finish points failed:', error))
+    }
     res.status(201).json({
       week,
       nextWeek: next.graduated ? null : next.currentWeek,

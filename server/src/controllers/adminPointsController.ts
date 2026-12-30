@@ -180,6 +180,9 @@ export async function decideMissingScan(req: Request, res: Response) {
             createdBy: req.user!.id,
           })
         }
+        import('../utils/captainPoints.js')
+          .then(({ maybeAwardFriendReferral }) => maybeAwardFriendReferral(row.user_id))
+          .catch((err: Error) => console.error('Captain friend referral points failed:', err?.message || err))
       }
     }
     res.json(row)

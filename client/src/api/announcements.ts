@@ -1,6 +1,6 @@
 import api from './index'
 
-export type AnnouncementKind = 'important' | 'news'
+export type AnnouncementKind = 'important' | 'news' | 'announcement' | 'motivation'
 export type AnnouncementAudience = 'all' | 'members' | 'free'
 
 export interface Announcement {
@@ -12,6 +12,7 @@ export interface Announcement {
   kind: AnnouncementKind
   published_at: string
   read: boolean
+  captain_name?: string | null
 }
 
 export const getMyAnnouncements = async (): Promise<{ items: Announcement[]; unread: number }> =>

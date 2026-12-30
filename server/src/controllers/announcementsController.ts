@@ -150,13 +150,26 @@ export async function sendTestAnnouncementEmail(req: Request, res: Response) {
 export async function getMyAnnouncements(req: Request, res: Response) {
   try {
     const result = await query(
-      `SELECT a.id, a.title, a.body, a.link_url, a.link_label, a.kind, a.published_at,
-              (r.user_id IS NOT NULL) AS read
-       FROM announcements a
-       JOIN users u ON u.id = $1
-       LEFT JOIN announcement_reads r ON r.announcement_id = a.id AND r.user_id = $1
-       WHERE ${VISIBLE_TO_USER}
-       ORDER BY a.published_at DESC
+      `SELECT * FROM (
+         SELECT a.id, a.title, a.body, a.link_url, a.link_label, a.kind, a.published_at,
+                (r.user_id IS NOT NULL) AS read, NULL::text AS captain_name
+         FROM announcements a
+         JOIN users u ON u.id = $1
+         LEFT JOIN announcement_reads r ON r.announcement_id = a.id AND r.user_id = $1
+         WHERE ${VISIBLE_TO_USER}
+         UNION ALL
+         SELECT p.id, p.title, p.body, NULL, NULL, p.kind, p.published_at,
+                (pr.user_id IS NOT NULL) AS read, cap.name AS captain_name
+         FROM captain_member_posts p
+         JOIN users cap ON cap.id = p.captain_id
+         JOIN users m ON m.id = $1
+         LEFT JOIN captain_member_post_reads pr ON pr.post_id = p.id AND pr.user_id = $1
+         WHERE m.captain_id = p.captain_id
+           AND m.role = 'member'
+           AND m.deletion_requested_at IS NULL
+           AND p.published_at >= m.created_at
+       ) items
+       ORDER BY published_at DESC
        LIMIT ${MEMBER_LIST_LIMIT}`,
       [req.user!.id]
     )
@@ -182,6 +195,19 @@ export async function markAnnouncementsRead(req: Request, res: Response) {
        SELECT a.id, u.id FROM announcements a
        JOIN users u ON u.id = $1
        WHERE ${VISIBLE_TO_USER} ${ids ? 'AND a.id = ANY($2::uuid[])' : ''}
+       ON CONFLICT DO NOTHING`,
+      ids ? [req.user!.id, ids] : [req.user!.id]
+    )
+    await query(
+      `INSERT INTO captain_member_post_reads (post_id, user_id)
+       SELECT p.id, m.id
+       FROM captain_member_posts p
+       JOIN users m ON m.id = $1
+       WHERE m.captain_id = p.captain_id
+         AND m.role = 'member'
+         AND m.deletion_requested_at IS NULL
+         AND p.published_at >= m.created_at
+         ${ids ? 'AND p.id = ANY($2::uuid[])' : ''}
        ON CONFLICT DO NOTHING`,
       ids ? [req.user!.id, ids] : [req.user!.id]
     )

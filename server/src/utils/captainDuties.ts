@@ -1,4 +1,5 @@
 import { query } from '../config/db.js'
+import { nairobiDateString } from './pointsStreak.js'
 import {
   appendCaptainPoints,
   getCaptainPointsSettings,
@@ -256,6 +257,72 @@ export async function confirmMeetingAttendance(input: {
   return { ok: true }
 }
 
+const REPORT_PERIOD_PATTERN = /^\d{4}-\d{2}-[AB]$/
+const REPORT_BODY_MIN = 10
+const REPORT_BODY_MAX = 5000
+
+export function currentReportPeriodKey(now: Date = new Date()): string {
+  const day = nairobiDateString(now)
+  const half = Number(day.slice(8, 10)) <= 14 ? 'A' : 'B'
+  return `${day.slice(0, 7)}-${half}`
+}
+
+export async function submitCaptainReport(captainId: string, body: string) {
+  const text = body.trim()
+  if (text.length < REPORT_BODY_MIN) {
+    throw new CaptainDutyError(`Write at least ${REPORT_BODY_MIN} characters`, 400)
+  }
+  if (text.length > REPORT_BODY_MAX) {
+    throw new CaptainDutyError(`The report must be ${REPORT_BODY_MAX} characters or fewer`, 400)
+  }
+  const periodKey = currentReportPeriodKey()
+  try {
+    const result = await query(
+      `INSERT INTO captain_reports (captain_id, period_key, status, body, submitted_at, decided_at)
+       VALUES ($1, $2, 'pending', $3, NOW(), NULL)
+       RETURNING id, period_key, status, body, submitted_at`,
+      [captainId, periodKey, text]
+    )
+    return result.rows[0]
+  } catch (error) {
+    if ((error as { code?: string }).code === '23505') {
+      throw new CaptainDutyError('You already sent this period’s report', 409)
+    }
+    throw error
+  }
+}
+
+export async function listCaptainReports(captainId: string) {
+  const result = await query(
+    `SELECT id, period_key, status, body, submitted_at, decided_at, note
+     FROM captain_reports
+     WHERE captain_id = $1
+     ORDER BY period_key DESC
+     LIMIT 24`,
+    [captainId]
+  )
+  return {
+    periodKey: currentReportPeriodKey(),
+    reports: result.rows,
+  }
+}
+
+export async function listReportsForAdmin(periodKey?: string) {
+  const period = periodKey && REPORT_PERIOD_PATTERN.test(periodKey) ? periodKey : currentReportPeriodKey()
+  const result = await query(
+    `SELECT c.user_id AS captain_id, u.name AS captain_name, r.name AS zone_name,
+            cr.id, cr.period_key, cr.status, cr.body, cr.submitted_at, cr.decided_at, cr.note
+     FROM captains c
+     JOIN users u ON u.id = c.user_id
+     JOIN regions r ON r.id = c.region_id
+     LEFT JOIN captain_reports cr ON cr.captain_id = c.user_id AND cr.period_key = $1
+     WHERE c.status = 'active'
+     ORDER BY r.name, u.name`,
+    [period]
+  )
+  return { periodKey: period, reports: result.rows }
+}
+
 export async function decideCaptainReport(input: {
   captainId: string
   periodKey: string
@@ -263,19 +330,33 @@ export async function decideCaptainReport(input: {
   note?: string
   adminId: string
 }) {
-  const result = await query(
-    `INSERT INTO captain_reports (captain_id, period_key, status, decided_by, decided_at, note)
-     VALUES ($1, $2, $3, $4, NOW(), $5)
-     ON CONFLICT (captain_id, period_key) DO UPDATE SET
-       status = EXCLUDED.status,
-       decided_by = EXCLUDED.decided_by,
-       decided_at = NOW(),
-       note = EXCLUDED.note
-     RETURNING id`,
-    [input.captainId, input.periodKey, input.status, input.adminId, input.note ?? null]
+  if (!REPORT_PERIOD_PATTERN.test(input.periodKey)) {
+    throw new CaptainDutyError('Period must look like 2026-12-A or 2026-12-B', 400)
+  }
+  const existing = await query(
+    `SELECT id, body, submitted_at FROM captain_reports WHERE captain_id = $1 AND period_key = $2`,
+    [input.captainId, input.periodKey]
   )
+  let reportId: string
+  if (existing.rows[0]) {
+    const updated = await query(
+      `UPDATE captain_reports
+       SET status = $3, decided_by = $4, decided_at = NOW(), note = $5
+       WHERE captain_id = $1 AND period_key = $2
+       RETURNING id`,
+      [input.captainId, input.periodKey, input.status, input.adminId, input.note ?? null]
+    )
+    reportId = updated.rows[0].id as string
+  } else {
+    const inserted = await query(
+      `INSERT INTO captain_reports (captain_id, period_key, status, decided_by, decided_at, note)
+       VALUES ($1, $2, $3, $4, NOW(), $5)
+       RETURNING id`,
+      [input.captainId, input.periodKey, input.status, input.adminId, input.note ?? null]
+    )
+    reportId = inserted.rows[0].id as string
+  }
   const settings = await getCaptainPointsSettings()
-  const reportId = result.rows[0].id as string
   if (input.status === 'on_time') {
     await appendCaptainPoints({
       captainId: input.captainId,

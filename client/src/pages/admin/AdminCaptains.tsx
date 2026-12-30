@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useLocation, useSearchParams } from 'react-router-dom'
-import { Check, Crown, Download, Edit2, ImageOff, MapPin, Plus, Power, RefreshCw, RotateCcw, Search, Undo2 } from 'lucide-react'
+import { Check, Crown, Download, Edit2, ImageOff, MapPin, Plus, Power, RefreshCw, Repeat, RotateCcw, Search, Undo2 } from 'lucide-react'
 import {
   approveCommissions,
   createCaptain,
@@ -11,6 +11,7 @@ import {
   getCaptainAccessLog,
   previewPayout,
   removeCaptainPhoto,
+  replaceCaptain,
   reverseCommission,
   syncCommissions,
   updateCaptain,
@@ -284,16 +285,184 @@ function CaptainPhoto({ captain }: { captain: AdminCaptain }) {
   )
 }
 
+function ReplaceCaptainModal({
+  outgoing,
+  onClose,
+  onReplaced,
+}: {
+  outgoing: AdminCaptain
+  onClose: () => void
+  onReplaced: (message: string) => void
+}) {
+  const [zoneCaptains, setZoneCaptains] = useState<AdminCaptain[]>([])
+  const [replacementId, setReplacementId] = useState('')
+  const [search, setSearch] = useState('')
+  const [results, setResults] = useState<AdminUser[]>([])
+  const [selectedMember, setSelectedMember] = useState<{ id: string; name: string } | null>(null)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    getAdminCaptains({ regionId: outgoing.region_id, status: 'active' })
+      .then((rows) => setZoneCaptains(rows.filter((c) => c.user_id !== outgoing.user_id)))
+      .catch(() => setZoneCaptains([]))
+  }, [outgoing.region_id, outgoing.user_id])
+
+  useEffect(() => {
+    if (selectedMember || search.trim().length < 2) {
+      setResults([])
+      return
+    }
+    const handle = setTimeout(async () => {
+      try {
+        const users: AdminUser[] = await getAllUsers({ search: search.trim() })
+        setResults(users.filter((u) => u.role === 'member').slice(0, 8))
+      } catch {
+        setResults([])
+      }
+    }, 300)
+    return () => clearTimeout(handle)
+  }, [search, selectedMember])
+
+  const chosenId = selectedMember?.id || replacementId
+  const chosenName =
+    selectedMember?.name || zoneCaptains.find((c) => c.user_id === replacementId)?.name || ''
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!chosenId) {
+      setError('Choose a replacement captain or a member to promote')
+      return
+    }
+    try {
+      setSaving(true)
+      setError('')
+      const result = await replaceCaptain(outgoing.user_id, chosenId)
+      onReplaced(
+        `${outgoing.name} replaced by ${chosenName}. ${result.movedMembers} member${result.movedMembers === 1 ? '' : 's'} moved.`
+      )
+    } catch (err: any) {
+      setError(err.response?.data?.error || 'Failed to replace captain')
+      setSaving(false)
+    }
+  }
+
+  return (
+    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50">
+      <div className="bg-white dark:bg-gray-800 rounded-lg max-w-lg w-full max-h-[85vh] overflow-y-auto">
+        <div className="p-6 border-b border-gray-200 dark:border-gray-700">
+          <h2 className="text-2xl font-bold text-gray-900 dark:text-white">Replace {outgoing.name}</h2>
+        </div>
+        <form onSubmit={submit} className="p-6 space-y-4">
+          {error && (
+            <div className="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 text-red-700 dark:text-red-400 px-3 py-2 rounded-lg text-sm">
+              {error}
+            </div>
+          )}
+          <p className="text-sm text-gray-600 dark:text-gray-400">
+            {outgoing.name} captains {outgoing.region_name} and currently has {outgoing.team_members} chosen{' '}
+            {outgoing.team_members === 1 ? 'member' : 'members'}.
+            {outgoing.is_lead ? ` ${outgoing.region_name} lead will move to the replacement.` : ''} Members who chose
+            another captain stay put. Points, commissions, and old message threads stay with {outgoing.name}.
+          </p>
+          <div>
+            <label className="block text-sm font-semibold mb-1 text-gray-900 dark:text-gray-100">
+              Active captain in {outgoing.region_name}
+            </label>
+            <select
+              value={replacementId}
+              onChange={(e) => {
+                setReplacementId(e.target.value)
+                setSelectedMember(null)
+              }}
+              className={inputClass}
+            >
+              <option value="">Choose a captain</option>
+              {zoneCaptains.map((c) => (
+                <option key={c.user_id} value={c.user_id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="block text-sm font-semibold mb-1 text-gray-900 dark:text-gray-100">
+              Or promote a member into this zone
+            </label>
+            {selectedMember ? (
+              <div className="flex items-center justify-between gap-2 border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2">
+                <span className="text-sm text-gray-900 dark:text-white">{selectedMember.name}</span>
+                <button type="button" className="text-sm text-blue-600" onClick={() => setSelectedMember(null)}>
+                  Change
+                </button>
+              </div>
+            ) : (
+              <>
+                <input
+                  value={search}
+                  onChange={(e) => {
+                    setSearch(e.target.value)
+                    setReplacementId('')
+                  }}
+                  placeholder="Search members"
+                  className={inputClass}
+                />
+                {results.length > 0 && (
+                  <ul className="mt-2 border border-gray-200 dark:border-gray-700 rounded-lg divide-y divide-gray-200 dark:divide-gray-700">
+                    {results.map((user) => (
+                      <li key={user.id}>
+                        <button
+                          type="button"
+                          className="w-full text-left px-3 py-2 text-sm hover:bg-gray-50 dark:hover:bg-gray-700"
+                          onClick={() => {
+                            setSelectedMember({ id: user.id, name: user.name })
+                            setReplacementId('')
+                            setSearch('')
+                          }}
+                        >
+                          {user.name}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </>
+            )}
+          </div>
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-gray-900 dark:text-gray-100"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={saving}
+              className="px-4 py-2 rounded-lg bg-primary dark:bg-primary-dark text-white dark:text-black disabled:opacity-50"
+            >
+              Replace captain
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  )
+}
+
 function CaptainsView({
   captains,
   onEdit,
   onToggleStatus,
   onRemovePhoto,
+  onReplace,
 }: {
   captains: AdminCaptain[]
   onEdit: (c: AdminCaptain) => void
   onToggleStatus: (c: AdminCaptain) => void
   onRemovePhoto: (c: AdminCaptain) => void
+  onReplace: (c: AdminCaptain) => void
 }) {
   const actions = (c: AdminCaptain, mobile = false) => (
     <>
@@ -308,6 +477,15 @@ function CaptainsView({
           title="Remove photo"
         >
           <ImageOff size={16} /> {mobile && 'Remove photo'}
+        </button>
+      )}
+      {c.status === 'active' && (
+        <button
+          onClick={() => onReplace(c)}
+          className={`flex items-center gap-1 text-indigo-600 dark:text-indigo-400 min-h-[44px] ${mobile ? 'px-3' : ''}`}
+          aria-label={`Replace ${c.name}`}
+        >
+          <Repeat size={16} /> {mobile && 'Replace'}
         </button>
       )}
       <button
@@ -907,7 +1085,7 @@ function PayoutsView({
                 />
                 <span className="flex-1">
                   {formatDate(r.created_at)} · {SOURCE_LABELS[r.source_type]}
-                  {r.source_type === 'event_share' ? '' : ` · ${r.customer_name ?? 'Customer'}`}
+                  {r.source_type === 'event_share' || r.source_type === 'event_host' ? '' : ` · ${r.customer_name ?? 'Customer'}`}
                 </span>
                 <span className="font-semibold">{formatKes(r.amount)}</span>
               </label>
@@ -1147,6 +1325,7 @@ export default function AdminCaptains() {
   const [modal, setModal] = useState<{ editing: AdminCaptain | null; presetUser: { id: string; name: string } | null } | null>(null)
   const [statusTarget, setStatusTarget] = useState<AdminCaptain | null>(null)
   const [photoTarget, setPhotoTarget] = useState<AdminCaptain | null>(null)
+  const [replaceTarget, setReplaceTarget] = useState<AdminCaptain | null>(null)
   const [syncing, setSyncing] = useState(false)
 
   const setView = (next: View) => {
@@ -1365,6 +1544,7 @@ export default function AdminCaptains() {
             onEdit={(c) => setModal({ editing: c, presetUser: null })}
             onToggleStatus={setStatusTarget}
             onRemovePhoto={setPhotoTarget}
+            onReplace={setReplaceTarget}
           />
         ))}
 
@@ -1392,6 +1572,18 @@ export default function AdminCaptains() {
           onClose={closeModal}
           onSaved={(message) => {
             closeModal()
+            setNotice(message)
+            reloadAll()
+          }}
+        />
+      )}
+
+      {replaceTarget && (
+        <ReplaceCaptainModal
+          outgoing={replaceTarget}
+          onClose={() => setReplaceTarget(null)}
+          onReplaced={(message) => {
+            setReplaceTarget(null)
             setNotice(message)
             reloadAll()
           }}

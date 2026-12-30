@@ -26,6 +26,7 @@ export default function AdminCaptainMonthClose() {
   const [raises, setRaises] = useState<Array<Record<string, unknown>>>([])
   const [demotions, setDemotions] = useState<Array<Record<string, unknown>>>([])
   const [awards, setAwards] = useState<Array<Record<string, unknown>>>([])
+  const [saturdayBonuses, setSaturdayBonuses] = useState<Array<Record<string, unknown>>>([])
   const [practice, setPractice] = useState(false)
   const [message, setMessage] = useState('')
 
@@ -35,12 +36,14 @@ export default function AdminCaptainMonthClose() {
         setClose(data.close)
         setResults(data.results ?? [])
         setAwards(data.awards ?? [])
+        setSaturdayBonuses(data.saturdayBonuses ?? [])
         setPractice(!!data.practice)
       })
       .catch(() => {
         setClose(null)
         setResults([])
         setAwards([])
+        setSaturdayBonuses([])
         setPractice(false)
       })
     listPendingCaptainRaises().then(setRaises).catch(() => setRaises([]))
@@ -132,6 +135,16 @@ export default function AdminCaptainMonthClose() {
             {awards.map((row) => (
               <p key={String(row.id)}>
                 Place {String(row.place)} · {String(row.captain_name ?? row.captain_id)} · +{String(row.points)}
+              </p>
+            ))}
+          </div>
+        )}
+        {saturdayBonuses.length > 0 && (
+          <div className="space-y-1 text-sm">
+            <h3 className="font-medium">Saturday attendance bonus</h3>
+            {saturdayBonuses.map((row) => (
+              <p key={String(row.captain_id)}>
+                {String(row.captain_name ?? row.captain_id)} · +{String(row.points)}
               </p>
             ))}
           </div>

@@ -2,8 +2,10 @@ import { useEffect, useState } from 'react'
 import { getTestimonials, submitTestimonial, Testimonial } from '../api/testimonials'
 import { AlertCircle, Loader, Star, CheckCircle } from 'lucide-react'
 import { pageRoot, cardSurface, inputField } from '../utils/themeClasses'
+import { useAuth } from '../context/AuthContext'
 
 export default function Testimonials() {
+  const { user } = useAuth()
   const [list, setList] = useState<Testimonial[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -20,6 +22,10 @@ export default function Testimonials() {
       .catch(() => setError('Failed to load testimonials'))
       .finally(() => setLoading(false))
   }, [])
+
+  useEffect(() => {
+    if (user?.name && !name) setName(user.name)
+  }, [user, name])
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()

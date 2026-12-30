@@ -15,6 +15,33 @@ function sendSettlementError(res: Response, error: unknown, fallback: string) {
   return res.status(500).json({ error: fallback })
 }
 
+export async function getEventFeedbackAdmin(req: Request, res: Response) {
+  try {
+    const { loadEventFeedbackSummary } = await import('../utils/eventFeedback.js')
+    res.json(await loadEventFeedbackSummary(String(req.params.id)))
+  } catch (error) {
+    const { EventFeedbackError } = await import('../utils/eventFeedback.js')
+    if (error instanceof EventFeedbackError) return res.status(error.status).json({ error: error.message })
+    console.error(error)
+    res.status(500).json({ error: 'Failed to load event feedback' })
+  }
+}
+
+export async function sendEventFeedbackAdmin(req: Request, res: Response) {
+  try {
+    const { queueEventFeedbackEmails } = await import('../utils/eventFeedback.js')
+    const result = await queueEventFeedbackEmails(String(req.params.id), req.user!.id)
+    const { runEventFeedbackEmailTick } = await import('../jobs/eventFeedbackEmails.js')
+    void runEventFeedbackEmailTick()
+    res.json(result)
+  } catch (error) {
+    const { EventFeedbackError } = await import('../utils/eventFeedback.js')
+    if (error instanceof EventFeedbackError) return res.status(error.status).json({ error: error.message })
+    console.error(error)
+    res.status(500).json({ error: 'Failed to send feedback email' })
+  }
+}
+
 export async function getEventSettlement(req: Request, res: Response) {
   try {
     res.json(await getSettlement(String(req.params.id)))

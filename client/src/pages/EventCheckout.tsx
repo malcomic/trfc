@@ -131,8 +131,16 @@ export default function EventCheckout() {
   const [pendingMove, setPendingMoveState] = useState(() => getPendingMove())
 
   const quantity = watch('quantity')
-  const unitPrice = selectedType ? Number(selectedType.price) : 0
-  const totalPrice = unitPrice * Number(quantity || 0)
+  const listedPrice = selectedType ? Number(selectedType.price) : 0
+  const captainPrice =
+    selectedType?.captain_price != null && !event?.captain_reward?.alreadyHasSeat
+      ? Number(selectedType.captain_price)
+      : listedPrice
+  const qty = Number(quantity || 0)
+  const totalPrice =
+    event?.captain_reward && !event.captain_reward.alreadyHasSeat
+      ? captainPrice + listedPrice * Math.max(0, qty - 1)
+      : listedPrice * qty
   const moving = Boolean(user && pendingMove && pendingMove.eventId !== eventId && totalPrice > 0)
   const REDEEM_KES_PER_POINT = 2
   const maxRewardPoints = Math.min(rewardBalance, Math.floor(Math.max(0, totalPrice) / REDEEM_KES_PER_POINT))
@@ -292,7 +300,7 @@ export default function EventCheckout() {
         content_name: `${event.title} — ${selectedType.name}`,
         quantity: qty,
       }],
-      value: Number(selectedType.price) * qty,
+      value: totalPrice,
     })
   }, [event, selectedType, initialQty])
 
@@ -593,7 +601,15 @@ export default function EventCheckout() {
               <p className="text-sm text-fog light:text-fog-light mt-1">
                 {Number(selectedType.price) === 0
                   ? 'FREE'
-                  : `KES ${Number(selectedType.price).toLocaleString()} each`}
+                  : event.captain_reward && !event.captain_reward.alreadyHasSeat && selectedType.captain_price != null
+                    ? `KES ${Number(selectedType.captain_price).toLocaleString()} for your seat, then KES ${Number(selectedType.price).toLocaleString()} each`
+                    : `KES ${Number(selectedType.price).toLocaleString()} each`}
+              </p>
+            )}
+            {event.captain_reward && (
+              <p className="text-sm text-fog light:text-fog-light mt-1">
+                {event.captain_reward.sales} sales · {event.captain_reward.percentOff}% off your own seat ·{' '}
+                {event.captain_reward.salesStillNeeded} still needed for free
               </p>
             )}
           </div>

@@ -159,6 +159,9 @@ function stubLadderQueries(opts: {
       return { rows: [{ captain_id: CAPTAIN, month_score: opts.monthScore ?? 80 }] }
     }
     if (text.includes('FROM captain_cotm_awards')) return { rows: [] }
+    if (text.includes('saturday_attendance_bonus')) return { rows: [] }
+    if (text.includes('FROM users') && text.includes('captain_id = $1')) return { rows: [{ n: 0 }] }
+    if (text.includes('HAVING COUNT(*) >= 3')) return { rows: [{ n: 0 }] }
     if (text.includes('INSERT INTO captain_cotm_awards')) {
       return { rows: [{ id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', captain_id: CAPTAIN, place: 1, points: 80 }] }
     }

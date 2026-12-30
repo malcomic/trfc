@@ -132,6 +132,8 @@ describe('guest commerce', () => {
         'open',
         null,
         '2026-11',
+        null,
+        null,
       ]
     )
     expect(res.status).toHaveBeenCalledWith(201)

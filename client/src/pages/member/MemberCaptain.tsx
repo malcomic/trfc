@@ -37,6 +37,7 @@ import {
   getMyReferrals,
   getCaptainInbox,
   getMyTeam,
+  getMyCaptainEvents,
   getMyZoneOverview,
   getTeamMessages,
   MEMBER_STATUS_OPTIONS,
@@ -45,6 +46,7 @@ import {
   postTeamMessage,
   postTeamWelcome,
   SOURCE_LABELS,
+  type CaptainEventProgress,
   type CaptainChatMessage,
   type CaptainCommissionPage,
   type CaptainInboxItem,
@@ -70,10 +72,12 @@ import DashboardTabs from '../../components/dashboard/DashboardTabs'
 import MemberPageHeader from '../../components/member/MemberPageHeader'
 import ScanListPanel from '../../components/attendance/ScanListPanel'
 import CaptainPhotoCard from '../../components/captain/CaptainPhotoCard'
+import { CaptainPostsPanel, CaptainReportsPanel, CaptainSocialPanel } from '../../components/captain/CaptainCommsPanel'
+import CaptainIssuesPanel from '../../components/captain/CaptainIssuesPanel'
 import { getAttendanceEvents, type AttendanceEvent } from '../../api/attendance'
 import { coreProgramName } from '../../content/programs'
 
-type Tab = 'commissions' | 'referrals' | 'team' | 'messages' | 'payouts' | 'attendance'
+type Tab = 'commissions' | 'referrals' | 'team' | 'messages' | 'payouts' | 'attendance' | 'events' | 'reports' | 'posts' | 'social' | 'issues'
 
 const TAB_LABELS: Record<Tab, string> = {
   commissions: 'Commissions',
@@ -82,9 +86,14 @@ const TAB_LABELS: Record<Tab, string> = {
   messages: 'Messages',
   payouts: 'Payouts',
   attendance: 'Scan lists',
+  events: 'Events',
+  reports: 'Reports',
+  posts: 'Posts',
+  social: 'Social',
+  issues: 'Issues',
 }
 
-const COMING_SOON_TABS = ['Finish times', 'Free program', 'Events']
+const COMING_SOON_TABS = ['Finish times', 'Free program']
 
 type ComposeKind = 'welcome' | 'follow_up'
 
@@ -154,6 +163,7 @@ function CaptainContent() {
   const [team, setTeam] = useState<CaptainTeamMember[] | null>(null)
   const [payouts, setPayouts] = useState<CaptainPayout[] | null>(null)
   const [attendanceEvents, setAttendanceEvents] = useState<AttendanceEvent[] | null>(null)
+  const [captainEvents, setCaptainEvents] = useState<CaptainEventProgress[] | null>(null)
   const [scanEventId, setScanEventId] = useState<string | null>(null)
   const [tabLoading, setTabLoading] = useState(false)
   const [overview, setOverview] = useState<CaptainZoneOverview | null>(null)
@@ -247,6 +257,13 @@ function CaptainContent() {
         .catch(() => setAttendanceEvents([]))
         .finally(() => setTabLoading(false))
     }
+    if (tab === 'events' && captainEvents === null) {
+      setTabLoading(true)
+      getMyCaptainEvents()
+        .then(setCaptainEvents)
+        .catch(() => setCaptainEvents([]))
+        .finally(() => setTabLoading(false))
+    }
     if (tab === 'messages' && inbox === null && !threadMemberId) {
       setTabLoading(true)
       getCaptainInbox()
@@ -254,7 +271,7 @@ function CaptainContent() {
         .catch(() => setInbox([]))
         .finally(() => setTabLoading(false))
     }
-  }, [profile, tab, referrals, payouts, attendanceEvents, inbox, threadMemberId])
+  }, [profile, tab, referrals, payouts, attendanceEvents, captainEvents, inbox, threadMemberId])
 
   useEffect(() => {
     const timer = window.setTimeout(() => setTeamQuery(teamSearch.trim()), SEARCH_DEBOUNCE_MS)
@@ -471,6 +488,19 @@ function CaptainContent() {
                 <p>
                   Lifetime total: <strong>{points.total}</strong>
                 </p>
+                {points.saturdayBonus && (
+                  <p>
+                    Saturday bonus this month: <strong>{points.saturdayBonus.qualified}</strong> of{' '}
+                    {points.saturdayBonus.members} members attended 3 Saturdays
+                    {' · '}
+                    target {points.saturdayBonus.targetPercent}%
+                    {points.saturdayBonus.awarded
+                      ? ' · awarded'
+                      : points.saturdayBonus.met
+                        ? ' · on track, paid at month close'
+                        : ''}
+                  </p>
+                )}
                 {points.ladder && (
                   <>
                     <p>
@@ -817,7 +847,9 @@ function CaptainContent() {
                               ? `${c.event_title ?? 'Event'} · ${formatDate(c.created_at)} · ${c.used_tickets ?? 0} used referral ticket${
                                   c.used_tickets === 1 ? '' : 's'
                                 }`
-                              : `${c.customer_name} · ${formatDate(c.created_at)} · ${formatKes(c.base_amount)} purchase`}
+                              : c.source_type === 'event_host'
+                                ? `${c.event_title ?? 'Event'} · ${formatDate(c.created_at)} · host share`
+                                : `${c.customer_name} · ${formatDate(c.created_at)} · ${formatKes(c.base_amount)} purchase`}
                           </p>
                         </div>
                         <div className="text-right">
@@ -1176,6 +1208,38 @@ function CaptainContent() {
                           </p>
                         </div>
                         <span className="text-sm font-mono text-chalk light:text-chalk-light">{p.my_receipt || '—'}</span>
+                      </div>
+                    ))
+                  )}
+                </div>
+              )}
+              {tab === 'reports' && <CaptainReportsPanel />}
+              {tab === 'posts' && <CaptainPostsPanel />}
+              {tab === 'social' && <CaptainSocialPanel />}
+              {tab === 'issues' && <CaptainIssuesPanel />}
+              {!tabLoading && tab === 'events' && captainEvents && (
+                <div className="space-y-3">
+                  <p className="text-sm text-fog light:text-fog-light">
+                    Your paid sales, own-seat discount, and sales still needed. Costs and the planner stay with admin.
+                  </p>
+                  {captainEvents.length === 0 ? (
+                    <p className="text-center py-10 text-fog light:text-fog-light">No published paid events yet.</p>
+                  ) : (
+                    captainEvents.map((ev) => (
+                      <div key={ev.eventId} className={`${cardSurface} p-4`}>
+                        <p className="font-barlow-condensed font-bold text-lg">{ev.title}</p>
+                        <p className="text-sm text-fog light:text-fog-light">
+                          {formatDate(ev.eventDate)} · {ev.sales} sales · {ev.percentOff}% off your seat
+                          {ev.salesStillNeeded > 0
+                            ? ` · ${ev.salesStillNeeded} still needed for free`
+                            : ' · free ticket earned'}
+                        </p>
+                        {ev.nextLevel && (
+                          <p className="text-sm text-fog light:text-fog-light mt-1">
+                            Next points level at {ev.nextLevel.salesNeeded} sales · {ev.nextLevel.salesRemaining} remaining
+                          </p>
+                        )}
+                        {ev.closed && <p className="text-xs text-fog light:text-fog-light mt-1">Ticket-target points have been awarded.</p>}
                       </div>
                     ))
                   )}

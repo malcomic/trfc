@@ -266,15 +266,18 @@ export async function admitMemberCheckin(
       .catch((err: Error) => console.error('Member care reset failed:', err?.message || err))
 
     import('./captainPoints.js')
-      .then(({ awardScanPointsForCheckin }) =>
-        awardScanPointsForCheckin({
-          memberId: member.id,
-          checkinId: inserted.rows[0].id,
-          event: {
-            points_kind: event.points_kind,
-            is_community_run: event.is_community_run,
-          },
-        })
+      .then(({ awardScanPointsForCheckin, maybeAwardFriendReferral }) =>
+        Promise.all([
+          awardScanPointsForCheckin({
+            memberId: member.id,
+            checkinId: inserted.rows[0].id,
+            event: {
+              points_kind: event.points_kind,
+              is_community_run: event.is_community_run,
+            },
+          }),
+          maybeAwardFriendReferral(member.id),
+        ])
       )
       .catch((err: Error) => console.error('Captain scan points failed:', err?.message || err))
 

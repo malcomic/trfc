@@ -204,6 +204,9 @@ export async function cancelTicket(ticketId: string, userId: string): Promise<Ca
 
   void notifyWaitlist(result.eventId)
   void sendCancellationEmail(userId, result)
+  void import('./eventCaptainRewards.js')
+    .then(({ clawbackTicketTargetPoints }) => clawbackTicketTargetPoints(result.eventId))
+    .catch((error) => console.error('Failed to claw back ticket-target points:', error))
   return result
 }
 

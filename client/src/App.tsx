@@ -60,6 +60,7 @@ import AdminDashboard from './pages/admin/AdminDashboard'
 import AdminAnalytics from './pages/AdminAnalytics'
 import AdminReports from './pages/AdminReports'
 import AdminEvents from './pages/admin/AdminEvents'
+import AdminEventPlanner from './pages/admin/AdminEventPlanner'
 import AdminProducts from './pages/admin/AdminProducts'
 import AdminProductCategories from './pages/admin/AdminProductCategories'
 import AdminFlashSales from './pages/admin/AdminFlashSales'
@@ -86,6 +87,7 @@ import AdminCaptainPoints from './pages/admin/AdminCaptainPoints'
 import AdminCaptainDuties from './pages/admin/AdminCaptainDuties'
 import AdminCaptainMonthClose from './pages/admin/AdminCaptainMonthClose'
 import AdminCaptainFlagged from './pages/admin/AdminCaptainFlagged'
+import AdminCaptainIssues from './pages/admin/AdminCaptainIssues'
 import AdminCaptainLeaderboard from './pages/admin/AdminCaptainLeaderboard'
 import AdminRegions from './pages/admin/AdminRegions'
 import AdminAnnouncements from './pages/admin/AdminAnnouncements'
@@ -115,6 +117,8 @@ import AdminPolicies from './pages/admin/AdminPolicies'
 import AdminPrivacySettings from './pages/admin/AdminPrivacySettings'
 import Unsubscribe from './pages/Unsubscribe'
 import MemberNotifications from './pages/member/MemberNotifications'
+import MemberEventFeedback from './pages/member/MemberEventFeedback'
+import MemberIssues from './pages/member/MemberIssues'
 import MemberPrivacy from './pages/member/MemberPrivacy'
 import MemberLayout from './components/member/MemberLayout'
 import MemberOverview from './pages/member/MemberOverview'
@@ -221,6 +225,7 @@ const router = createBrowserRouter(
           <Route path="analytics" element={<AdminAnalytics />} />
           <Route path="reports" element={<AdminReports />} />
           <Route path="events" element={<AdminEvents />} />
+          <Route path="events/:id/planner" element={<AdminEventPlanner />} />
           <Route path="products" element={<AdminProducts />} />
           <Route path="products/categories" element={<AdminProductCategories />} />
           <Route path="products/flash-sales" element={<AdminFlashSales />} />
@@ -259,6 +264,7 @@ const router = createBrowserRouter(
           <Route path="captains/month-close" element={<AdminCaptainMonthClose />} />
           <Route path="captains/leaderboard" element={<AdminCaptainLeaderboard />} />
           <Route path="captains/flagged" element={<AdminCaptainFlagged />} />
+          <Route path="captains/issues" element={<AdminCaptainIssues />} />
           <Route path="zones" element={<AdminRegions standalone />} />
         </Route>
 
@@ -318,6 +324,8 @@ const router = createBrowserRouter(
           <Route path="guides" element={<MemberGuides />} />
           <Route path="vote" element={<MemberVote />} />
           <Route path="notifications" element={<MemberNotifications />} />
+          <Route path="events/:eventId/feedback" element={<MemberEventFeedback />} />
+          <Route path="issues" element={<MemberIssues />} />
           <Route path="privacy" element={<MemberPrivacy />} />
           <Route path="*" element={<Navigate to="/dashboard" replace />} />
         </Route>

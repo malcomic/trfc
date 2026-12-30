@@ -151,6 +151,7 @@ describe('member visibility', () => {
     expect(String(sql)).toContain('a.archived_at IS NULL')
     expect(String(sql)).toContain('a.published_at >= u.created_at')
     expect(String(sql)).toContain(`a.audience = 'members' AND ${audienceSql('members')}`)
+    expect(String(sql)).toContain('captain_member_posts')
     expect(params).toEqual([USER_ID])
     expect(res.json).toHaveBeenCalledWith({ items: [{ id: 'a', read: false }, { id: 'b', read: true }], unread: 1 })
   })
@@ -164,6 +165,7 @@ describe('member visibility', () => {
     expect(String(sql)).toContain('a.published_at >= u.created_at')
     expect(String(sql)).toContain('a.id = ANY($2::uuid[])')
     expect(params).toEqual([USER_ID, [ANNOUNCEMENT_ID]])
+    expect(callsMatching('INSERT INTO captain_member_post_reads')).toHaveLength(1)
   })
 
   it('rejects ids that are not uuids', async () => {

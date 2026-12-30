@@ -7,6 +7,7 @@ export interface EventTicketTypeRow {
   name: string
   description: string | null
   price: number
+  base_price?: number
   capacity: number | null
   sort_order: number
   is_active: boolean
@@ -44,7 +45,7 @@ export async function getEventTicketTypes(
 
   const result = await query(
     `SELECT
-       ett.id, ett.event_id, ett.name, ett.description, ett.price, ett.capacity,
+       ett.id, ett.event_id, ett.name, ett.description, ett.price, ett.base_price, ett.capacity,
        ett.sort_order, ett.is_active, ett.members_only, ett.is_private, ett.private_token,
        COALESCE(sold.cnt, 0)::int AS sold_count
      FROM event_ticket_types ett
@@ -74,6 +75,7 @@ export async function getEventTicketTypes(
       name: row.name,
       description: row.description,
       price: Number(row.price),
+      base_price: row.base_price != null ? Number(row.base_price) : Number(row.price),
       capacity,
       sort_order: Number(row.sort_order) || 0,
       is_active: Boolean(row.is_active),

@@ -11,6 +11,25 @@ import { WaitlistError, joinWaitlist, listWaitlist, waitlistCounts } from '../ut
 import { poolDb } from '../utils/wallet.js'
 import { getPerk, perkNumber } from '../utils/memberPerks.js'
 import { DEFAULT_EARLY_HOURS, earlyUntil } from '../utils/memberEarly.js'
+import { captainRewardProgress, isActiveCaptain } from '../utils/eventCaptainRewards.js'
+import { captainSeatPrice } from '../utils/eventPlannerCalc.js'
+
+async function captainRewardForViewer(
+  eventId: string,
+  userId: string | undefined,
+  ticketTypes: Array<{ id: string; price: number; base_price?: number }> | undefined
+) {
+  if (!userId || !(await isActiveCaptain(userId))) return null
+  const progress = await captainRewardProgress(eventId, userId)
+  if (!progress) return null
+  const ticketTypesWithCaptainPrice = (ticketTypes ?? []).map((type) => ({
+    ...type,
+    captain_price: progress.alreadyHasSeat
+      ? Number(type.price)
+      : captainSeatPrice(Number(type.base_price ?? type.price), progress.rewardFund, progress.percentOff),
+  }))
+  return { progress, ticketTypes: ticketTypesWithCaptainPrice }
+}
 
 type EventRow = { id: string; [key: string]: any }
 
@@ -97,8 +116,11 @@ export const getEventById = async (req: Request, res: Response) => {
     const events = await attachTicketTypesToEvents(result.rows, true)
     const [event] = await withPublicSeats(events, req.user?.id)
     const rules = await getTicketRules()
+    const captainReward = await captainRewardForViewer(String(id), req.user?.id, event.ticket_types)
     res.json({
       ...event,
+      ticket_types: captainReward?.ticketTypes ?? event.ticket_types,
+      captain_reward: captainReward?.progress ?? null,
       payment_rules: {
         credit_days: rules.creditDays,
         deposit_pct: rules.depositPct,
@@ -202,6 +224,7 @@ interface EventSettings {
   memberEarlyBooking?: boolean
   capacity?: number | null
   zoneIds?: string[]
+  pointsKind?: string
 }
 
 function optionalInt(value: unknown, min: number, max: number): number | null | undefined | 'invalid' {
@@ -236,6 +259,14 @@ export function parseEventSettings(body: any): EventSettings | string {
     }
     settings.zoneIds = body.zone_ids
   }
+  const pointsKind = body.points_kind ?? body.pointsKind
+  if (pointsKind !== undefined && pointsKind !== null && pointsKind !== '') {
+    const allowed = ['none', 'zone_run', 'common_run', 'hike', 'fit_fest', 'marathon']
+    if (!allowed.includes(String(pointsKind))) {
+      return 'points_kind must be a free zonal, community run, hike, Fit Fest, marathon, or none'
+    }
+    settings.pointsKind = String(pointsKind)
+  }
   return settings
 }
 
@@ -251,6 +282,10 @@ async function saveEventSettings(eventId: string, settings: EventSettings) {
   if (settings.memberPriorityPct !== undefined) add('member_priority_pct', settings.memberPriorityPct)
   if (settings.memberEarlyBooking !== undefined) add('member_early_booking', settings.memberEarlyBooking)
   if (settings.capacity !== undefined) add('capacity', settings.capacity)
+  if (settings.pointsKind !== undefined) {
+    add('points_kind', settings.pointsKind)
+    add('is_community_run', settings.pointsKind === 'common_run')
+  }
   if (sets.length > 0) await query(`UPDATE events SET ${sets.join(', ')} WHERE id = $1`, params)
   if (settings.zoneIds !== undefined) {
     await query('DELETE FROM event_zones WHERE event_id = $1', [eventId])
@@ -375,8 +410,8 @@ export async function createEventTicketType(req: Request, res: Response) {
 
     const result = await query(
       `INSERT INTO event_ticket_types
-         (event_id, name, description, price, capacity, sort_order, is_active, members_only, is_private, private_token)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+         (event_id, name, description, price, base_price, capacity, sort_order, is_active, members_only, is_private, private_token)
+       VALUES ($1, $2, $3, $4, $4, $5, $6, $7, $8, $9, $10)
        RETURNING *`,
       [
         eventId,
@@ -435,7 +470,7 @@ export async function updateEventTicketType(req: Request, res: Response) {
       typeof req.body.is_private === 'boolean' ? req.body.is_private : null
 
     const existing = await query(
-      `SELECT id, is_private, private_token FROM event_ticket_types
+      `SELECT id, is_private, private_token, price, base_price FROM event_ticket_types
        WHERE id = $1 AND event_id = $2`,
       [typeId, eventId]
     )
@@ -456,7 +491,8 @@ export async function updateEventTicketType(req: Request, res: Response) {
       `UPDATE event_ticket_types
        SET name = $1, description = $2, price = $3, capacity = $4,
            sort_order = $5, is_active = $6, members_only = COALESCE($9, members_only),
-           is_private = $10, private_token = $11
+           is_private = $10, private_token = $11,
+           base_price = CASE WHEN base_price IS NULL OR base_price = price THEN $3 ELSE base_price END
        WHERE id = $7 AND event_id = $8
        RETURNING *`,
       [

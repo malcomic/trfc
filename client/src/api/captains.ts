@@ -9,6 +9,7 @@ export type CommissionSourceType =
   | 'membership'
   | 'ticket'
   | 'event_share'
+  | 'event_host'
 
 /** Resolved referral: a zone link, or a captain's personal link (which also joins that zone). */
 export interface Referrer {
@@ -281,6 +282,7 @@ export const SOURCE_LABELS: Record<CommissionSourceType, string> = {
   membership: 'Membership',
   ticket: 'Event ticket',
   event_share: 'Event profit share',
+  event_host: 'Community run host share',
 }
 
 export const getReferrer = async (code: string): Promise<Referrer> => {
@@ -386,6 +388,14 @@ export interface CaptainPointsSummary {
   line: number
   recent: CaptainPointsLedgerRow[]
   ladder?: CaptainLadderSummary
+  saturdayBonus?: {
+    month: string
+    members: number
+    qualified: number
+    targetPercent: number
+    met: boolean
+    awarded: boolean
+  }
 }
 
 export const getMyCaptainPoints = async (): Promise<CaptainPointsSummary> => {
@@ -442,6 +452,105 @@ export const getMyCaptainScorecard = async (): Promise<CaptainScorecard> => {
   const { data } = await api.get('/captains/me/scorecard')
   return data
 }
+
+export interface CaptainReport {
+  id: string | null
+  period_key: string | null
+  status: 'pending' | 'on_time' | 'late' | 'missing' | null
+  body: string | null
+  submitted_at: string | null
+  decided_at: string | null
+  note: string | null
+}
+
+export const getMyCaptainReports = async (): Promise<{ periodKey: string; reports: CaptainReport[] }> =>
+  (await api.get('/captains/me/reports')).data
+
+export const submitMyCaptainReport = async (body: string) =>
+  (await api.post('/captains/me/reports', { body })).data
+
+export interface CaptainMemberPost {
+  id: string
+  kind: 'announcement' | 'motivation'
+  title: string
+  body: string
+  published_at: string
+}
+
+export const getMyCaptainPosts = async (): Promise<{
+  posts: CaptainMemberPost[]
+  awardedThisMonth: number
+  cap: number
+  points: number
+}> => (await api.get('/captains/me/posts')).data
+
+export const publishMyCaptainPost = async (data: {
+  kind: 'announcement' | 'motivation'
+  title: string
+  body: string
+}) => (await api.post('/captains/me/posts', data)).data
+
+export interface CaptainSocialPost {
+  id: string
+  event_id: string | null
+  url: string
+  note: string | null
+  status: 'pending' | 'approved' | 'rejected'
+  reject_reason: string | null
+  created_at: string
+  decided_at: string | null
+  event_title: string | null
+}
+
+export const getMyCaptainSocialPosts = async (): Promise<{
+  posts: CaptainSocialPost[]
+  awardedThisMonth: number
+  cap: number
+  points: number
+}> => (await api.get('/captains/me/social-posts')).data
+
+export const submitMyCaptainSocialPost = async (data: {
+  url: string
+  eventId?: string
+  note?: string
+}) => (await api.post('/captains/me/social-posts', data)).data
+
+export interface CaptainEventProgress {
+  eventId: string
+  title: string
+  eventDate: string
+  published: boolean
+  closed: boolean
+  sales: number
+  percentOff: number
+  freeTicketSales: number | null
+  salesStillNeeded: number
+  nextLevel: { key: string; salesNeeded: number; salesRemaining: number } | null
+  alreadyHasSeat: boolean
+  rewardFund: number
+  points: {
+    quarter: number
+    half: number
+    threeQuarter: number
+    target: number
+    extra: number
+    awarded: boolean
+  }
+}
+
+export const getMyCaptainEvents = async (): Promise<CaptainEventProgress[]> =>
+  (await api.get('/captains/me/events')).data
+
+export const getMyCaptainEventFeedback = async (): Promise<
+  Array<{
+    event_id: string
+    title: string
+    event_date: string
+    sent_at: string
+    scanned_count: number
+    reply_count: number
+  }>
+> => (await api.get('/captains/me/event-feedback')).data
 
 export const getMyZoneOverview = async (): Promise<CaptainZoneOverview> => {
   const response = await api.get('/captains/me/overview')

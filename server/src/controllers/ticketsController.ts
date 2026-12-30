@@ -28,6 +28,7 @@ import { getPerk, perkNumber } from '../utils/memberPerks.js'
 import { DEFAULT_EARLY_HOURS, earlyUntil, earlyWindowOpen, formatNairobiTime } from '../utils/memberEarly.js'
 import { randomUUID } from 'crypto'
 import type { PoolClient } from 'pg'
+import { priceCaptainOwnSeat } from '../utils/eventCaptainRewards.js'
 
 class BookingError extends Error {
   constructor(message: string, public status = 400, public waitlist = false) {
@@ -210,17 +211,27 @@ export async function buyTicket(req: Request, res: Response) {
       const referralRegionId = await resolveReferralRegion(client, userId, normalizedEmail)
       const purchaseBatchId = randomUUID()
       const ticketIds: string[] = []
+      const unitPrices: number[] = []
       for (let i = 0; i < quantity; i++) {
+        const priced = await priceCaptainOwnSeat({
+          eventId,
+          userId,
+          listedPrice: Number(ticketType.price),
+          basePrice: Number(ticketType.base_price ?? ticketType.price),
+          seatIndex: i,
+          db: client,
+        })
         const ticketResult = await client.query(
           `INSERT INTO tickets
              (user_id, event_id, ticket_type_id, unit_price, purchase_batch_id, phone, email, attendee_name,
-              payment_provider, payment_status, zone_id, seat_pool, referral_region_id, terms_version, terms_accepted_at)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'mpesa', 'pending', $9, $10, $11, $12, NOW()) RETURNING id`,
+              payment_provider, payment_status, zone_id, seat_pool, referral_region_id, terms_version, terms_accepted_at,
+              captain_discount_pct, captain_reward_fund)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'mpesa', 'pending', $9, $10, $11, $12, NOW(), $13, $14) RETURNING id`,
           [
             userId,
             eventId,
             ticketTypeId,
-            Number(ticketType.price),
+            priced.unitPrice,
             purchaseBatchId,
             msisdn,
             normalizedEmail,
@@ -229,14 +240,18 @@ export async function buyTicket(req: Request, res: Response) {
             pools?.[i] ?? 'open',
             referralRegionId,
             rules.termsVersion,
+            priced.discountPct,
+            priced.rewardFund,
           ]
         )
         ticketIds.push(ticketResult.rows[0].id)
+        unitPrices.push(priced.unitPrice)
       }
-      return { event, ticketType, purchaseBatchId, ticketIds }
+      return { event, ticketType, purchaseBatchId, ticketIds, unitPrices }
     })
-    const { event, ticketType, purchaseBatchId, ticketIds } = booked
-    const unitPrice = Number(ticketType.price)
+    const { event, ticketType, purchaseBatchId, ticketIds, unitPrices } = booked
+    const unitPrice = unitPrices[0] ?? Number(ticketType.price)
+    const totalPrice = unitPrices.reduce((sum, price) => sum + price, 0)
 
     res.status(201).json({
       purchaseBatchId,
@@ -247,7 +262,7 @@ export async function buyTicket(req: Request, res: Response) {
       ticketTypeId,
       ticketTypeName: ticketType.name,
       pricePerTicket: unitPrice,
-      totalPrice: unitPrice * quantity,
+      totalPrice,
       attendeeName: normalizedName,
       zoneId: zone.id,
       zoneName: zone.name,

@@ -11,6 +11,7 @@ import { startFinderLeadReminderScheduler } from './jobs/finderLeadReminders.js'
 import { startInstallmentScheduler } from './jobs/installmentJobs.js';
 import { startCreditScheduler } from './jobs/creditJobs.js';
 import { startAnnouncementEmailScheduler } from './jobs/announcementEmails.js';
+import { startEventFeedbackEmailScheduler } from './jobs/eventFeedbackEmails.js';
 import { startMembershipScheduler } from './jobs/membershipJobs.js';
 import { startRetentionScheduler } from './jobs/retentionJobs.js';
 import { startSundayCheckinReminderScheduler } from './jobs/sundayCheckinReminders.js';
@@ -166,6 +167,7 @@ const startServer = async () => {
       startInstallmentScheduler();
       startCreditScheduler();
       startAnnouncementEmailScheduler();
+      startEventFeedbackEmailScheduler();
       startMembershipScheduler();
       startRetentionScheduler();
       startPointsScheduler();

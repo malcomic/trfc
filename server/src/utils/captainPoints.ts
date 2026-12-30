@@ -31,6 +31,23 @@ export type CaptainPointsKind =
   | 'serious_breach'
   | 'flagged_return'
   | 'cotm_bonus'
+  | 'program_finish'
+  | 'testimonial'
+  | 'captain_program_finish'
+  | 'captain_post'
+  | 'social_post'
+  | 'event_feedback'
+  | 'issue_solved'
+  | 'ticket_target_quarter'
+  | 'ticket_target_half'
+  | 'ticket_target_three_quarter'
+  | 'ticket_target'
+  | 'ticket_target_extra'
+  | 'ticket_target_q_back'
+  | 'ticket_target_h_back'
+  | 'ticket_target_tq_back'
+  | 'ticket_target_back'
+  | 'ticket_target_x_back'
 
 export interface CaptainPointsSettings {
   leadSaturdayPoints: number
@@ -78,6 +95,15 @@ export interface CaptainPointsSettings {
   cotmSecondPoints: number
   cotmThirdPoints: number
   cotmStartMonth: string
+  programFinishPoints: number
+  testimonialPoints: number
+  captainProgramFinishPoints: number
+  captainPostPoints: number
+  captainPostCap: number
+  socialPostPoints: number
+  socialPostCap: number
+  eventFeedbackPoints: number
+  issueSolvePoints: number
   updatedAt: Date | null
 }
 
@@ -138,6 +164,15 @@ export const DEFAULT_CAPTAIN_POINTS_SETTINGS: CaptainPointsSettings = {
   cotmSecondPoints: 50,
   cotmThirdPoints: 30,
   cotmStartMonth: '2027-01',
+  programFinishPoints: 20,
+  testimonialPoints: 10,
+  captainProgramFinishPoints: 30,
+  captainPostPoints: 3,
+  captainPostCap: 12,
+  socialPostPoints: 5,
+  socialPostCap: 4,
+  eventFeedbackPoints: 3,
+  issueSolvePoints: 5,
   updatedAt: null,
 }
 
@@ -212,6 +247,15 @@ function settingsFromRow(row: Record<string, unknown> | undefined): CaptainPoint
     cotmSecondPoints: Number(row.cotm_second_points ?? 50),
     cotmThirdPoints: Number(row.cotm_third_points ?? 30),
     cotmStartMonth: String(row.cotm_start_month || '2027-01'),
+    programFinishPoints: Number(row.program_finish_points ?? 20),
+    testimonialPoints: Number(row.testimonial_points ?? 10),
+    captainProgramFinishPoints: Number(row.captain_program_finish_points ?? 30),
+    captainPostPoints: Number(row.captain_post_points ?? 3),
+    captainPostCap: Number(row.captain_post_cap ?? 12),
+    socialPostPoints: Number(row.social_post_points ?? 5),
+    socialPostCap: Number(row.social_post_cap ?? 4),
+    eventFeedbackPoints: Number(row.event_feedback_points ?? 3),
+    issueSolvePoints: Number(row.issue_solve_points ?? 5),
     updatedAt: row.updated_at ? new Date(String(row.updated_at)) : null,
   }
 }
@@ -339,13 +383,69 @@ export async function listCaptainPointsLedger(
   return result.rows
 }
 
+async function deterministicUuid(seed: string): Promise<string> {
+  const result = await query(`SELECT md5($1)::uuid AS id`, [seed])
+  return result.rows[0].id as string
+}
+
+export async function loadSaturdayAttendanceProgress(captainId: string, month: string) {
+  const members = await query(
+    `SELECT COUNT(*)::int AS n FROM users
+     WHERE captain_id = $1 AND role = 'member' AND deletion_requested_at IS NULL`,
+    [captainId]
+  )
+  const memberCount = Number(members.rows[0]?.n ?? 0)
+  const qualified = await query(
+    `WITH scans AS (
+       SELECT ec.event_id, ec.user_id FROM event_checkins ec
+       UNION
+       SELECT t.event_id, t.user_id FROM tickets t
+       WHERE t.checked_in_at IS NOT NULL AND t.user_id IS NOT NULL
+     ),
+     attendance AS (
+       SELECT DISTINCT s.user_id, (e.event_date AT TIME ZONE 'Africa/Nairobi')::date AS day
+       FROM scans s
+       JOIN events e ON e.id = s.event_id
+       JOIN users u ON u.id = s.user_id
+       WHERE u.captain_id = $1
+         AND u.role = 'member'
+         AND u.deletion_requested_at IS NULL
+         AND e.cancelled_at IS NULL
+         AND EXTRACT(DOW FROM (e.event_date AT TIME ZONE 'Africa/Nairobi')::date) = 6
+         AND to_char(e.event_date AT TIME ZONE 'Africa/Nairobi', 'YYYY-MM') = $2
+         AND e.event_date <= NOW()
+     )
+     SELECT COUNT(*)::int AS n
+     FROM (
+       SELECT user_id FROM attendance GROUP BY user_id HAVING COUNT(*) >= 3
+     ) q`,
+    [captainId, month]
+  )
+  const qualifiedCount = Number(qualified.rows[0]?.n ?? 0)
+  const awarded = await query(
+    `SELECT 1 FROM captain_points_ledger
+     WHERE captain_id = $1 AND kind = 'saturday_attendance_bonus' AND month = $2
+     LIMIT 1`,
+    [captainId, month]
+  )
+  return {
+    month,
+    members: memberCount,
+    qualified: qualifiedCount,
+    targetPercent: 30,
+    met: memberCount > 0 && qualifiedCount / memberCount >= 0.3,
+    awarded: !!awarded.rows[0],
+  }
+}
+
 export async function getCaptainPointsSummary(captainId: string) {
   const settings = await getCaptainPointsSettings()
   const month = nairobiMonthKey()
-  const [monthScore, total, recent] = await Promise.all([
+  const [monthScore, total, recent, saturdayBonus] = await Promise.all([
     sumMonthPoints(captainId, month),
     sumTotalPoints(captainId),
     listCaptainPointsLedger(captainId, { limit: 30 }),
+    loadSaturdayAttendanceProgress(captainId, month),
   ])
   return {
     month,
@@ -353,6 +453,7 @@ export async function getCaptainPointsSummary(captainId: string) {
     total,
     line: settings.monthlySafeLine,
     recent,
+    saturdayBonus,
   }
 }
 
@@ -485,6 +586,140 @@ export async function awardSalePoints(input: {
   })
 }
 
+export async function maybeAwardFriendReferral(memberId: string) {
+  const referral = await query(
+    `SELECT id FROM member_referrals WHERE referred_id = $1 LIMIT 1`,
+    [memberId]
+  )
+  const referralId = referral.rows[0]?.id as string | undefined
+  if (!referralId) return null
+
+  const member = await query(
+    `SELECT captain_id FROM users WHERE id = $1 AND captain_id IS NOT NULL AND deletion_requested_at IS NULL`,
+    [memberId]
+  )
+  const captainId = member.rows[0]?.captain_id as string | undefined
+  if (!captainId) return null
+
+  const settings = await getCaptainPointsSettings()
+  if (settings.friendReferralPoints <= 0) return null
+  return appendCaptainPoints({
+    captainId,
+    points: settings.friendReferralPoints,
+    kind: 'friend_referral',
+    sourceType: 'member_referral',
+    sourceId: referralId,
+    note: 'Friend referred by a member attended their first activity',
+  })
+}
+
+export async function awardProgramFinish(userId: string, programId: string) {
+  const enrollment = await query(
+    `SELECT id FROM program_enrollments WHERE user_id = $1 AND program = $2 LIMIT 1`,
+    [userId, programId]
+  )
+  const enrollmentId = enrollment.rows[0]?.id as string | undefined
+  if (!enrollmentId) return { memberAward: null, captainAward: null }
+
+  const settings = await getCaptainPointsSettings()
+  const member = await query(
+    `SELECT captain_id FROM users WHERE id = $1 AND deletion_requested_at IS NULL`,
+    [userId]
+  )
+  const captainId = member.rows[0]?.captain_id as string | undefined
+  let memberAward = null
+  if (captainId && settings.programFinishPoints > 0) {
+    memberAward = await appendCaptainPoints({
+      captainId,
+      points: settings.programFinishPoints,
+      kind: 'program_finish',
+      sourceType: 'program_enrollment',
+      sourceId: enrollmentId,
+      note: 'Member finished a program',
+    })
+  }
+
+  let captainAward = null
+  const captain = await query(
+    `SELECT user_id FROM captains WHERE user_id = $1 AND status = 'active'`,
+    [userId]
+  )
+  if (captain.rows[0] && settings.captainProgramFinishPoints > 0) {
+    const { getPublishedContent } = await import('./programCatalog.js')
+    const content = await getPublishedContent(programId)
+    if (Number(content?.page?.price ?? 0) === 0) {
+      const sourceId = await deterministicUuid(`captain_program_finish:${userId}`)
+      captainAward = await appendCaptainPoints({
+        captainId: userId,
+        points: settings.captainProgramFinishPoints,
+        kind: 'captain_program_finish',
+        sourceType: 'captain_program_finish',
+        sourceId,
+        note: 'Captain finished their own free program',
+      })
+    }
+  }
+
+  return { memberAward, captainAward }
+}
+
+export async function awardApprovedTestimonial(testimonialId: string, userId: string | null | undefined) {
+  if (!userId) return null
+  const member = await query(
+    `SELECT captain_id FROM users WHERE id = $1 AND captain_id IS NOT NULL AND deletion_requested_at IS NULL`,
+    [userId]
+  )
+  const captainId = member.rows[0]?.captain_id as string | undefined
+  if (!captainId) return null
+  const settings = await getCaptainPointsSettings()
+  if (settings.testimonialPoints <= 0) return null
+  return appendCaptainPoints({
+    captainId,
+    points: settings.testimonialPoints,
+    kind: 'testimonial',
+    sourceType: 'testimonial',
+    sourceId: testimonialId,
+    note: 'Member testimonial approved',
+  })
+}
+
+export async function awardSaturdayAttendanceBonuses(month: string, adminId: string) {
+  const settings = await getCaptainPointsSettings()
+  if (settings.saturdayAttendanceBonusPoints <= 0) return []
+  const captains = await query(`SELECT user_id FROM captains WHERE status = 'active'`)
+  const awarded = []
+  for (const row of captains.rows) {
+    const captainId = String(row.user_id)
+    const progress = await loadSaturdayAttendanceProgress(captainId, month)
+    if (!progress.met) continue
+    const sourceId = await deterministicUuid(`saturday_bonus:${captainId}:${month}`)
+    const ledger = await appendCaptainPoints({
+      captainId,
+      points: settings.saturdayAttendanceBonusPoints,
+      kind: 'saturday_attendance_bonus',
+      month,
+      sourceType: 'saturday_bonus',
+      sourceId,
+      createdBy: adminId,
+      note: `Saturday attendance ${progress.qualified}/${progress.members} members`,
+    })
+    if (ledger) awarded.push({ captainId, ...progress, points: settings.saturdayAttendanceBonusPoints })
+  }
+  return awarded
+}
+
+export async function listSaturdayBonuses(month: string) {
+  const result = await query(
+    `SELECT l.captain_id, l.points, l.note, u.name AS captain_name
+     FROM captain_points_ledger l
+     JOIN users u ON u.id = l.captain_id
+     WHERE l.kind = 'saturday_attendance_bonus' AND l.month = $1
+     ORDER BY u.name`,
+    [month]
+  )
+  return result.rows
+}
+
 const SETTINGS_COLUMN_MAP: Record<keyof Omit<CaptainPointsSettings, 'updatedAt'>, string> = {
   leadSaturdayPoints: 'lead_saturday_points',
   leadMidweekPoints: 'lead_midweek_points',
@@ -531,6 +766,15 @@ const SETTINGS_COLUMN_MAP: Record<keyof Omit<CaptainPointsSettings, 'updatedAt'>
   cotmSecondPoints: 'cotm_second_points',
   cotmThirdPoints: 'cotm_third_points',
   cotmStartMonth: 'cotm_start_month',
+  programFinishPoints: 'program_finish_points',
+  testimonialPoints: 'testimonial_points',
+  captainProgramFinishPoints: 'captain_program_finish_points',
+  captainPostPoints: 'captain_post_points',
+  captainPostCap: 'captain_post_cap',
+  socialPostPoints: 'social_post_points',
+  socialPostCap: 'social_post_cap',
+  eventFeedbackPoints: 'event_feedback_points',
+  issueSolvePoints: 'issue_solve_points',
 }
 
 export async function updateCaptainPointsSettings(

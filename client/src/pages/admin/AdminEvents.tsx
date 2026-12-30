@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { useForm } from 'react-hook-form'
-import { Trash2, Edit2, Plus, Ticket, ClipboardCheck, Coins, Ban, Copy, RefreshCw } from 'lucide-react'
+import { Trash2, Edit2, Plus, Ticket, ClipboardCheck, Coins, Ban, Copy, RefreshCw, Mail, Calculator } from 'lucide-react'
+import { Link } from 'react-router-dom'
 import {
   getEventsForAdmin,
   createEvent,
@@ -21,6 +22,7 @@ import AdminMobileCard, { AdminMobileCardRow } from '../../components/admin/Admi
 import AdminResponsiveData from '../../components/admin/AdminResponsiveData'
 import ZoneChips from '../../components/admin/ZoneChips'
 import EventSettlementPanel from '../../components/admin/EventSettlementPanel'
+import EventFeedbackPanel from '../../components/admin/EventFeedbackPanel'
 import EventWaitlistPanel from '../../components/admin/EventWaitlistPanel'
 import ScanListPanel from '../../components/attendance/ScanListPanel'
 import { getZones, type Zone } from '../../api/zones'
@@ -83,6 +85,7 @@ export default function AdminEvents() {
   const [zoneIds, setZoneIds] = useState<string[]>([])
   const [scanEventId, setScanEventId] = useState<string | null>(null)
   const [settlementEventId, setSettlementEventId] = useState<string | null>(null)
+  const [feedbackEventId, setFeedbackEventId] = useState<string | null>(null)
   const [waitlistEvent, setWaitlistEvent] = useState<AdminEvent | null>(null)
   const [cancelTarget, setCancelTarget] = useState<AdminEvent | null>(null)
   const [cancelReason, setCancelReason] = useState('')
@@ -149,6 +152,7 @@ export default function AdminEvents() {
         member_early_booking: Boolean(data.member_early_booking),
         capacity: optionalNumber(data.capacity),
         zone_ids: zoneIds,
+        points_kind: data.points_kind || 'none',
       }
 
       if (editingId) {
@@ -195,6 +199,7 @@ export default function AdminEvents() {
       member_priority_pct: event.member_priority_pct ?? '',
       member_early_booking: Boolean(event.member_early_booking),
       capacity: event.capacity ?? '',
+      points_kind: event.points_kind || (event.is_community_run ? 'common_run' : 'none'),
     })
     setZoneIds((event.zones ?? []).map((z) => z.id))
     setShowModal(true)
@@ -413,6 +418,13 @@ export default function AdminEvents() {
                     >
                       <Ticket size={18} />
                     </button>
+                    <Link
+                      to={`/admin/events/${event.id}/planner`}
+                      className="flex items-center gap-1 text-indigo-600 dark:text-indigo-400 hover:opacity-80 min-h-[44px]"
+                      title="Event planner"
+                    >
+                      <Calculator size={18} />
+                    </Link>
                     <button onClick={() => handleEdit(event)} className="flex items-center gap-1 text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300 min-h-[44px]">
                       <Edit2 size={18} />
                     </button>
@@ -424,6 +436,11 @@ export default function AdminEvents() {
                     {eventStarted(event) && !event.cancelled_at && (
                       <button onClick={() => setSettlementEventId(event.id)} className="flex items-center gap-1 text-amber-600 dark:text-amber-400 hover:opacity-80 min-h-[44px]" title="Captains' profit share">
                         <Coins size={18} />
+                      </button>
+                    )}
+                    {eventStarted(event) && !event.cancelled_at && (
+                      <button onClick={() => setFeedbackEventId(event.id)} className="flex items-center gap-1 text-sky-600 dark:text-sky-400 hover:opacity-80 min-h-[44px]" title="Send feedback email">
+                        <Mail size={18} />
                       </button>
                     )}
                     {!event.cancelled_at && (
@@ -448,6 +465,9 @@ export default function AdminEvents() {
                 <button onClick={() => setTypesEvent(event)} className="flex items-center gap-1 text-primary dark:text-primary-dark min-h-[44px] px-3">
                   <Ticket size={18} /> Tickets
                 </button>
+                <Link to={`/admin/events/${event.id}/planner`} className="flex items-center gap-1 text-indigo-600 dark:text-indigo-400 min-h-[44px] px-3">
+                  <Calculator size={18} /> Planner
+                </Link>
                 <button onClick={() => handleEdit(event)} className="flex items-center gap-1 text-blue-600 dark:text-blue-400 min-h-[44px] px-3">
                   <Edit2 size={18} /> Edit
                 </button>
@@ -459,6 +479,11 @@ export default function AdminEvents() {
                 {eventStarted(event) && !event.cancelled_at && (
                   <button onClick={() => setSettlementEventId(event.id)} className="flex items-center gap-1 text-amber-600 dark:text-amber-400 min-h-[44px] px-3">
                     <Coins size={18} /> Share
+                  </button>
+                )}
+                {eventStarted(event) && !event.cancelled_at && (
+                  <button onClick={() => setFeedbackEventId(event.id)} className="flex items-center gap-1 text-sky-600 dark:text-sky-400 min-h-[44px] px-3">
+                    <Mail size={18} /> Feedback
                   </button>
                 )}
                 {!event.cancelled_at && (
@@ -525,6 +550,21 @@ export default function AdminEvents() {
                   rows={6}
                   className="w-full border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 bg-white dark:bg-gray-700 text-gray-900 dark:text-white"
                 />
+              </div>
+
+              <div>
+                <label className="block text-sm font-semibold mb-1 text-gray-900 dark:text-gray-100">Event type</label>
+                <select
+                  {...register('points_kind')}
+                  className="w-full border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 bg-white dark:bg-gray-700 text-gray-900 dark:text-white"
+                >
+                  <option value="none">Not set</option>
+                  <option value="zone_run">Free zonal walk or run</option>
+                  <option value="common_run">Community run</option>
+                  <option value="hike">Hike</option>
+                  <option value="fit_fest">Fit Fest</option>
+                  <option value="marathon">Marathon</option>
+                </select>
               </div>
 
               <div>
@@ -936,6 +976,9 @@ export default function AdminEvents() {
       )}
       {settlementEventId && (
         <EventSettlementPanel eventId={settlementEventId} onClose={() => setSettlementEventId(null)} />
+      )}
+      {feedbackEventId && (
+        <EventFeedbackPanel eventId={feedbackEventId} onClose={() => setFeedbackEventId(null)} />
       )}
       {waitlistEvent && (
         <EventWaitlistPanel eventId={waitlistEvent.id} title={waitlistEvent.title} onClose={() => setWaitlistEvent(null)} />

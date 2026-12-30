@@ -7,6 +7,8 @@ import {
   buildSettlementPayoutReminderEmailText,
 } from './emailTemplates.js'
 import { getTicketRules } from './ticketRules.js'
+import { effectiveCaptainSharePct, getEventPlannerSettings } from './eventPlanner.js'
+import { isPaidPlannerType, roundKes, sharesForType } from './eventPlannerCalc.js'
 import {
   buildCaptainTicketWeights,
   loadZoneCaptains,
@@ -46,6 +48,14 @@ export interface SettlementBreakdown {
   perTicketValue: number
   captainPool: number
   lines: SettlementLine[]
+  publishedPlanner?: boolean
+  rewardFundTotal?: number
+  managerShare?: number
+  hostShare?: number
+  hostSharePaid?: number
+  hostWithheld?: boolean
+  trfcKeeps?: number
+  hostRegionId?: string | null
 }
 
 const round2 = (n: number) => Math.round(n * 100) / 100
@@ -88,11 +98,53 @@ export function splitCaptainShare(input: {
 
 async function loadEvent(eventId: string) {
   const result = await query(
-    `SELECT id, title, cancelled_at, (event_date AT TIME ZONE 'Africa/Nairobi') AS starts_at FROM events WHERE id = $1`,
+    `SELECT id, title, cancelled_at, points_kind, is_community_run, host_region_id, event_date,
+            (event_date AT TIME ZONE 'Africa/Nairobi') AS starts_at FROM events WHERE id = $1`,
     [eventId]
   )
   if (result.rows.length === 0) throw new SettlementError('Event not found', 404)
-  return result.rows[0] as { id: string; title: string; cancelled_at: Date | null; starts_at: Date }
+  return result.rows[0] as {
+    id: string
+    title: string
+    cancelled_at: Date | null
+    starts_at: Date
+    points_kind: string | null
+    is_community_run: boolean
+    host_region_id: string | null
+    event_date: Date
+  }
+}
+
+async function loadPublishedPlannerSplit(eventId: string) {
+  const result = await query(
+    `SELECT p.reward_fund::float AS reward_fund, p.captain_share_pct::float AS captain_share_pct,
+            p.manager_pct::float AS manager_pct, p.host_pct::float AS host_pct, p.prices_published_at,
+            e.points_kind, e.is_community_run, e.host_region_id, e.event_date,
+            c.venue_confirmed, c.route_confirmed, c.volunteers_organized
+     FROM event_planners p
+     JOIN events e ON e.id = p.event_id
+     LEFT JOIN event_host_checklists c ON c.event_id = e.id
+     WHERE p.event_id = $1`,
+    [eventId]
+  )
+  const row = result.rows[0]
+  if (!row?.prices_published_at) return null
+  const kind = row.points_kind === 'none' && row.is_community_run ? 'common_run' : row.points_kind
+  if (!isPaidPlannerType(kind)) return null
+  return row as {
+    reward_fund: number
+    captain_share_pct: number
+    manager_pct: number | null
+    host_pct: number | null
+    prices_published_at: Date
+    points_kind: string
+    is_community_run: boolean
+    host_region_id: string | null
+    event_date: Date
+    venue_confirmed: boolean | null
+    route_confirmed: boolean | null
+    volunteers_organized: boolean | null
+  }
 }
 
 /** Works out the share from used tickets, other revenue, and recorded costs. Nothing is saved. */
@@ -135,19 +187,74 @@ export async function computeSettlement(eventId: string): Promise<SettlementBrea
      ORDER BY used_tickets DESC, r.name`,
     [eventId]
   )
-  return splitCaptainShare({
-    revenue: Number(usage.rows[0].revenue),
-    otherRevenue: Number(otherRevenue.rows[0].total),
-    costs: Number(costs.rows[0].total),
-    pct: rules.captainProfitShareEnabled ? rules.captainProfitSharePct : 0,
-    usedCount: usage.rows[0].used_count,
-    zones: zones.rows.map((row) => ({
-      regionId: row.region_id,
-      regionName: row.region_name,
-      captainCount: Number(row.captain_count ?? 0),
-      usedTickets: row.used_tickets,
-    })),
+  const zoneUsage = zones.rows.map((row) => ({
+    regionId: row.region_id,
+    regionName: row.region_name,
+    captainCount: Number(row.captain_count ?? 0),
+    usedTickets: row.used_tickets,
+  }))
+  const published = await loadPublishedPlannerSplit(eventId)
+  if (!published) {
+    return splitCaptainShare({
+      revenue: Number(usage.rows[0].revenue),
+      otherRevenue: Number(otherRevenue.rows[0].total),
+      costs: Number(costs.rows[0].total),
+      pct: rules.captainProfitShareEnabled ? rules.captainProfitSharePct : 0,
+      usedCount: usage.rows[0].used_count,
+      zones: zoneUsage,
+    })
+  }
+
+  const settings = await getEventPlannerSettings()
+  const kind =
+    published.points_kind === 'none' && published.is_community_run ? 'common_run' : published.points_kind
+  const settled = await query(`SELECT pct FROM event_settlements WHERE event_id = $1`, [eventId])
+  const shares = sharesForType(kind, settings, {
+    captainSharePct: published.captain_share_pct,
+    managerPct: published.manager_pct,
+    hostPct: published.host_pct,
   })
+  const pct = effectiveCaptainSharePct(
+    published.event_date,
+    shares.captainSharePct,
+    settings,
+    settled.rows.length > 0
+  )
+  const usedCount = Number(usage.rows[0].used_count)
+  const rewardFundTotal = roundKes(usedCount * Number(published.reward_fund || 0))
+  const ticketRevenue = round2(Number(usage.rows[0].revenue))
+  const other = round2(Number(otherRevenue.rows[0].total))
+  const revenue = round2(ticketRevenue + other)
+  const costTotal = round2(Number(costs.rows[0].total))
+  const grossProfit = round2(Math.max(0, revenue - costTotal - rewardFundTotal))
+  const captain = splitCaptainShare({
+    revenue: ticketRevenue,
+    otherRevenue: other,
+    costs: costTotal + rewardFundTotal,
+    pct,
+    usedCount,
+    zones: zoneUsage,
+  })
+  const remainder = round2(Math.max(0, grossProfit - captain.captainPool))
+  const managerShare = remainder > 0 ? roundKes((shares.managerPct / 100) * remainder) : 0
+  const hostShare = remainder > 0 ? roundKes((shares.hostPct / 100) * remainder) : 0
+  const checklistDone = Boolean(
+    published.venue_confirmed && published.route_confirmed && published.volunteers_organized
+  )
+  const hostSharePaid = kind === 'common_run' && checklistDone && published.host_region_id ? hostShare : 0
+  return {
+    ...captain,
+    costs: costTotal,
+    grossProfit,
+    publishedPlanner: true,
+    rewardFundTotal,
+    managerShare,
+    hostShare,
+    hostSharePaid,
+    hostWithheld: hostShare > 0 && hostSharePaid === 0,
+    trfcKeeps: roundKes(remainder - managerShare - hostSharePaid),
+    hostRegionId: published.host_region_id,
+  }
 }
 
 export async function getSettlement(eventId: string) {
@@ -156,6 +263,9 @@ export async function getSettlement(eventId: string) {
     `SELECT s.revenue::float AS revenue, s.other_revenue::float AS other_revenue, s.costs::float AS costs,
             s.gross_profit::float AS gross_profit, s.pct::float AS pct, s.used_count,
             s.per_ticket_value::float AS per_ticket_value, s.captain_pool::float AS captain_pool,
+            s.reward_fund_total::float AS reward_fund_total, s.manager_share::float AS manager_share,
+            s.host_share::float AS host_share, s.host_share_paid::float AS host_share_paid,
+            s.trfc_keeps::float AS trfc_keeps, s.host_region_id,
             s.approved_at, au.name AS approved_by_name
      FROM event_settlements s LEFT JOIN users au ON au.id = s.approved_by
      WHERE s.event_id = $1`,
@@ -192,6 +302,9 @@ export async function getSettlement(eventId: string) {
       ? {
           ...saved.rows[0],
           lines: lines!.rows,
+          publishedPlanner: saved.rows[0].trfc_keeps != null,
+          hostWithheld:
+            Number(saved.rows[0].host_share ?? 0) > 0 && Number(saved.rows[0].host_share_paid ?? 0) === 0,
           payout_due: new Date(new Date(event.starts_at).getTime() + PAYOUT_DAYS * DAY_MS),
         }
       : null,
@@ -260,24 +373,50 @@ export async function approveSettlement(eventId: string, userId: string) {
   const client = await getClient()
   try {
     await client.query('BEGIN')
-    const inserted = await client.query(
-      `INSERT INTO event_settlements
-         (event_id, revenue, other_revenue, costs, gross_profit, pct, used_count, per_ticket_value, captain_pool, approved_by)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-       ON CONFLICT (event_id) DO NOTHING RETURNING event_id`,
-      [
-        eventId,
-        breakdown.revenue,
-        breakdown.otherRevenue,
-        breakdown.costs,
-        breakdown.grossProfit,
-        breakdown.pct,
-        breakdown.usedCount,
-        breakdown.perTicketValue,
-        breakdown.captainPool,
-        userId,
-      ]
-    )
+    const inserted = breakdown.publishedPlanner
+      ? await client.query(
+          `INSERT INTO event_settlements
+             (event_id, revenue, other_revenue, costs, gross_profit, pct, used_count, per_ticket_value, captain_pool, approved_by,
+              reward_fund_total, manager_share, host_share, host_share_paid, trfc_keeps, host_region_id)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
+           ON CONFLICT (event_id) DO NOTHING RETURNING event_id`,
+          [
+            eventId,
+            breakdown.revenue,
+            breakdown.otherRevenue,
+            breakdown.costs,
+            breakdown.grossProfit,
+            breakdown.pct,
+            breakdown.usedCount,
+            breakdown.perTicketValue,
+            breakdown.captainPool,
+            userId,
+            breakdown.rewardFundTotal ?? 0,
+            breakdown.managerShare ?? 0,
+            breakdown.hostShare ?? 0,
+            breakdown.hostSharePaid ?? 0,
+            breakdown.trfcKeeps ?? null,
+            breakdown.hostRegionId ?? null,
+          ]
+        )
+      : await client.query(
+          `INSERT INTO event_settlements
+             (event_id, revenue, other_revenue, costs, gross_profit, pct, used_count, per_ticket_value, captain_pool, approved_by)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+           ON CONFLICT (event_id) DO NOTHING RETURNING event_id`,
+          [
+            eventId,
+            breakdown.revenue,
+            breakdown.otherRevenue,
+            breakdown.costs,
+            breakdown.grossProfit,
+            breakdown.pct,
+            breakdown.usedCount,
+            breakdown.perTicketValue,
+            breakdown.captainPool,
+            userId,
+          ]
+        )
     if (inserted.rows.length === 0) throw new SettlementError('This event is already settled', 409)
 
     for (const line of breakdown.lines) {
@@ -295,6 +434,21 @@ export async function approveSettlement(eventId: string, userId: string) {
           [line.regionId, saved.rows[0].id, line.amount]
         )
       }
+    }
+
+    if (breakdown.publishedPlanner && (breakdown.hostSharePaid ?? 0) > 0 && breakdown.hostRegionId) {
+      const hostLine = await client.query(
+        `INSERT INTO event_settlement_host_lines (event_id, region_id, amount)
+         VALUES ($1, $2, $3) RETURNING id`,
+        [eventId, breakdown.hostRegionId, breakdown.hostSharePaid]
+      )
+      await client.query(
+        `INSERT INTO captain_commissions
+           (region_id, referred_user_id, source_type, source_id, match_method, base_amount, rate, amount, status, approved_at)
+         VALUES ($1, NULL, 'event_host', $2, 'event', $3, 1, $3, 'approved', NOW())
+         ON CONFLICT (source_type, source_id) DO NOTHING`,
+        [breakdown.hostRegionId, hostLine.rows[0].id, breakdown.hostSharePaid]
+      )
     }
     await client.query('COMMIT')
   } catch (error) {
@@ -363,10 +517,17 @@ export async function remindUnpaidSettlements(now = new Date()): Promise<number>
      FROM event_settlements s JOIN events e ON e.id = s.event_id
      WHERE s.payout_reminded_at IS NULL
        AND (e.event_date AT TIME ZONE 'Africa/Nairobi') <= $1
-       AND EXISTS (
-         SELECT 1 FROM event_settlement_lines l
-         JOIN captain_commissions cc ON cc.source_type = 'event_share' AND cc.source_id = l.id
-         WHERE l.event_id = s.event_id AND cc.status = 'approved'
+       AND (
+         EXISTS (
+           SELECT 1 FROM event_settlement_lines l
+           JOIN captain_commissions cc ON cc.source_type = 'event_share' AND cc.source_id = l.id
+           WHERE l.event_id = s.event_id AND cc.status = 'approved'
+         )
+         OR EXISTS (
+           SELECT 1 FROM event_settlement_host_lines h
+           JOIN captain_commissions cc ON cc.source_type = 'event_host' AND cc.source_id = h.id
+           WHERE h.event_id = s.event_id AND cc.status = 'approved'
+         )
        )`,
     [new Date(now.getTime() - PAYOUT_REMINDER_AFTER_DAYS * DAY_MS)]
   )
@@ -382,13 +543,22 @@ export async function remindUnpaidSettlements(now = new Date()): Promise<number>
     )
     if (claimed.rows.length === 0) continue
     const unpaid = await query(
-      `SELECT r.name AS zone_name, cc.amount::float AS amount,
-              (SELECT COUNT(*)::int FROM captains zc WHERE zc.region_id = r.id AND zc.status = 'active') AS captain_count
-       FROM event_settlement_lines l
-       JOIN captain_commissions cc ON cc.source_type = 'event_share' AND cc.source_id = l.id
-       JOIN regions r ON r.id = l.region_id
-       WHERE l.event_id = $1 AND cc.status = 'approved'
-       ORDER BY cc.amount DESC`,
+      `SELECT zone_name, amount, captain_count FROM (
+         SELECT r.name AS zone_name, cc.amount::float AS amount,
+                (SELECT COUNT(*)::int FROM captains zc WHERE zc.region_id = r.id AND zc.status = 'active') AS captain_count
+         FROM event_settlement_lines l
+         JOIN captain_commissions cc ON cc.source_type = 'event_share' AND cc.source_id = l.id
+         JOIN regions r ON r.id = l.region_id
+         WHERE l.event_id = $1 AND cc.status = 'approved'
+         UNION ALL
+         SELECT r.name AS zone_name, cc.amount::float AS amount,
+                (SELECT COUNT(*)::int FROM captains zc WHERE zc.region_id = r.id AND zc.status = 'active') AS captain_count
+         FROM event_settlement_host_lines h
+         JOIN captain_commissions cc ON cc.source_type = 'event_host' AND cc.source_id = h.id
+         JOIN regions r ON r.id = h.region_id
+         WHERE h.event_id = $1 AND cc.status = 'approved'
+       ) unpaid
+       ORDER BY amount DESC`,
       [row.event_id]
     )
     const data = {

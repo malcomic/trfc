@@ -6,6 +6,7 @@ import {
   confirmMeetingAttendance,
   createCaptainMeeting,
   decideCaptainReport,
+  listReportsForAdmin,
   enterWhatsappGroupSize,
   getEventAttendance,
   listActiveCaptains,
@@ -83,6 +84,15 @@ function parseSettingsPatch(body: unknown): Partial<CaptainPointsSettings> | str
     'cotmFirstPoints',
     'cotmSecondPoints',
     'cotmThirdPoints',
+    'programFinishPoints',
+    'testimonialPoints',
+    'captainProgramFinishPoints',
+    'captainPostPoints',
+    'captainPostCap',
+    'socialPostPoints',
+    'socialPostCap',
+    'eventFeedbackPoints',
+    'issueSolvePoints',
   ]
   for (const key of intKeys) {
     if (src[key] === undefined) continue
@@ -270,6 +280,48 @@ export async function confirmMeetingAttendanceHandler(req: Request, res: Respons
     }
     console.error(error)
     res.status(500).json({ error: 'Failed to confirm meeting attendance' })
+  }
+}
+
+export async function listReportsHandler(req: Request, res: Response) {
+  try {
+    const period = typeof req.query.period === 'string' ? req.query.period : undefined
+    res.json(await listReportsForAdmin(period))
+  } catch (error) {
+    console.error(error)
+    res.status(500).json({ error: 'Failed to load reports' })
+  }
+}
+
+export async function listSocialPostsHandler(_req: Request, res: Response) {
+  try {
+    const { listPendingSocialPosts } = await import('../utils/captainSocialPosts.js')
+    res.json(await listPendingSocialPosts())
+  } catch (error) {
+    console.error(error)
+    res.status(500).json({ error: 'Failed to load social posts' })
+  }
+}
+
+export async function decideSocialPostHandler(req: Request, res: Response) {
+  try {
+    const { decideCaptainSocialPost, CaptainSocialPostError } = await import('../utils/captainSocialPosts.js')
+    const status = req.body?.status
+    if (status !== 'approved' && status !== 'rejected') {
+      return res.status(400).json({ error: 'status must be approved or rejected' })
+    }
+    const result = await decideCaptainSocialPost({
+      postId: String(req.params.id),
+      status,
+      reason: typeof req.body?.reason === 'string' ? req.body.reason : undefined,
+      adminId: req.user!.id,
+    })
+    res.json(result)
+  } catch (error) {
+    const { CaptainSocialPostError } = await import('../utils/captainSocialPosts.js')
+    if (error instanceof CaptainSocialPostError) return res.status(error.status).json({ error: error.message })
+    console.error(error)
+    res.status(500).json({ error: 'Failed to review the social post' })
   }
 }
 

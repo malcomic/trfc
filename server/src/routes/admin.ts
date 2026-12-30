@@ -62,6 +62,7 @@ import {
   createCaptain,
   updateCaptain,
   removeCaptain,
+  replaceCaptainHandler,
   getAdminCommissions,
   approveCommissions,
   reverseCommission,
@@ -90,9 +91,15 @@ import {
   createEventCost,
   createEventOtherRevenue,
   getEventSettlement,
+  getEventFeedbackAdmin,
+  sendEventFeedbackAdmin,
   removeEventCost,
   removeEventOtherRevenue,
 } from '../controllers/eventSettlementController.js'
+import {
+  listAdminIssuesHandler,
+  solveAdminIssueHandler,
+} from '../controllers/memberIssuesController.js'
 import {
   archiveAnnouncement,
   createAnnouncement,
@@ -101,15 +108,27 @@ import {
   sendTestAnnouncementEmail,
 } from '../controllers/announcementsController.js'
 import { authMiddleware, adminMiddleware } from '../middleware/auth.js'
+import * as planner from '../controllers/eventPlannerController.js'
 
 const router = Router()
 
 router.use(authMiddleware, adminMiddleware)
 
+router.get('/event-planner/settings', planner.getPlannerSettingsHandler)
+router.put('/event-planner/settings', planner.putPlannerSettingsHandler)
 router.get('/events', getAdminEvents)
 router.post('/events/:id/cancel', cancelEvent)
+router.get('/events/:id/planner', planner.getEventPlannerHandler)
+router.put('/events/:id/planner', planner.putEventPlannerHandler)
+router.post('/events/:id/planner/preview', planner.previewEventPlannerHandler)
+router.post('/events/:id/planner/close', planner.closeEventPlannerHandler)
+router.get('/events/:id/planner/previous', planner.previousPlannerEventsHandler)
+router.post('/events/:id/planner/publish-prices', planner.publishPlannerPricesHandler)
+router.post('/events/:id/planner/host-checklist', planner.verifyHostChecklistHandler)
 router.get('/events/:id/waitlist', getEventWaitlist)
 router.get('/events/:id/settlement', getEventSettlement)
+router.get('/events/:id/feedback', getEventFeedbackAdmin)
+router.post('/events/:id/feedback', sendEventFeedbackAdmin)
 router.post('/events/:id/costs', createEventCost)
 router.delete('/events/:id/costs/:costId', removeEventCost)
 router.post('/events/:id/other-revenues', createEventOtherRevenue)
@@ -162,6 +181,7 @@ router.get('/captains', getAdminCaptains)
 router.post('/captains', createCaptain)
 router.put('/captains/:id', updateCaptain)
 router.delete('/captains/:id', removeCaptain)
+router.post('/captains/:id/replace', replaceCaptainHandler)
 router.delete('/captains/:id/photo', adminRemoveCaptainPhoto)
 router.get('/captain-commissions', getAdminCommissions)
 router.post('/captain-commissions/approve', approveCommissions)
@@ -309,7 +329,10 @@ router.post(
   '/captain-points/meetings/:meetingId/attendance',
   captainPoints.confirmMeetingAttendanceHandler
 )
+router.get('/captain-points/reports', captainPoints.listReportsHandler)
 router.post('/captain-points/reports', captainPoints.decideReportHandler)
+router.get('/captain-points/social-posts', captainPoints.listSocialPostsHandler)
+router.post('/captain-points/social-posts/:id/decide', captainPoints.decideSocialPostHandler)
 router.post('/captain-points/whatsapp-sizes', captainPoints.enterWhatsappSizeHandler)
 router.post('/captain-points/rule-breaks', captainPoints.recordRuleBreakHandler)
 router.get('/captain-points/leaderboard', captainPoints.getCaptainLeaderboardHandler)
@@ -324,5 +347,7 @@ router.post('/captain-points/demotions/reviewed', captainPoints.markDemotionRevi
 router.get('/captain-points/flagged', captainPoints.listFlaggedMembersHandler)
 router.post('/captain-points/removals/:id/approve', captainPoints.approveRemovalHandler)
 router.post('/captain-points/removals/:id/reject', captainPoints.rejectRemovalHandler)
+router.get('/captain-points/issues', listAdminIssuesHandler)
+router.post('/captain-points/issues/:id/solve', solveAdminIssueHandler)
 
 export default router

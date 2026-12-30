@@ -46,6 +46,15 @@ export type CaptainPointsSettings = {
   cotmSecondPoints: number
   cotmThirdPoints: number
   cotmStartMonth: string
+  programFinishPoints: number
+  testimonialPoints: number
+  captainProgramFinishPoints: number
+  captainPostPoints: number
+  captainPostCap: number
+  socialPostPoints: number
+  socialPostCap: number
+  eventFeedbackPoints: number
+  issueSolvePoints: number
   updatedAt: string | null
 }
 
@@ -138,6 +147,44 @@ export const decideCaptainReport = async (body: {
   return data
 }
 
+export const listCaptainReports = async (period?: string) => {
+  const { data } = await api.get('/admin/captain-points/reports', { params: period ? { period } : undefined })
+  return data as {
+    periodKey: string
+    reports: Array<{
+      captain_id: string
+      captain_name: string
+      zone_name: string
+      id: string | null
+      period_key: string | null
+      status: string | null
+      body: string | null
+      submitted_at: string | null
+      decided_at: string | null
+      note: string | null
+    }>
+  }
+}
+
+export const listPendingSocialPosts = async () => {
+  const { data } = await api.get('/admin/captain-points/social-posts')
+  return data as Array<{
+    id: string
+    captain_id: string
+    captain_name: string
+    event_id: string | null
+    event_title: string | null
+    url: string
+    note: string | null
+    created_at: string
+  }>
+}
+
+export const decideSocialPost = async (id: string, body: { status: 'approved' | 'rejected'; reason?: string }) => {
+  const { data } = await api.post(`/admin/captain-points/social-posts/${id}/decide`, body)
+  return data
+}
+
 export const enterWhatsappSize = async (body: {
   captainId: string
   month: string
@@ -168,6 +215,7 @@ export const getCaptainMonthClose = async (month: string) => {
     close: { month: string; status: string; drafted_at: string; closed_at: string | null } | null
     results: Array<Record<string, unknown>>
     awards?: Array<Record<string, unknown>>
+    saturdayBonuses?: Array<Record<string, unknown>>
     practice?: boolean
   }
 }

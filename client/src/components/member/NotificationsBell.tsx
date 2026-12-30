@@ -100,7 +100,14 @@ export default function NotificationsBell() {
                   >
                     <span className="flex items-center gap-2 text-xs text-fog light:text-fog-light">
                       {!item.read && <span className="w-2 h-2 rounded-full bg-cta" aria-label={copy.unread} />}
-                      {item.kind === 'important' ? copy.important : copy.news} · {formatAnnouncementDate(item.published_at)}
+                      {item.captain_name
+                        ? item.kind === 'motivation'
+                          ? copy.captainMotivation
+                          : copy.captainAnnouncement
+                        : item.kind === 'important'
+                          ? copy.important
+                          : copy.news}{' '}
+                      · {formatAnnouncementDate(item.published_at)}
                     </span>
                     <span
                       className={`block mt-1 text-sm text-chalk light:text-chalk-light break-words ${item.read ? '' : 'font-semibold'}`}

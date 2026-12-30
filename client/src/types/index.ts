@@ -34,6 +34,9 @@ export interface EventTicketType {
   private_url?: string | null;
   remaining: number | null;
   is_sold_out: boolean;
+  base_price?: number;
+  /** Captain own-seat price after the live discount, when the viewer is a captain. */
+  captain_price?: number;
 }
 
 export interface Event {
@@ -65,6 +68,14 @@ export interface Event {
   member_early_until?: string | null;
   /** Public: whether the viewer is a paid member. */
   viewer_is_member?: boolean;
+  captain_reward?: {
+    sales: number;
+    percentOff: number;
+    salesStillNeeded: number;
+    freeTicketSales: number | null;
+    alreadyHasSeat: boolean;
+    rewardFund: number;
+  } | null;
   payment_rules?: PaymentRules;
   /** Admin only */
   zones?: { id: string; name: string }[];

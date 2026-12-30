@@ -46,6 +46,8 @@ describe('ensureUpcomingCommunityRuns', () => {
     expect(inserts).toHaveLength(2)
     expect(inserts[0][1]).toEqual(['Saturday Community Run', expect.any(String), 'Karura Forest', '2026-11-07', '07:00'])
     expect(String(inserts[0][0])).toContain('is_community_run')
+    expect(String(inserts[0][0])).toContain('points_kind')
+    expect(String(inserts[0][0])).toContain('common_run')
     const zones = calls('INSERT INTO event_zones')
     expect(zones).toHaveLength(2)
     expect(String(zones[0][0])).toContain('r.is_active = true')

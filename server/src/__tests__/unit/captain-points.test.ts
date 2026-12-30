@@ -39,6 +39,12 @@ describe('captain points settings', () => {
     expect(settings.welcomePoints).toBe(DEFAULT_CAPTAIN_POINTS_SETTINGS.welcomePoints)
     expect(settings.followUpCap).toBe(30)
     expect(settings.monthlySafeLine).toBe(100)
+    expect(settings.captainPostPoints).toBe(3)
+    expect(settings.captainPostCap).toBe(12)
+    expect(settings.socialPostPoints).toBe(5)
+    expect(settings.socialPostCap).toBe(4)
+    expect(settings.eventFeedbackPoints).toBe(3)
+    expect(settings.issueSolvePoints).toBe(5)
   })
 
   it('maps WhatsApp account share goals by month', () => {

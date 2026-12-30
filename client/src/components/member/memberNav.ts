@@ -10,6 +10,7 @@ import {
   LifeBuoy,
   MapPin,
   MessageCircle,
+  MessageSquare,
   Settings,
   ShieldCheck,
   Star,
@@ -63,6 +64,7 @@ export function memberNavItems(
     { path: '/dashboard/wallet', label: 'Ticket value', icon: WalletCards },
     { path: '/dashboard/medals', label: 'Medals', icon: Award },
     { path: '/dashboard/payments', label: 'Payments', icon: CreditCard },
+    { path: '/dashboard/issues', label: 'Feedback', icon: MessageSquare },
     { path: support.href, label: 'Support', icon: LifeBuoy, external: support.external },
     { path: '/dashboard/profile', label: 'Settings', icon: Settings },
     { path: '/dashboard/privacy', label: 'Privacy', icon: ShieldCheck }

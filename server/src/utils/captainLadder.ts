@@ -284,12 +284,15 @@ export async function getMonthClose(month: string) {
     [month]
   )
   const { listCotmAwards } = await import('./captainLeaderboard.js')
+  const { listSaturdayBonuses } = await import('./captainPoints.js')
   const awards = await listCotmAwards(month).catch(() => [])
+  const saturdayBonuses = await listSaturdayBonuses(month).catch(() => [])
   const settings = await getCaptainPointsSettings()
   return {
     close: close.rows[0] ?? null,
     results: results.rows,
     awards,
+    saturdayBonuses,
     practice: month < settings.cotmStartMonth,
   }
 }
@@ -385,6 +388,9 @@ export async function closeMonth(month: string, adminId: string) {
       throw new CaptainLadderError('Close the previous month first', 400)
     }
   }
+
+  const { awardSaturdayAttendanceBonuses } = await import('./captainPoints.js')
+  await awardSaturdayAttendanceBonuses(month, adminId)
 
   const captains = await loadActiveCaptains()
   for (const captain of captains) {

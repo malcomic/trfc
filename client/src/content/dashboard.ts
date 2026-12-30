@@ -62,6 +62,8 @@ export const DASHBOARD_COPY = {
     seeAll: 'See all notifications',
     important: 'Important',
     news: 'News',
+    captainAnnouncement: 'Captain',
+    captainMotivation: 'Motivation',
     unread: 'New',
     dismiss: 'Dismiss',
     loadError: 'Could not load your notifications.',

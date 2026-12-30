@@ -63,7 +63,13 @@ export default function MemberNotifications() {
                       : 'px-2 py-0.5 bg-smoke light:bg-smoke-light text-fog light:text-fog-light'
                   }
                 >
-                  {item.kind === 'important' ? copy.important : copy.news}
+                  {item.captain_name
+                    ? item.kind === 'motivation'
+                      ? `${copy.captainMotivation} · ${item.captain_name}`
+                      : `${copy.captainAnnouncement} · ${item.captain_name}`
+                    : item.kind === 'important'
+                      ? copy.important
+                      : copy.news}
                 </span>
                 <span className="text-fog light:text-fog-light">{formatAnnouncementDate(item.published_at)}</span>
                 {!item.read && <span className="text-cta">{copy.unread}</span>}

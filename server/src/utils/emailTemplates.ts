@@ -2179,6 +2179,26 @@ export function buildFinderLeadReminderEmailText(
   ].join('\n\n')
 }
 
+export function buildEventFeedbackEmailHTML(data: {
+  name?: string | null
+  eventTitle: string
+  replyUrl: string
+}): string {
+  const hello = data.name ? `Hi ${escapeHtml(data.name)},` : 'Hi,'
+  return `<p>${hello}</p>
+<p>Thanks for coming to <strong>${escapeHtml(data.eventTitle)}</strong>. Please sign in and send a short testimonial or feedback about the event.</p>
+<p><a href="${escapeHtml(data.replyUrl)}">Send your reply</a></p>`
+}
+
+export function buildEventFeedbackEmailText(data: {
+  name?: string | null
+  eventTitle: string
+  replyUrl: string
+}): string {
+  const hello = data.name ? `Hi ${data.name},` : 'Hi,'
+  return `${hello}\n\nThanks for coming to ${data.eventTitle}. Please sign in and send a short testimonial or feedback about the event.\n\n${data.replyUrl}`
+}
+
 export default {
   buildTicketEmailHTML,
   buildTicketEmailText,
