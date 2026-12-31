@@ -111,6 +111,9 @@ import { authMiddleware, adminMiddleware } from '../middleware/auth.js'
 import * as planner from '../controllers/eventPlannerController.js'
 import {
   getKpiMonthHandler,
+  getCoachKpiMonthHandler,
+  getCoachKpiSplitHandler,
+  putCoachKpiTargetsHandler,
   getKpiSplitHandler,
   getKpiChangesHandler,
   putKpiTargetsHandler,
@@ -118,6 +121,8 @@ import {
   putKpiWhatsappHandler,
   postKpiCloseHandler,
   postKpiReopenHandler,
+  postCoachKpiCloseHandler,
+  postCoachKpiReopenHandler,
 } from '../controllers/kpiDashboardController.js'
 
 const router = Router()
@@ -125,6 +130,9 @@ const router = Router()
 router.use(authMiddleware, adminMiddleware)
 
 router.get('/kpi', getKpiMonthHandler)
+router.get('/kpi/coaches', getCoachKpiMonthHandler)
+router.get('/kpi/coaches/split', getCoachKpiSplitHandler)
+router.put('/kpi/coaches/targets', putCoachKpiTargetsHandler)
 router.get('/kpi/split', getKpiSplitHandler)
 router.get('/kpi/changes', getKpiChangesHandler)
 router.put('/kpi/targets', putKpiTargetsHandler)
@@ -132,6 +140,8 @@ router.put('/kpi/inputs', putKpiInputsHandler)
 router.put('/kpi/whatsapp-sizes', putKpiWhatsappHandler)
 router.post('/kpi/close', postKpiCloseHandler)
 router.post('/kpi/reopen', postKpiReopenHandler)
+router.post('/kpi/coaches/close', postCoachKpiCloseHandler)
+router.post('/kpi/coaches/reopen', postCoachKpiReopenHandler)
 router.get('/event-planner/settings', planner.getPlannerSettingsHandler)
 router.put('/event-planner/settings', planner.putPlannerSettingsHandler)
 router.get('/events', getAdminEvents)

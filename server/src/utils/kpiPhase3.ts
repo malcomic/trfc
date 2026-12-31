@@ -272,7 +272,7 @@ export async function readClosedKpiMonth(month: string): Promise<KpiMonthView | 
   if (!close?.snapshot?.view) return null
   const view = {
     ...close.snapshot.view,
-    changes: await loadKpiChanges(month),
+    changes: await loadKpiChanges(month, 'captains'),
   }
   return attachPhase3(view)
 }

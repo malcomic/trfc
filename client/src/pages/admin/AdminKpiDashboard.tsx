@@ -3,13 +3,21 @@ import { AlertCircle, Download, Loader } from 'lucide-react'
 import AdminPageHeader from '../../components/admin/AdminPageHeader'
 import { downloadCsv } from '../../utils/csv'
 import {
+  closeCoachKpiMonth,
   closeKpiMonth,
+  getCoachKpiMonth,
+  getCoachKpiSplit,
   getKpiMonth,
   getKpiSplit,
+  reopenCoachKpiMonth,
   reopenKpiMonth,
+  saveCoachKpiTargets,
   saveKpiAdSpend,
   saveKpiTargets,
   saveKpiWhatsappSize,
+  type CoachKpiMonthView,
+  type CoachKpiRow,
+  type CoachKpiSplitView,
   type KpiColour,
   type KpiMonthView,
   type KpiPaidEventRow,
@@ -18,20 +26,31 @@ import {
 } from '../../api/admin/kpi'
 
 const KPI_START_MONTH = '2026-12'
+const COACH_KPI_START_MONTH = '2027-01'
 
 function nairobiMonthKey(now = new Date()) {
   const month = now.toLocaleString('en-CA', { timeZone: 'Africa/Nairobi' }).slice(0, 7)
   return month < KPI_START_MONTH ? KPI_START_MONTH : month
 }
 
-function formatValue(row: KpiRow, value: number | null, noData: boolean) {
+function formatValue(row: KpiRow | CoachKpiRow, value: number | null, noData: boolean) {
   if (noData || value == null) return 'No data yet'
   if (row.unit === 'kes') return `KES ${Math.round(value).toLocaleString()}`
   if (row.unit === 'percent') return `${value}%`
-  if (row.key === 'captains_100plus' && row.activeCaptains != null) {
+  if (row.key === 'captains_100plus' && 'activeCaptains' in row && row.activeCaptains != null) {
     return `${value} of ${row.activeCaptains}`
   }
+  if ((row.key === 'sundayHeld' || row.key === 'weeks3Posts') && 'started' in row && row.started != null) {
+    return `${row.held ?? value} of ${row.started}`
+  }
+  if (row.key === 'placesUsed' && 'limit' in row && row.limit != null) {
+    return `${row.used ?? value} of ${row.limit}`
+  }
   return value.toLocaleString()
+}
+
+function coachTargetKey(metric: string) {
+  return `coach_${metric.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`)}`
 }
 
 function colourClass(colour: KpiColour | null) {
@@ -54,16 +73,44 @@ function targetText(row: Pick<KpiRow, 'unit' | 'floor' | 'realistic' | 'stretch'
   return parts.length ? parts.join(' · ') : 'No target set'
 }
 
-function previousText(row: KpiRow, previousMonth: string | null) {
+function previousText(row: KpiRow | CoachKpiRow, previousMonth: string | null) {
   if (!previousMonth) return 'Previous month —'
   if (row.previousNoData) return `Previous month: No data yet`
   if (row.previousActual == null) return 'Previous month —'
   return `Previous month: ${formatValue(row, row.previousActual, false)}`
 }
 
-function csvValue(row: KpiRow) {
+function csvValue(row: KpiRow | CoachKpiRow) {
   if (row.noData || row.actual == null) return 'No data yet'
+  const extra = row as CoachKpiRow
+  if ((row.key === 'sundayHeld' || row.key === 'weeks3Posts') && extra.started != null) {
+    return `${extra.held ?? row.actual} of ${extra.started}`
+  }
+  if (row.key === 'placesUsed' && extra.limit != null) return `${extra.used ?? row.actual} of ${extra.limit}`
   return row.actual
+}
+
+function CoachKpiCard({
+  row,
+  previousMonth,
+  onOpen,
+}: {
+  row: CoachKpiRow
+  previousMonth: string | null
+  onOpen: (row: CoachKpiRow) => void
+}) {
+  return (
+    <button
+      type="button"
+      onClick={() => onOpen(row)}
+      className={`rounded-xl border p-4 text-left ${colourClass(row.colour)}`}
+    >
+      <p className="text-sm font-semibold">{row.label}</p>
+      <p className="mt-2 text-2xl font-bold">{formatValue(row, row.actual, row.noData)}</p>
+      <p className="mt-2 text-sm opacity-80">{previousText(row, previousMonth)}</p>
+      <p className="mt-1 text-xs opacity-80">{targetText(row)}</p>
+    </button>
+  )
 }
 
 function KpiCard({
@@ -97,9 +144,9 @@ function MetricTable({
   exportName,
 }: {
   title: string
-  rows: KpiRow[]
+  rows: Array<KpiRow | CoachKpiRow>
   previousMonth: string | null
-  onOpen: (row: KpiRow) => void
+  onOpen: (row: KpiRow | CoachKpiRow) => void
   exportName: string
 }) {
   return (
@@ -160,19 +207,50 @@ function MetricTable({
 
 export default function AdminKpiDashboard() {
   const [month, setMonth] = useState(nairobiMonthKey())
+  const [tab, setTab] = useState<'captains' | 'coaches'>('captains')
   const [view, setView] = useState<KpiMonthView | null>(null)
+  const [coachView, setCoachView] = useState<CoachKpiMonthView | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [saving, setSaving] = useState('')
   const [split, setSplit] = useState<KpiSplitView | null>(null)
+  const [coachSplit, setCoachSplit] = useState<CoachKpiSplitView | null>(null)
   const [splitLabel, setSplitLabel] = useState('')
   const [adSpend, setAdSpend] = useState('')
   const [whatsappDrafts, setWhatsappDrafts] = useState<Record<string, string>>({})
   const [targetDrafts, setTargetDrafts] = useState<Record<string, { floor: string; realistic: string; stretch: string }>>({})
+  const [coachTargetDrafts, setCoachTargetDrafts] = useState<Record<string, { floor: string; realistic: string; stretch: string }>>({})
 
   const load = (nextMonth: string) => {
     setLoading(true)
     setError('')
+    if (tab === 'coaches') {
+      setCoachSplit(null)
+      if (nextMonth < COACH_KPI_START_MONTH) {
+        setCoachView(null)
+        setLoading(false)
+        return
+      }
+      getCoachKpiMonth(nextMonth)
+        .then((data) => {
+          setCoachView(data)
+          const targets: Record<string, { floor: string; realistic: string; stretch: string }> = {}
+          ;[...data.headlines, ...data.stock, ...data.metrics, ...data.care, ...data.group].forEach((row) => {
+            targets[row.key] = {
+              floor: row.floor == null ? '' : String(row.floor),
+              realistic: row.realistic == null ? '' : String(row.realistic),
+              stretch: row.stretch == null ? '' : String(row.stretch),
+            }
+          })
+          setCoachTargetDrafts(targets)
+        })
+        .catch((err: any) => {
+          setCoachView(null)
+          setError(err.response?.data?.error || 'Failed to load the coaches KPI dashboard')
+        })
+        .finally(() => setLoading(false))
+      return
+    }
     getKpiMonth(nextMonth)
       .then((data) => {
         setView(data)
@@ -201,12 +279,17 @@ export default function AdminKpiDashboard() {
 
   useEffect(() => {
     load(month)
-  }, [month])
+  }, [month, tab])
 
   const editableRows = useMemo(() => {
     if (!view) return []
     return [...view.headlines, ...view.stock, ...view.metrics, ...view.care, view.retention]
   }, [view])
+
+  const coachEditableRows = useMemo(() => {
+    if (!coachView) return []
+    return [...coachView.headlines, ...coachView.stock, ...coachView.metrics, ...coachView.care, ...coachView.group]
+  }, [coachView])
 
   const openSplit = async (row: KpiRow) => {
     try {
@@ -218,7 +301,65 @@ export default function AdminKpiDashboard() {
     }
   }
 
+  const openCoachSplit = async (row: KpiRow | CoachKpiRow) => {
+    try {
+      const data = await getCoachKpiSplit(month, row.key)
+      setCoachSplit(data)
+      setSplitLabel(row.label)
+    } catch (err: any) {
+      setError(err.response?.data?.error || 'Failed to load the split')
+    }
+  }
+
+  const saveCoachTargets = async () => {
+    if (!coachView) return
+    setSaving('coach-targets')
+    try {
+      await saveCoachKpiTargets(
+        month,
+        coachEditableRows.map((row) => ({
+          metricKey: coachTargetKey(row.key),
+          floor: coachTargetDrafts[row.key]?.floor === '' ? null : Number(coachTargetDrafts[row.key]?.floor),
+          realistic: coachTargetDrafts[row.key]?.realistic === '' ? null : Number(coachTargetDrafts[row.key]?.realistic),
+          stretch: coachTargetDrafts[row.key]?.stretch === '' ? null : Number(coachTargetDrafts[row.key]?.stretch),
+        }))
+      )
+      load(month)
+    } catch (err: any) {
+      setError(err.response?.data?.error || 'Failed to save coaches targets')
+    } finally {
+      setSaving('')
+    }
+  }
+
   const closed = view?.close?.status === 'closed'
+  const coachClosed = coachView?.close?.status === 'closed'
+
+  const closeCoachMonth = async () => {
+    setSaving('coach-close')
+    setError('')
+    try {
+      await closeCoachKpiMonth(month)
+      load(month)
+    } catch (err: any) {
+      setError(err.response?.data?.error || 'Failed to close the coaches KPI month')
+    } finally {
+      setSaving('')
+    }
+  }
+
+  const reopenCoachMonth = async () => {
+    setSaving('coach-reopen')
+    setError('')
+    try {
+      await reopenCoachKpiMonth(month)
+      load(month)
+    } catch (err: any) {
+      setError(err.response?.data?.error || 'Failed to reopen the coaches KPI month')
+    } finally {
+      setSaving('')
+    }
+  }
 
   const closeMonth = async () => {
     setSaving('close')
@@ -274,6 +415,23 @@ export default function AdminKpiDashboard() {
         subtitle="Monthly goals from December 2026. Flow numbers are this month. Stock numbers are the totals at month end."
       />
 
+      <div className="mb-6 flex gap-2">
+        <button
+          type="button"
+          className={`rounded-lg px-3 py-2 text-sm ${tab === 'captains' ? 'bg-gray-900 text-white' : 'border border-gray-300 dark:border-gray-600'}`}
+          onClick={() => setTab('captains')}
+        >
+          Captains
+        </button>
+        <button
+          type="button"
+          className={`rounded-lg px-3 py-2 text-sm ${tab === 'coaches' ? 'bg-gray-900 text-white' : 'border border-gray-300 dark:border-gray-600'}`}
+          onClick={() => setTab('coaches')}
+        >
+          Coaches
+        </button>
+      </div>
+
       <label className="mb-6 block text-sm">
         <span className="mb-1 block font-semibold">Month</span>
         <input
@@ -285,7 +443,46 @@ export default function AdminKpiDashboard() {
         />
       </label>
 
-      {view?.close && (
+      {tab === 'coaches' && month >= COACH_KPI_START_MONTH && coachView?.close && (
+        <section className="mb-6 rounded-xl border border-gray-200 p-4 dark:border-gray-700">
+          <div className="flex flex-wrap items-center gap-3">
+            <p className="text-sm font-semibold">
+              Status: {coachView.close.status === 'closed' ? 'Closed' : 'Open'}
+            </p>
+            {coachView.close.status === 'closed' ? (
+              <>
+                <p className="text-sm text-gray-600 dark:text-gray-300">
+                  Closed{coachView.close.closedByName ? ` by ${coachView.close.closedByName}` : ''}
+                  {coachView.close.closedAt ? ` on ${new Date(coachView.close.closedAt).toLocaleString()}` : ''}
+                </p>
+                <button
+                  type="button"
+                  className="rounded-lg border border-gray-300 px-3 py-2 text-sm dark:border-gray-600"
+                  onClick={reopenCoachMonth}
+                >
+                  {saving === 'coach-reopen' ? 'Reopening…' : 'Reopen month'}
+                </button>
+              </>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  className="rounded-lg bg-gray-900 px-3 py-2 text-sm text-white disabled:opacity-50"
+                  disabled={!coachView.close.canClose || saving === 'coach-close'}
+                  onClick={closeCoachMonth}
+                >
+                  {saving === 'coach-close' ? 'Closing…' : 'Close month'}
+                </button>
+                {coachView.close.closeBlockReason && (
+                  <p className="text-sm text-gray-600 dark:text-gray-300">{coachView.close.closeBlockReason}</p>
+                )}
+              </>
+            )}
+          </div>
+        </section>
+      )}
+
+      {tab === 'captains' && view?.close && (
         <section className="mb-6 rounded-xl border border-gray-200 p-4 dark:border-gray-700">
           <div className="flex flex-wrap items-center gap-3">
             <p className="text-sm font-semibold">
@@ -330,11 +527,197 @@ export default function AdminKpiDashboard() {
         </div>
       )}
 
-      {loading ? (
+      {tab === 'coaches' && month < COACH_KPI_START_MONTH ? (
+        <div className="rounded-xl border border-gray-200 p-6 text-sm text-gray-700 dark:border-gray-700 dark:text-gray-200">
+          Coaches KPI counting starts in January 2027.
+        </div>
+      ) : loading ? (
         <div className="flex h-48 items-center justify-center">
           <Loader className="animate-spin text-gray-400" />
         </div>
-      ) : view ? (
+      ) : tab === 'coaches' && coachView ? (
+        <div className="space-y-8">
+          <section>
+            <h2 className="mb-3 text-lg font-bold text-gray-900 dark:text-white">This month</h2>
+            <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+              {coachView.headlines.map((row) => (
+                <CoachKpiCard key={row.key} row={row} previousMonth={coachView.previousMonth} onOpen={openCoachSplit} />
+              ))}
+            </div>
+          </section>
+          <section>
+            <h2 className="mb-3 text-lg font-bold text-gray-900 dark:text-white">Month-end totals</h2>
+            <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+              {coachView.stock.map((row) => (
+                <CoachKpiCard key={row.key} row={row} previousMonth={coachView.previousMonth} onOpen={openCoachSplit} />
+              ))}
+            </div>
+          </section>
+          <MetricTable
+            title="Care and progress"
+            rows={coachView.metrics}
+            previousMonth={coachView.previousMonth}
+            onOpen={openCoachSplit}
+            exportName={`kpi-coaches-metrics-${month}`}
+          />
+          <MetricTable
+            title="Coach work"
+            rows={coachView.care}
+            previousMonth={coachView.previousMonth}
+            onOpen={openCoachSplit}
+            exportName={`kpi-coaches-care-${month}`}
+          />
+          <MetricTable
+            title="Group, sessions, and fill"
+            rows={coachView.group}
+            previousMonth={coachView.previousMonth}
+            onOpen={openCoachSplit}
+            exportName={`kpi-coaches-group-${month}`}
+          />
+          <section>
+            <div className="mb-3 flex items-center justify-between gap-3">
+              <h2 className="text-lg font-bold text-gray-900 dark:text-white">Places used</h2>
+              <button
+                type="button"
+                className="inline-flex items-center gap-2 rounded-lg border border-gray-300 px-3 py-2 text-sm dark:border-gray-600"
+                onClick={() =>
+                  downloadCsv(
+                    `kpi-coaches-places-${month}`,
+                    coachView.places.map((row) => ({
+                      Coach: row.name,
+                      Used: row.used,
+                      Limit: row.limit,
+                    }))
+                  )
+                }
+              >
+                <Download size={16} /> CSV
+              </button>
+            </div>
+            {coachView.places.length === 0 ? (
+              <p className="text-sm text-gray-600 dark:text-gray-300">No assigned coaches this month.</p>
+            ) : (
+              <div className="overflow-x-auto rounded-xl border border-gray-200 dark:border-gray-700">
+                <table className="min-w-full text-sm">
+                  <thead className="bg-gray-50 text-left dark:bg-gray-900">
+                    <tr>
+                      <th className="px-3 py-2">Coach</th>
+                      <th className="px-3 py-2">Places used</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {coachView.places.map((row) => (
+                      <tr key={row.coachId} className="border-t border-gray-200 dark:border-gray-700">
+                        <td className="px-3 py-2 font-semibold">{row.name}</td>
+                        <td className="px-3 py-2">
+                          {row.used} of {row.limit}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+
+          {coachSplit && (
+            <section className="rounded-xl border border-gray-200 p-4 dark:border-gray-700">
+              <div className="mb-3 flex items-center justify-between">
+                <h2 className="text-lg font-bold text-gray-900 dark:text-white">{splitLabel} by coach and program</h2>
+                <button type="button" className="text-sm underline" onClick={() => setCoachSplit(null)}>
+                  Close
+                </button>
+              </div>
+              <div className="grid gap-4 md:grid-cols-2">
+                <SplitTable title="Coaches" rows={coachSplit.coaches} exportName={`kpi-coaches-split-coaches-${month}`} />
+                <SplitTable title="Programs" rows={coachSplit.programs} exportName={`kpi-coaches-split-programs-${month}`} />
+              </div>
+            </section>
+          )}
+
+          <section className="rounded-xl border border-gray-200 p-4 dark:border-gray-700">
+            <h2 className="mb-3 text-lg font-bold text-gray-900 dark:text-white">Targets</h2>
+            <div className="overflow-x-auto">
+              <table className="min-w-full text-sm">
+                <thead>
+                  <tr>
+                    <th className="px-2 py-2 text-left">Metric</th>
+                    <th className="px-2 py-2 text-left">Floor</th>
+                    <th className="px-2 py-2 text-left">Realistic</th>
+                    <th className="px-2 py-2 text-left">Stretch</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {coachEditableRows.map((row) => (
+                    <tr key={row.key} className="border-t border-gray-200 dark:border-gray-700">
+                      <td className="px-2 py-2">{row.label}</td>
+                      {(['floor', 'realistic', 'stretch'] as const).map((field) => (
+                        <td key={field} className="px-2 py-2">
+                          <input
+                            type="number"
+                            className="w-28 rounded border border-gray-300 px-2 py-1 dark:border-gray-600 dark:bg-gray-900"
+                            value={coachTargetDrafts[row.key]?.[field] ?? ''}
+                            disabled={coachClosed}
+                            onChange={(e) =>
+                              setCoachTargetDrafts((prev) => ({
+                                ...prev,
+                                [row.key]: { ...prev[row.key], [field]: e.target.value },
+                              }))
+                            }
+                          />
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <button
+              type="button"
+              className="mt-4 rounded-lg bg-gray-900 px-3 py-2 text-sm text-white disabled:opacity-50"
+              disabled={coachClosed || saving === 'coach-targets'}
+              onClick={saveCoachTargets}
+            >
+              {saving === 'coach-targets' ? 'Saving…' : 'Save targets'}
+            </button>
+          </section>
+
+          <section>
+            <div className="mb-3 flex items-center justify-between gap-3">
+              <h2 className="text-lg font-bold text-gray-900 dark:text-white">Change log</h2>
+              <button
+                type="button"
+                className="inline-flex items-center gap-2 rounded-lg border border-gray-300 px-3 py-2 text-sm dark:border-gray-600"
+                onClick={() =>
+                  downloadCsv(
+                    `kpi-coaches-changes-${month}`,
+                    coachView.changes.map((row) => ({
+                      When: row.createdAt,
+                      Who: row.changedByName ?? '',
+                      Field: row.field,
+                      Old: row.oldValue ?? '',
+                      New: row.newValue ?? '',
+                    }))
+                  )
+                }
+              >
+                <Download size={16} /> CSV
+              </button>
+            </div>
+            {coachView.changes.length === 0 ? (
+              <p className="text-sm text-gray-600 dark:text-gray-300">No typed or edited coaches targets this month.</p>
+            ) : (
+              <ul className="space-y-2 text-sm">
+                {coachView.changes.map((row) => (
+                  <li key={row.id} className="rounded-lg border border-gray-200 px-3 py-2 dark:border-gray-700">
+                    {row.changedByName || 'Admin'} changed {row.field} from {row.oldValue ?? 'empty'} to {row.newValue ?? 'empty'}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        </div>
+      ) : tab === 'captains' && view ? (
         <div className="space-y-8">
           {view.q1 && (
             <section className="rounded-xl border border-gray-200 p-4 dark:border-gray-700">

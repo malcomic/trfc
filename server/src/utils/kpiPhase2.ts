@@ -162,15 +162,19 @@ export async function logKpiChange(input: {
   )
 }
 
-export async function loadKpiChanges(month: string): Promise<KpiChangeRow[]> {
+export async function loadKpiChanges(month: string, board: 'captains' | 'coaches' = 'captains'): Promise<KpiChangeRow[]> {
   const result = await query(
     `SELECT c.id, c.month, c.field, c.old_value, c.new_value, c.changed_by, u.name AS changed_by_name, c.created_at
      FROM kpi_changes c
      LEFT JOIN users u ON u.id = c.changed_by
      WHERE c.month = $1
+       AND (
+         ($2 = 'coaches' AND (c.field LIKE 'target:coach_%' OR c.field = 'coach_month_status'))
+         OR ($2 = 'captains' AND c.field NOT LIKE 'target:coach_%' AND c.field <> 'coach_month_status')
+       )
      ORDER BY c.created_at DESC
      LIMIT 100`,
-    [month]
+    [month, board]
   )
   return result.rows.map((row) => ({
     id: String(row.id),
@@ -1343,6 +1347,7 @@ export async function saveKpiTargets(
   for (const row of targetsInput) {
     const metricKey = String(row?.metricKey || row?.metric_key || '').trim()
     if (!metricKey || metricKey.length > 40) throw new KpiDashboardError('Each target needs a metric key', 400)
+    if (metricKey.startsWith('coach_')) throw new KpiDashboardError('Captain targets cannot use a coach_ key', 400)
     const floor = parseOptionalNumber(row?.floor)
     const realistic = parseOptionalNumber(row?.realistic)
     const stretch = parseOptionalNumber(row?.stretch)

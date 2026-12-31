@@ -101,6 +101,52 @@ export interface KpiQ1View {
   rows: KpiQ1Row[]
 }
 
+export interface CoachKpiRow {
+  key: string
+  label: string
+  kind: KpiKind
+  unit: KpiUnit
+  actual: number | null
+  noData: boolean
+  previousActual: number | null
+  previousNoData: boolean
+  floor: number | null
+  realistic: number | null
+  stretch: number | null
+  colour: KpiColour | null
+  held?: number
+  started?: number
+  used?: number
+  limit?: number
+}
+
+export interface CoachKpiPlaceRow {
+  coachId: string
+  name: string
+  used: number
+  limit: number
+}
+
+export interface CoachKpiSplitView {
+  month: string
+  metric: string
+  coaches: KpiSplitRow[]
+  programs: KpiSplitRow[]
+}
+
+export interface CoachKpiMonthView {
+  month: string
+  previousMonth: string | null
+  headlines: CoachKpiRow[]
+  stock: CoachKpiRow[]
+  metrics: CoachKpiRow[]
+  care: CoachKpiRow[]
+  group: CoachKpiRow[]
+  places: CoachKpiPlaceRow[]
+  changes: KpiChangeRow[]
+  close?: KpiCloseInfo
+}
+
 export interface KpiMonthView {
   month: string
   previousMonth: string | null
@@ -126,6 +172,17 @@ export interface KpiMonthView {
 export const getKpiMonth = async (month: string): Promise<KpiMonthView> =>
   (await api.get('/admin/kpi', { params: { month } })).data
 
+export const getCoachKpiMonth = async (month: string): Promise<CoachKpiMonthView> =>
+  (await api.get('/admin/kpi/coaches', { params: { month } })).data
+
+export const getCoachKpiSplit = async (month: string, metric: string): Promise<CoachKpiSplitView> =>
+  (await api.get('/admin/kpi/coaches/split', { params: { month, metric } })).data
+
+export const saveCoachKpiTargets = async (
+  month: string,
+  targets: Array<{ metricKey: string; floor: number | null; realistic: number | null; stretch: number | null }>
+) => (await api.put('/admin/kpi/coaches/targets', { month, targets })).data
+
 export const getKpiSplit = async (month: string, metric: string): Promise<KpiSplitView> =>
   (await api.get('/admin/kpi/split', { params: { month, metric } })).data
 
@@ -145,3 +202,9 @@ export const closeKpiMonth = async (month: string) =>
 
 export const reopenKpiMonth = async (month: string) =>
   (await api.post('/admin/kpi/reopen', { month })).data
+
+export const closeCoachKpiMonth = async (month: string) =>
+  (await api.post('/admin/kpi/coaches/close', { month })).data
+
+export const reopenCoachKpiMonth = async (month: string) =>
+  (await api.post('/admin/kpi/coaches/reopen', { month })).data

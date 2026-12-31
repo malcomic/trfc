@@ -3466,6 +3466,20 @@ const MIGRATIONS: { name: string; sql: string }[] = [
       ON CONFLICT (month, metric_key) DO NOTHING;
     `,
   },
+  {
+    name: '110_coach_kpi_month_closes',
+    sql: `
+      CREATE TABLE IF NOT EXISTS coach_kpi_month_closes (
+        month CHAR(7) PRIMARY KEY,
+        status VARCHAR(16) NOT NULL DEFAULT 'closed',
+        snapshot JSONB NOT NULL,
+        closed_by UUID REFERENCES users(id) ON DELETE SET NULL,
+        closed_at TIMESTAMPTZ,
+        reopened_by UUID REFERENCES users(id) ON DELETE SET NULL,
+        reopened_at TIMESTAMPTZ
+      );
+    `,
+  },
 ]
 
 export async function runMigrations() {
