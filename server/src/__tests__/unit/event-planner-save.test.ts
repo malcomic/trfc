@@ -6,6 +6,7 @@ vi.mock('../../config/db.js', () => ({
 
 import { query } from '../../config/db.js'
 import {
+  closeEventPlanner,
   EventPlannerError,
   getEventPlanner,
   loadPaidCaptainSales,
@@ -60,7 +61,9 @@ function mockDb(opts: { paid?: number; previousKind?: string } = {}) {
         ],
       }
     }
-    if (text.includes("payment_status = 'paid'") && text.includes('COUNT(*)')) return { rows: [{ n: opts.paid ?? 0, tickets: opts.paid ?? 0, revenue: 0 }] }
+    if (text.includes("payment_status = 'paid'") && text.includes('COUNT(*)')) {
+      return { rows: [{ n: opts.paid ?? 0, tickets: opts.paid ?? 0, revenue: (opts.paid ?? 0) * 1197 }] }
+    }
     if (text.includes('FROM event_planners')) return { rows: [] }
     if (text.includes('FROM event_planner_cost_lines')) return { rows: [] }
     if (text.includes('FROM event_planner_changes')) return { rows: [] }
@@ -149,5 +152,117 @@ describe('paid captain sales', () => {
       expect(sql).not.toContain("'reserved'")
       expect(sql).not.toContain("'cancelled'")
     }
+  })
+})
+
+const CLOSED_CALC = {
+  deliveryCostPerHead: 600,
+  rewardFund: 200,
+  publicLevels: [],
+  breakEven: { tickets: 78, reachable: true, message: null, figures: null, levels: null },
+  matchPrevious: { tickets: 132, reachable: true, message: null, figures: null, levels: null },
+  beatPrevious: { tickets: 137, reachable: true, message: null, figures: null, levels: null },
+  table: [],
+  freeTicketSales: 3,
+  ladder: [],
+  pointsLevels: [],
+}
+
+function mockCloseDb(opts: { snapshot?: unknown; closed?: boolean } = {}) {
+  let closed = Boolean(opts.closed)
+  let snapshot = opts.snapshot ?? null
+  vi.mocked(query).mockImplementation((async (sql: string, params: any[] = []) => {
+    const text = String(sql)
+    if (text.includes('FROM event_planner_settings')) {
+      return {
+        rows: [
+          {
+            reward_fund: 200,
+            improvement_pct: 10,
+            captain_share_pct: 20,
+            paid_manager_pct: 20,
+            community_manager_pct: 10,
+            community_host_pct: 10,
+            ticket_points_quarter: 4,
+            ticket_points_half: 4,
+            ticket_points_three_quarter: 6,
+            ticket_points_target: 6,
+            extra_ticket_points: 1,
+            extra_ticket_cap: 10,
+          },
+        ],
+      }
+    }
+    if (text.includes('FROM events WHERE id = $1')) return { rows: [EVENT] }
+    if (text.includes('FROM event_ticket_types')) {
+      return {
+        rows: [
+          { id: 'early', name: 'Early bird', price: 1197, base_price: 997, capacity: 30, sort_order: 0, is_active: true },
+          { id: 'reg', name: 'Regular', price: 1497, base_price: 1297, capacity: null, sort_order: 1, is_active: true },
+        ],
+      }
+    }
+    if (text.includes('FROM event_planners')) {
+      return {
+        rows: [
+          {
+            event_id: 'ev-1',
+            reward_fund: 200,
+            improvement_pct: 10,
+            captain_share_pct: 20,
+            manager_pct: 20,
+            host_pct: 0,
+            closed_at: closed ? new Date('2027-01-11T04:00:00Z') : null,
+            actual_tickets: closed ? 1 : null,
+            actual_revenue: closed ? 1197 : null,
+            actual_costs: closed ? 300 : null,
+            actual_trfc_keeps: closed ? 358 : null,
+            planned_snapshot: snapshot,
+          },
+        ],
+      }
+    }
+    if (text.includes('FROM event_planner_cost_lines')) {
+      return {
+        rows: [
+          { id: 'c1', kind: 'fixed', label: 'Venue', amount: 45000, sort_order: 0 },
+          { id: 'c2', kind: 'per_head', label: 'Delivery', amount: 600, sort_order: 0 },
+        ],
+      }
+    }
+    if (text.includes("payment_status = 'paid'") && text.includes('COUNT(*)')) {
+      return { rows: [{ tickets: 1, revenue: 1197, n: 1 }] }
+    }
+    if (text.includes('INSERT INTO event_planners') && text.includes('actual_tickets')) {
+      closed = true
+      snapshot = JSON.parse(String(params[6]))
+      return { rows: [] }
+    }
+    return { rows: [] }
+  }) as any)
+}
+
+describe('planner close comparison', () => {
+  it('writes planned and actual figures, including captains share, into the snapshot', async () => {
+    mockCloseDb()
+    await closeEventPlanner('ev-1', 300, 'admin-1')
+    const insert = vi.mocked(query).mock.calls.find(([sql]) => String(sql).includes('INSERT INTO event_planners') && String(sql).includes('actual_tickets'))
+    const stored = JSON.parse(String(insert?.[1]?.[6]))
+    expect(stored.calc.table).toBeDefined()
+    expect(stored.comparison.planned.tickets).toBe(1)
+    expect(stored.comparison.actual.tickets).toBe(1)
+    expect(stored.comparison.actual.captainShare).toBeGreaterThanOrEqual(0)
+    expect(stored.comparison.difference.trfcKeeps).toBe(
+      stored.comparison.actual.trfcKeeps - stored.comparison.planned.trfcKeeps
+    )
+  })
+
+  it('loads an old calc snapshot and still returns a comparison', async () => {
+    mockCloseDb({ closed: true, snapshot: CLOSED_CALC })
+    const view = await getEventPlanner('ev-1')
+    expect(view.actuals?.planned?.freeTicketSales).toBe(3)
+    expect(view.actuals?.comparison?.planned.tickets).toBe(1)
+    expect(view.actuals?.comparison?.actual.revenue).toBe(1197)
+    expect(view.actuals?.comparison?.actual.captainShare).toBeGreaterThanOrEqual(0)
   })
 })

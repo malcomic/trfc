@@ -3386,6 +3386,86 @@ const MIGRATIONS: { name: string; sql: string }[] = [
       );
     `,
   },
+  {
+    name: '107_kpi_dashboard',
+    sql: `
+      CREATE TABLE IF NOT EXISTS kpi_targets (
+        month CHAR(7) NOT NULL,
+        metric_key VARCHAR(40) NOT NULL,
+        floor NUMERIC(14,2),
+        realistic NUMERIC(14,2),
+        stretch NUMERIC(14,2),
+        PRIMARY KEY (month, metric_key)
+      );
+
+      INSERT INTO kpi_targets (month, metric_key, floor, realistic, stretch) VALUES
+        ('2026-12', 'free_accounts', NULL, 970, NULL),
+        ('2027-01', 'free_accounts', NULL, 1600, NULL),
+        ('2027-02', 'free_accounts', NULL, 1950, NULL),
+        ('2027-03', 'free_accounts', 1600, 2300, 2800),
+        ('2026-12', 'whatsapp_share', NULL, 30, NULL),
+        ('2027-01', 'whatsapp_share', NULL, 50, NULL),
+        ('2027-02', 'whatsapp_share', NULL, 60, NULL),
+        ('2027-03', 'whatsapp_share', 50, 70, 85),
+        ('2027-01', 'paid_memberships', NULL, 60, NULL),
+        ('2027-02', 'paid_memberships', NULL, 90, NULL),
+        ('2027-03', 'paid_memberships', 70, 110, 150),
+        ('2027-01', 'membership_revenue', NULL, 119820, NULL),
+        ('2027-02', 'membership_revenue', NULL, 179730, NULL),
+        ('2027-03', 'membership_revenue', NULL, 229670, NULL),
+        ('2027-01', 'saturday_3plus', 100, 150, 200),
+        ('2026-12', 'captains_100plus', 8, 9, 11),
+        ('2027-01', 'captains_100plus', 8, 9, 11),
+        ('2027-02', 'captains_100plus', 8, 9, 11),
+        ('2027-03', 'captains_100plus', 8, 9, 11)
+      ON CONFLICT (month, metric_key) DO NOTHING;
+    `,
+  },
+  {
+    name: '108_kpi_dashboard_phase2',
+    sql: `
+      CREATE TABLE IF NOT EXISTS kpi_month_inputs (
+        month CHAR(7) PRIMARY KEY,
+        ad_spend NUMERIC(14,2),
+        updated_by UUID REFERENCES users(id) ON DELETE SET NULL,
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+
+      CREATE TABLE IF NOT EXISTS kpi_changes (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        month CHAR(7) NOT NULL,
+        field VARCHAR(80) NOT NULL,
+        old_value TEXT,
+        new_value TEXT,
+        changed_by UUID REFERENCES users(id) ON DELETE SET NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS idx_kpi_changes_month
+        ON kpi_changes(month, created_at DESC);
+
+      INSERT INTO kpi_targets (month, metric_key, floor, realistic, stretch) VALUES
+        ('2027-01', 'fit_fest_tickets', NULL, 113, 150)
+      ON CONFLICT (month, metric_key) DO NOTHING;
+    `,
+  },
+  {
+    name: '109_kpi_dashboard_phase3',
+    sql: `
+      CREATE TABLE IF NOT EXISTS kpi_month_closes (
+        month CHAR(7) PRIMARY KEY,
+        status VARCHAR(16) NOT NULL DEFAULT 'closed',
+        snapshot JSONB NOT NULL,
+        closed_by UUID REFERENCES users(id) ON DELETE SET NULL,
+        closed_at TIMESTAMPTZ,
+        reopened_by UUID REFERENCES users(id) ON DELETE SET NULL,
+        reopened_at TIMESTAMPTZ
+      );
+
+      INSERT INTO kpi_targets (month, metric_key, floor, realistic, stretch) VALUES
+        ('2027-03', 'march_retention', 35, 50, 65)
+      ON CONFLICT (month, metric_key) DO NOTHING;
+    `,
+  },
 ]
 
 export async function runMigrations() {

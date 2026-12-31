@@ -35,6 +35,7 @@ import {
   Crown,
   ShieldCheck,
   SlidersHorizontal,
+  Target,
   type LucideIcon,
 } from 'lucide-react'
 
@@ -57,6 +58,7 @@ export const adminNavEntries: AdminNavEntry[] = [
     children: [
       { path: '/admin/analytics', label: 'Analytics', icon: BarChart3 },
       { path: '/admin/reports', label: 'Reports', icon: FileText },
+      { path: '/admin/kpi', label: 'KPI dashboard', icon: Target },
     ],
   },
   {

@@ -59,6 +59,7 @@ import NotFound from './pages/NotFound'
 import AdminDashboard from './pages/admin/AdminDashboard'
 import AdminAnalytics from './pages/AdminAnalytics'
 import AdminReports from './pages/AdminReports'
+import AdminKpiDashboard from './pages/admin/AdminKpiDashboard'
 import AdminEvents from './pages/admin/AdminEvents'
 import AdminEventPlanner from './pages/admin/AdminEventPlanner'
 import AdminProducts from './pages/admin/AdminProducts'
@@ -224,6 +225,7 @@ const router = createBrowserRouter(
           <Route index element={<AdminDashboard />} />
           <Route path="analytics" element={<AdminAnalytics />} />
           <Route path="reports" element={<AdminReports />} />
+          <Route path="kpi" element={<AdminKpiDashboard />} />
           <Route path="events" element={<AdminEvents />} />
           <Route path="events/:id/planner" element={<AdminEventPlanner />} />
           <Route path="products" element={<AdminProducts />} />

@@ -394,6 +394,12 @@ export async function enterWhatsappGroupSize(input: {
     throw new CaptainDutyError('Headcount must be a non-negative number', 400)
   }
 
+  const previous = await query(
+    `SELECT headcount FROM captain_whatsapp_group_sizes WHERE captain_id = $1 AND month = $2`,
+    [input.captainId, input.month]
+  )
+  const oldHeadcount = previous.rows[0] ? Number(previous.rows[0].headcount) : null
+
   await query(
     `INSERT INTO captain_whatsapp_group_sizes (captain_id, month, headcount, entered_by, entered_at)
      VALUES ($1, $2, $3, $4, NOW())
@@ -403,6 +409,20 @@ export async function enterWhatsappGroupSize(input: {
        entered_at = NOW()`,
     [input.captainId, input.month, input.headcount, input.adminId]
   )
+
+  if (oldHeadcount !== input.headcount) {
+    await query(
+      `INSERT INTO kpi_changes (month, field, old_value, new_value, changed_by)
+       VALUES ($1, $2, $3, $4, $5)`,
+      [
+        input.month,
+        `whatsapp:${input.captainId}`,
+        oldHeadcount == null ? null : String(oldHeadcount),
+        String(input.headcount),
+        input.adminId,
+      ]
+    ).catch(() => undefined)
+  }
 
   const accounts = await query(
     `SELECT COUNT(*)::int AS n FROM users

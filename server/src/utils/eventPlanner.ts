@@ -1,15 +1,20 @@
 import { query } from '../config/db.js'
 import { awardTicketTargetPoints, captainRewardProgress } from './eventCaptainRewards.js'
 import {
+  actualPlannerFigures,
   calculatePlanner,
+  comparisonFiguresFrom,
+  figuresAt,
   isFreeZonalType,
   isPaidPlannerType,
   PLANNER_EVENT_TYPES,
+  plannerComparison,
   publicPrice,
   roundKes,
   sharesForType,
   type PlannerCalcInput,
   type PlannerCalcResult,
+  type PlannerComparison,
   type PlannerEventType,
   type PlannerPriceLevel,
 } from './eventPlannerCalc.js'
@@ -475,6 +480,31 @@ function calcInputFrom(args: {
   }
 }
 
+function snapshotCalc(snapshot: unknown): PlannerCalcResult | null {
+  if (!snapshot || typeof snapshot !== 'object') return null
+  const row = snapshot as { calc?: PlannerCalcResult; table?: unknown }
+  if (row.calc && typeof row.calc === 'object') return row.calc
+  if (Array.isArray(row.table)) return snapshot as PlannerCalcResult
+  return null
+}
+
+function snapshotComparison(snapshot: unknown): PlannerComparison | null {
+  if (!snapshot || typeof snapshot !== 'object') return null
+  const comparison = (snapshot as { comparison?: PlannerComparison }).comparison
+  if (!comparison?.planned || !comparison?.actual || !comparison?.difference) return null
+  return comparison
+}
+
+function plannedFiguresAtSoldTickets(
+  tickets: number,
+  input: Pick<
+    PlannerCalcInput,
+    'levels' | 'rewardFund' | 'fixedCosts' | 'perHeadCosts' | 'captainSharePct' | 'managerPct' | 'hostPct'
+  >
+) {
+  return comparisonFiguresFrom(figuresAt(tickets, input))
+}
+
 function pointsFrom(planner: any, settings: EventPlannerSettings) {
   return {
     quarter: planner?.points_quarter ?? settings.ticketPointsQuarter,
@@ -647,7 +677,36 @@ async function buildView(eventId: string, draft?: Partial<PlannerSaveInput>) {
           revenue: planner.actual_revenue != null ? num(planner.actual_revenue) : null,
           costs: planner.actual_costs != null ? num(planner.actual_costs) : null,
           trfcKeeps: planner.actual_trfc_keeps != null ? num(planner.actual_trfc_keeps) : null,
-          planned: planner.planned_snapshot,
+          planned: snapshotCalc(planner.planned_snapshot),
+          comparison:
+            snapshotComparison(planner.planned_snapshot) ??
+            (paid
+              ? plannerComparison(
+                  plannedFiguresAtSoldTickets(
+                    num(planner.actual_tickets),
+                    calcInputFrom({
+                      capacity,
+                      levels,
+                      rewardFund,
+                      costLines: savedCosts,
+                      shares,
+                      previousProfit,
+                      improvementPct,
+                      customTickets,
+                      points,
+                    })
+                  ),
+                  actualPlannerFigures({
+                    tickets: num(planner.actual_tickets),
+                    revenue: num(planner.actual_revenue),
+                    costs: num(planner.actual_costs),
+                    rewardFund,
+                    captainSharePct: shares.captainSharePct,
+                    managerPct: shares.managerPct,
+                    hostPct: shares.hostPct,
+                  })
+                )
+              : null),
         }
       : null,
     changes: await loadChangeLog(eventId),
@@ -887,12 +946,34 @@ export async function closeEventPlanner(eventId: string, actualCosts: unknown, a
   const totals = await paidSalesTotals(eventId)
   const fund = view.inputs.rewardFund
   const revenue = totals.revenue
-  const gross = roundKes(revenue - costs - totals.tickets * fund)
-  const captainShare = gross > 0 ? roundKes((view.inputs.captainSharePct / 100) * gross) : 0
-  const remainder = roundKes(gross - captainShare)
-  const managerShare = remainder > 0 ? roundKes((view.inputs.managerPct / 100) * remainder) : 0
-  const hostShare = remainder > 0 ? roundKes((view.inputs.hostPct / 100) * remainder) : 0
-  const trfcKeeps = roundKes(remainder - managerShare - hostShare)
+  const planned = plannedFiguresAtSoldTickets(
+    totals.tickets,
+    calcInputFrom({
+      capacity: view.event.capacity,
+      levels: view.inputs.priceLevels,
+      rewardFund: fund,
+      costLines: view.inputs.costLines,
+      shares: {
+        captainSharePct: view.inputs.captainSharePct,
+        managerPct: view.inputs.managerPct,
+        hostPct: view.inputs.hostPct,
+      },
+      previousProfit: view.inputs.previousProfit,
+      improvementPct: view.inputs.improvementPct,
+      customTickets: view.inputs.customTickets,
+      points: view.inputs.points,
+    })
+  )
+  const actual = actualPlannerFigures({
+    tickets: totals.tickets,
+    revenue,
+    costs,
+    rewardFund: fund,
+    captainSharePct: view.inputs.captainSharePct,
+    managerPct: view.inputs.managerPct,
+    hostPct: view.inputs.hostPct,
+  })
+  const comparison = plannerComparison(planned, actual)
 
   await query(
     `INSERT INTO event_planners (event_id, reward_fund, closed_at, actual_tickets, actual_revenue, actual_costs, actual_trfc_keeps, planned_snapshot, updated_by)
@@ -912,8 +993,8 @@ export async function closeEventPlanner(eventId: string, actualCosts: unknown, a
       totals.tickets,
       revenue,
       costs,
-      trfcKeeps,
-      JSON.stringify(view.calc),
+      actual.trfcKeeps,
+      JSON.stringify({ calc: view.calc, comparison }),
       adminId,
     ]
   )

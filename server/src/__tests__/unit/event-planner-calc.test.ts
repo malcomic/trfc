@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import {
+  actualPlannerFigures,
   buildLadder,
   calculatePlanner,
   captainSeatPrice,
+  comparisonFiguresFrom,
   figuresAt,
   fillLevels,
   freeTicketSales,
   percentOffAfterSales,
+  plannerComparison,
   pointsLevelSales,
   type PlannerCalcInput,
 } from '../../utils/eventPlannerCalc.js'
@@ -106,5 +109,63 @@ describe('event planner calculator', () => {
     expect(captainSeatPrice(997, 200, 33)).toBe(868)
     expect(captainSeatPrice(997, 200, 67)).toBe(529)
     expect(captainSeatPrice(997, 200, 100)).toBe(200)
+  })
+
+  it('builds planned figures at the sold ticket count', () => {
+    const planned = comparisonFiguresFrom(figuresAt(75, fitFest()))
+    expect(planned).toMatchObject({
+      tickets: 75,
+      revenue: 103275,
+      costsAndFund: 105000,
+      grossProfit: -1725,
+      captainShare: 0,
+      trfcKeeps: -1725,
+    })
+  })
+
+  it('takes captains share from actual paid revenue after costs and the reward fund', () => {
+    const actual = actualPlannerFigures({
+      tickets: 1,
+      revenue: 1000,
+      costs: 300,
+      rewardFund: 200,
+      captainSharePct: 20,
+      managerPct: 10,
+      hostPct: 10,
+    })
+    expect(actual).toMatchObject({
+      tickets: 1,
+      revenue: 1000,
+      costsAndFund: 500,
+      grossProfit: 500,
+      captainShare: 100,
+      managerShare: 40,
+      hostShare: 40,
+      trfcKeeps: 320,
+    })
+  })
+
+  it('subtracts planned figures from actual figures for the close comparison', () => {
+    const planned = comparisonFiguresFrom(figuresAt(1, {
+      levels: [{ name: 'General Admission', basePrice: 800, limit: 40 }],
+      rewardFund: 200,
+      fixedCosts: 1000,
+      perHeadCosts: 600,
+      captainSharePct: 20,
+      managerPct: 10,
+      hostPct: 10,
+    }))
+    const actual = actualPlannerFigures({
+      tickets: 1,
+      revenue: 1000,
+      costs: 300,
+      rewardFund: 200,
+      captainSharePct: 20,
+      managerPct: 10,
+      hostPct: 10,
+    })
+    const comparison = plannerComparison(planned, actual)
+    expect(comparison.difference.captainShare).toBe(actual.captainShare - planned.captainShare)
+    expect(comparison.difference.trfcKeeps).toBe(actual.trfcKeeps - planned.trfcKeeps)
   })
 })

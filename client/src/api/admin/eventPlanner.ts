@@ -49,6 +49,24 @@ export interface SalesFigures {
   profitPerHead: number
 }
 
+export interface ComparisonFigures {
+  tickets: number
+  revenue: number
+  costsAndFund: number
+  grossProfit: number
+  captainShare: number
+  managerShare: number
+  hostShare: number
+  trfcKeeps: number
+  profitPerHead: number
+}
+
+export interface PlannerComparison {
+  planned: ComparisonFigures
+  actual: ComparisonFigures
+  difference: ComparisonFigures
+}
+
 export interface PlannerCalc {
   deliveryCostPerHead: number
   rewardFund: number
@@ -142,6 +160,7 @@ export interface PlannerView {
     costs: number | null
     trfcKeeps: number | null
     planned: PlannerCalc | null
+    comparison: PlannerComparison | null
   } | null
   changes: Array<{
     field: string

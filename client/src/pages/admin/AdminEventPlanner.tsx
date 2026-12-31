@@ -11,6 +11,8 @@ import {
   saveEventPlanner,
   updatePlannerSettings,
   verifyHostChecklist,
+  type ComparisonFigures,
+  type PlannerComparison,
   type PlannerCostLine,
   type PlannerEventType,
   type PlannerSavePayload,
@@ -62,6 +64,49 @@ function payloadFromView(view: PlannerView, overrides?: Partial<PlannerSavePaylo
     })),
     ...overrides,
   }
+}
+
+const COMPARISON_ROWS: Array<{ key: keyof ComparisonFigures; label: string; money: boolean }> = [
+  { key: 'tickets', label: 'Tickets', money: false },
+  { key: 'revenue', label: 'Revenue', money: true },
+  { key: 'costsAndFund', label: 'Costs and reward fund', money: true },
+  { key: 'grossProfit', label: 'Gross profit', money: true },
+  { key: 'captainShare', label: "Captains' share", money: true },
+  { key: 'managerShare', label: 'Manager share', money: true },
+  { key: 'hostShare', label: 'Host share', money: true },
+  { key: 'trfcKeeps', label: 'TRFC keeps', money: true },
+  { key: 'profitPerHead', label: 'Profit per head', money: true },
+]
+
+function comparisonValue(value: number, money: boolean) {
+  return money ? kes(value) : String(value)
+}
+
+function ComparisonTable({ comparison }: { comparison: PlannerComparison }) {
+  return (
+    <div className="mt-4 overflow-x-auto">
+      <table className="min-w-full text-left text-sm">
+        <thead>
+          <tr className="border-b border-gray-200 dark:border-gray-700">
+            <th className="px-3 py-2"> </th>
+            <th className="px-3 py-2">Planned</th>
+            <th className="px-3 py-2">Actual</th>
+            <th className="px-3 py-2">Difference</th>
+          </tr>
+        </thead>
+        <tbody>
+          {COMPARISON_ROWS.map((row) => (
+            <tr key={row.key} className="border-b border-gray-100 dark:border-gray-700">
+              <td className="px-3 py-2 font-medium">{row.label}</td>
+              <td className="px-3 py-2">{comparisonValue(comparison.planned[row.key], row.money)}</td>
+              <td className="px-3 py-2">{comparisonValue(comparison.actual[row.key], row.money)}</td>
+              <td className="px-3 py-2">{comparisonValue(comparison.difference[row.key], row.money)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
 }
 
 function FigureCells({ figures }: { figures: SalesFigures | null }) {
@@ -789,12 +834,7 @@ export default function AdminEventPlanner() {
               Save actuals
             </button>
           </form>
-          {view.actuals && (
-            <p className="mt-3 text-sm">
-              Closed with {view.actuals.tickets ?? 0} paid tickets, revenue {kes(view.actuals.revenue)}, costs{' '}
-              {kes(view.actuals.costs)}, TRFC keeps {kes(view.actuals.trfcKeeps)}.
-            </p>
-          )}
+          {view.actuals?.comparison && <ComparisonTable comparison={view.actuals.comparison} />}
         </section>
       )}
 

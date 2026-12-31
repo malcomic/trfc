@@ -67,6 +67,24 @@ export interface SalesFigures {
   profitPerHead: number
 }
 
+export interface ComparisonFigures {
+  tickets: number
+  revenue: number
+  costsAndFund: number
+  grossProfit: number
+  captainShare: number
+  managerShare: number
+  hostShare: number
+  trfcKeeps: number
+  profitPerHead: number
+}
+
+export interface PlannerComparison {
+  planned: ComparisonFigures
+  actual: ComparisonFigures
+  difference: ComparisonFigures
+}
+
 export interface TargetResult {
   tickets: number | null
   reachable: boolean
@@ -395,4 +413,71 @@ export function sharesForType(
     }
   }
   return { captainSharePct: 0, managerPct: 0, hostPct: 0 }
+}
+
+export function comparisonFiguresFrom(figures: Pick<SalesFigures, keyof ComparisonFigures>): ComparisonFigures {
+  return {
+    tickets: figures.tickets,
+    revenue: figures.revenue,
+    costsAndFund: figures.costsAndFund,
+    grossProfit: figures.grossProfit,
+    captainShare: figures.captainShare,
+    managerShare: figures.managerShare,
+    hostShare: figures.hostShare,
+    trfcKeeps: figures.trfcKeeps,
+    profitPerHead: figures.profitPerHead,
+  }
+}
+
+/** Actual close figures from paid revenue and the costs the admin typed. Same rounding as planner close. */
+export function actualPlannerFigures(input: {
+  tickets: number
+  revenue: number
+  costs: number
+  rewardFund: number
+  captainSharePct: number
+  managerPct: number
+  hostPct: number
+}): ComparisonFigures {
+  const tickets = Math.max(0, Number(input.tickets) || 0)
+  const revenue = Number(input.revenue) || 0
+  const costs = Number(input.costs) || 0
+  const rewardFund = Number(input.rewardFund) || 0
+  const costsAndFund = roundKes(costs + tickets * rewardFund)
+  const grossProfit = roundKes(revenue - costs - tickets * rewardFund)
+  const captainShare = grossProfit > 0 ? roundKes((input.captainSharePct / 100) * grossProfit) : 0
+  const remainder = roundKes(grossProfit - captainShare)
+  const managerShare = remainder > 0 ? roundKes((input.managerPct / 100) * remainder) : 0
+  const hostShare = remainder > 0 ? roundKes((input.hostPct / 100) * remainder) : 0
+  const trfcKeeps = roundKes(remainder - managerShare - hostShare)
+  return {
+    tickets,
+    revenue: roundKes(revenue),
+    costsAndFund,
+    grossProfit,
+    captainShare,
+    managerShare,
+    hostShare,
+    trfcKeeps,
+    profitPerHead: tickets > 0 ? roundKes(trfcKeeps / tickets) : 0,
+  }
+}
+
+export function plannerComparison(planned: ComparisonFigures, actual: ComparisonFigures): PlannerComparison {
+  const difference = (key: keyof ComparisonFigures) => roundKes(actual[key] - planned[key])
+  return {
+    planned,
+    actual,
+    difference: {
+      tickets: actual.tickets - planned.tickets,
+      revenue: difference('revenue'),
+      costsAndFund: difference('costsAndFund'),
+      grossProfit: difference('grossProfit'),
+      captainShare: difference('captainShare'),
+      managerShare: difference('managerShare'),
+      hostShare: difference('hostShare'),
+      trfcKeeps: difference('trfcKeeps'),
+      profitPerHead: difference('profitPerHead'),
+    },
+  }
 }
