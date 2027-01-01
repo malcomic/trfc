@@ -169,8 +169,50 @@ export interface KpiMonthView {
   q1?: KpiQ1View | null
 }
 
+export interface KpiCaptainTableRow {
+  captainId: string | null
+  name: string
+  zone: string | null
+  points: number | null
+  reachedSafeLine: boolean | null
+  newFreeSignups: number
+  newPaidMemberships: number
+  saturday3Plus: number
+  programSalesKes: number
+  ticketsSold: number
+}
+
+export interface KpiCaptainTableView {
+  month: string
+  frozen: boolean
+  captains: KpiCaptainTableRow[]
+}
+
+export interface KpiCaptainBoardView {
+  month: string
+  previousMonth: string | null
+  captainId: string | null
+  name: string
+  zone: string | null
+  points: number | null
+  reachedSafeLine: boolean | null
+  frozen: boolean
+  headlines: KpiRow[]
+  stock: KpiRow[]
+  metrics: KpiRow[]
+  care: KpiRow[]
+  retention: KpiRow
+  whatsappHeadcount: number | null
+}
+
 export const getKpiMonth = async (month: string): Promise<KpiMonthView> =>
   (await api.get('/admin/kpi', { params: { month } })).data
+
+export const getKpiCaptainTable = async (month: string): Promise<KpiCaptainTableView> =>
+  (await api.get('/admin/kpi/captains', { params: { month } })).data
+
+export const getKpiCaptainBoard = async (month: string, captainId: string): Promise<KpiCaptainBoardView> =>
+  (await api.get(`/admin/kpi/captains/${captainId}`, { params: { month } })).data
 
 export const getCoachKpiMonth = async (month: string): Promise<CoachKpiMonthView> =>
   (await api.get('/admin/kpi/coaches', { params: { month } })).data

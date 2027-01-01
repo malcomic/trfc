@@ -9,6 +9,8 @@ import {
   type KpiRow,
 } from './kpiDashboard.js'
 import { getKpiSplit, loadKpiChanges, logKpiChange, type KpiSplitView } from './kpiPhase2.js'
+import type { KpiCaptainBoardView } from './kpiCaptainBoard.js'
+import type { KpiCaptainTableView } from './kpiCaptains.js'
 
 export interface KpiCloseInfo {
   status: 'open' | 'closed'
@@ -37,7 +39,12 @@ export interface KpiQ1View {
 export interface KpiMonthCloseRow {
   month: string
   status: string
-  snapshot: { view: KpiMonthView; splits: Record<string, KpiSplitView> } | null
+  snapshot: {
+    view: KpiMonthView
+    splits: Record<string, KpiSplitView>
+    captains?: KpiCaptainTableView
+    captainBoards?: Record<string, KpiCaptainBoardView>
+  } | null
   closed_by: string | null
   closed_at: Date | string | null
   closed_by_name: string | null
@@ -284,8 +291,21 @@ export async function closeKpiMonth(monthInput: unknown, adminId: string, now = 
   if (reason) throw new KpiDashboardError(reason, 400)
 
   const { buildLiveKpiMonth } = await import('./kpiDashboard.js')
+  const { buildLiveKpiCaptainTable } = await import('./kpiCaptains.js')
+  const { buildLiveKpiCaptainBoard } = await import('./kpiCaptainBoard.js')
   const view = await buildLiveKpiMonth(month)
   const splits = await snapshotSplits(month, view)
+  const captains = await buildLiveKpiCaptainTable(month)
+  const { overlayBoardPrevious } = await import('./kpiCaptainBoard.js')
+  const previousClose = previousMonth(month) >= KPI_START_MONTH ? await loadClosedSnapshot(previousMonth(month)) : null
+  const captainBoards: Record<string, KpiCaptainBoardView> = {}
+  for (const row of captains.captains) {
+    const key = row.captainId ?? 'none'
+    let board = await buildLiveKpiCaptainBoard(month, key)
+    const previousBoard = previousClose?.snapshot?.captainBoards?.[key]
+    if (previousBoard) board = overlayBoardPrevious(board, previousBoard)
+    captainBoards[key] = board
+  }
   await query(
     `INSERT INTO kpi_month_closes (month, status, snapshot, closed_by, closed_at, reopened_by, reopened_at)
      VALUES ($1, 'closed', $2::jsonb, $3, NOW(), NULL, NULL)
@@ -296,7 +316,7 @@ export async function closeKpiMonth(monthInput: unknown, adminId: string, now = 
        closed_at = NOW(),
        reopened_by = NULL,
        reopened_at = NULL`,
-    [month, JSON.stringify({ view, splits }), adminId]
+    [month, JSON.stringify({ view, splits, captains, captainBoards }), adminId]
   )
   await logKpiChange({
     month,

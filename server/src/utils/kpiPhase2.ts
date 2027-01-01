@@ -906,6 +906,392 @@ function splitBucket(
   }))
 }
 
+function splitView(month: string, metric: string, captains: KpiSplitRow[], zones: KpiSplitRow[]): KpiSplitView {
+  return { month, metric, captains, zones }
+}
+
+async function captainNameMap() {
+  const result = await query(
+    `SELECT c.user_id, u.name, c.region_id, r.name AS zone
+     FROM captains c
+     JOIN users u ON u.id = c.user_id
+     LEFT JOIN regions r ON r.id = c.region_id
+     WHERE c.status = 'active'`
+  )
+  return new Map(
+    result.rows.map((row) => [
+      String(row.user_id),
+      {
+        name: String(row.name || 'Captain'),
+        zoneId: row.region_id == null ? null : String(row.region_id),
+        zone: row.zone == null ? 'No zone' : String(row.zone),
+      },
+    ])
+  )
+}
+
+function groupCaptainRows(
+  rows: Array<{ captainId: string | null; value: number }>,
+  names: Map<string, { name: string; zoneId: string | null; zone: string }>
+) {
+  const captains = new Map<string, KpiSplitRow>()
+  const zones = new Map<string, KpiSplitRow>()
+  for (const row of rows) {
+    const captainKey = row.captainId ?? 'none'
+    const info = row.captainId ? names.get(row.captainId) : null
+    if (row.captainId && !info) continue
+    const captainName = info?.name ?? 'No captain'
+    const existing = captains.get(captainKey)
+    captains.set(captainKey, {
+      id: row.captainId,
+      name: captainName,
+      value: (existing?.value ?? 0) + row.value,
+    })
+    const zoneId = info?.zoneId ?? null
+    const zoneKey = zoneId ?? 'none'
+    const zoneExisting = zones.get(zoneKey)
+    zones.set(zoneKey, {
+      id: zoneId,
+      name: info?.zone ?? 'No zone',
+      value: (zoneExisting?.value ?? 0) + row.value,
+    })
+  }
+  return {
+    captains: [...captains.values()],
+    zones: [...zones.values()],
+  }
+}
+
+async function computeJsSplit(month: string, metric: string): Promise<KpiSplitView | null> {
+  const start = monthStart(month)
+  const names = await captainNameMap()
+
+  if (metric === 'ad_spend' || metric === 'cost_per_signup') {
+    return splitView(month, metric, [], [])
+  }
+
+  if (metric === 'program_graduations') {
+    const result = await query(
+      `SELECT p.user_id, p.program, COUNT(*)::int AS weeks, MAX(p.submitted_at) AS finished_at, u.captain_id
+       FROM program_checkins p
+       LEFT JOIN users u ON u.id = p.user_id
+       GROUP BY p.user_id, p.program, u.captain_id`
+    )
+    const weeksByProgram = new Map<string, number>()
+    const rows: Array<{ captainId: string | null; value: number }> = []
+    const monthStartDate = new Date(`${start}T00:00:00+03:00`)
+    const next = new Date(monthStartDate)
+    next.setMonth(next.getMonth() + 1)
+    for (const item of result.rows) {
+      const program = String(item.program)
+      if (!weeksByProgram.has(program)) weeksByProgram.set(program, await getTotalWeeks(program))
+      const totalWeeks = weeksByProgram.get(program) ?? 0
+      if (totalWeeks <= 0 || num(item.weeks) < totalWeeks) continue
+      const finished = new Date(item.finished_at)
+      if (finished < monthStartDate || finished >= next) continue
+      rows.push({ captainId: item.captain_id == null ? null : String(item.captain_id), value: 1 })
+    }
+    const grouped = groupCaptainRows(rows, names)
+    return splitView(month, metric, grouped.captains, grouped.zones)
+  }
+
+  if (metric === 'care_at_risk' || metric === 'care_flagged' || metric === 'care_removed') {
+    const statusName = metric === 'care_at_risk' ? 'at_risk' : metric === 'care_flagged' ? 'flagged' : 'removed'
+    const result = await query(
+      `WITH care AS (
+         SELECT COALESCE(new_member_days, ${NEW_MEMBER_DAYS}) AS new_member_days,
+                COALESCE(at_risk_saturdays, ${AT_RISK_AFTER_SATURDAYS}) AS at_risk_saturdays,
+                COALESCE(flagged_saturdays, ${FLAGGED_AFTER_SATURDAYS}) AS flagged_saturdays,
+                COALESCE(flag_min_follow_ups, ${FLAG_MIN_FOLLOW_UPS}) AS flag_min_follow_ups
+         FROM captain_points_settings WHERE id = 1
+       ),
+       as_of AS (
+         SELECT LEAST(
+           NOW(),
+           ((($1::date + INTERVAL '1 month') AT TIME ZONE 'Africa/Nairobi') - INTERVAL '1 millisecond')
+         ) AS at
+       ),
+       members AS (
+         SELECT u.id, u.created_at, u.captain_id
+         FROM users u, as_of
+         WHERE u.role = 'member' AND u.deletion_requested_at IS NULL AND u.created_at <= as_of.at
+       ),
+       saturdays AS (
+         SELECT DISTINCT e.event_date::date AS day
+         FROM events e, as_of
+         WHERE e.cancelled_at IS NULL AND e.event_date <= as_of.at AND EXTRACT(DOW FROM e.event_date::date) = 6
+       ),
+       scans AS (
+         SELECT ec.event_id, ec.user_id FROM event_checkins ec
+         UNION
+         SELECT t.event_id, t.user_id FROM tickets t
+         WHERE t.checked_in_at IS NOT NULL AND t.user_id IS NOT NULL
+       ),
+       last_seen AS (
+         SELECT s.user_id, MAX(e.event_date::date) AS last_seen
+         FROM scans s
+         JOIN events e ON e.id = s.event_id
+         JOIN members m ON m.id = s.user_id
+         CROSS JOIN as_of
+         WHERE e.cancelled_at IS NULL AND e.event_date <= as_of.at
+         GROUP BY s.user_id
+       ),
+       follow_ups AS (
+         SELECT a.member_id, COUNT(*)::int AS n
+         FROM captain_member_actions a CROSS JOIN as_of
+         WHERE a.kind = 'follow_up' AND a.created_at <= as_of.at
+         GROUP BY a.member_id
+       ),
+       paid AS (
+         SELECT DISTINCT mb.user_id
+         FROM memberships mb, as_of
+         WHERE mb.status = 'paid' AND mb.starts_at <= as_of.at AND mb.ends_at >= as_of.at
+           AND (mb.cancelled_at IS NULL OR mb.cancelled_at > as_of.at)
+       ),
+       status AS (
+         SELECT m.id, m.captain_id,
+                CASE
+                  WHEN cs.removed_at IS NOT NULL
+                    AND cs.removed_at <= (SELECT at FROM as_of)
+                    AND (cs.restored_at IS NULL OR cs.restored_at < cs.removed_at OR cs.restored_at > (SELECT at FROM as_of))
+                    THEN 'removed'
+                  WHEN m.created_at >= (SELECT at FROM as_of) - make_interval(days => COALESCE((SELECT new_member_days FROM care), ${NEW_MEMBER_DAYS}))
+                    THEN 'new'
+                  WHEN paid.user_id IS NOT NULL THEN 'active'
+                  WHEN cs.flagged_at IS NOT NULL AND cs.flagged_at <= (SELECT at FROM as_of) THEN 'flagged'
+                  WHEN COALESCE(missed.n, 0) >= COALESCE((SELECT flagged_saturdays FROM care), ${FLAGGED_AFTER_SATURDAYS})
+                    AND COALESCE(follow_ups.n, 0) >= COALESCE((SELECT flag_min_follow_ups FROM care), ${FLAG_MIN_FOLLOW_UPS})
+                    THEN 'flagged'
+                  WHEN COALESCE(missed.n, 0) >= COALESCE((SELECT at_risk_saturdays FROM care), ${AT_RISK_AFTER_SATURDAYS})
+                    THEN 'at_risk'
+                  ELSE 'active'
+                END AS status
+         FROM members m
+         LEFT JOIN last_seen ON last_seen.user_id = m.id
+         LEFT JOIN follow_ups ON follow_ups.member_id = m.id
+         LEFT JOIN paid ON paid.user_id = m.id
+         LEFT JOIN member_care_state cs ON cs.member_id = m.id
+         LEFT JOIN LATERAL (
+           SELECT COUNT(*)::int AS n FROM saturdays s
+           WHERE s.day > GREATEST(COALESCE(last_seen.last_seen, m.created_at::date), m.created_at::date)
+             AND NOT EXISTS (
+               SELECT 1 FROM captain_member_excuses ex
+               WHERE ex.member_id = m.id AND s.day BETWEEN ex.starts_on AND ex.ends_on
+             )
+         ) missed ON true
+       )
+       SELECT captain_id, COUNT(*)::int AS value
+       FROM status
+       WHERE status = $2
+       GROUP BY captain_id`,
+      [start, statusName]
+    )
+    const grouped = groupCaptainRows(
+      result.rows.map((row) => ({
+        captainId: row.captain_id == null ? null : String(row.captain_id),
+        value: num(row.value),
+      })),
+      names
+    )
+    return splitView(month, metric, grouped.captains, grouped.zones)
+  }
+
+  if (metric === 'march_retention') {
+    if (month < '2027-03') return splitView(month, metric, [], [])
+    const result = await query(
+      `WITH january_joiners AS (
+         SELECT DISTINCT ON (m.user_id) m.user_id, m.paid_at, m.price_type
+         FROM memberships m
+         WHERE m.status = 'paid' AND m.price_type <> 'gift' AND m.paid_at IS NOT NULL
+         ORDER BY m.user_id, m.paid_at ASC
+       ),
+       scans AS (
+         SELECT ec.event_id, ec.user_id FROM event_checkins ec
+         UNION
+         SELECT t.event_id, t.user_id FROM tickets t
+         WHERE t.checked_in_at IS NOT NULL AND t.user_id IS NOT NULL
+       ),
+       march AS (
+         SELECT DISTINCT s.user_id
+         FROM scans s
+         JOIN events e ON e.id = s.event_id
+         WHERE e.cancelled_at IS NULL
+           AND EXTRACT(DOW FROM (e.event_date AT TIME ZONE 'Africa/Nairobi')::date) = 6
+           AND e.event_date >= '2027-03-01'::timestamp
+           AND e.event_date < '2027-04-01'::timestamp
+           AND e.event_date <= NOW()
+         GROUP BY s.user_id
+         HAVING COUNT(DISTINCT (e.event_date AT TIME ZONE 'Africa/Nairobi')::date) >= 2
+       )
+       SELECT u.captain_id,
+              ROUND(1000.0 * COUNT(*) FILTER (WHERE march.user_id IS NOT NULL) / COUNT(*)) / 10 AS value
+       FROM january_joiners j
+       JOIN users u ON u.id = j.user_id
+       LEFT JOIN march ON march.user_id = j.user_id
+       WHERE j.price_type <> 'renewal'
+         AND j.paid_at >= ('2027-01-01'::timestamp AT TIME ZONE 'Africa/Nairobi')
+         AND j.paid_at < ('2027-02-01'::timestamp AT TIME ZONE 'Africa/Nairobi')
+       GROUP BY u.captain_id`
+    )
+    const grouped = groupCaptainRows(
+      result.rows.map((row) => ({
+        captainId: row.captain_id == null ? null : String(row.captain_id),
+        value: num(row.value),
+      })),
+      names
+    )
+    return splitView(month, metric, grouped.captains, grouped.zones)
+  }
+
+  if (metric === 'whatsapp_share') {
+    const result = await query(
+      `SELECT c.user_id AS captain_id,
+              CASE WHEN COALESCE(s.headcount, 0) <= 0 THEN NULL
+                   ELSE ROUND(1000.0 * COUNT(m.id) / s.headcount) / 10
+              END AS value
+       FROM captains c
+       LEFT JOIN captain_whatsapp_group_sizes s ON s.captain_id = c.user_id AND s.month = $1
+       LEFT JOIN users m ON m.captain_id = c.user_id AND m.role = 'member' AND m.deletion_requested_at IS NULL
+         AND m.created_at < ($2::date + INTERVAL '1 month')
+       WHERE c.status = 'active'
+       GROUP BY c.user_id, s.headcount`,
+      [month, start]
+    )
+    const grouped = groupCaptainRows(
+      result.rows
+        .filter((row) => row.value != null)
+        .map((row) => ({ captainId: String(row.captain_id), value: num(row.value) })),
+      names
+    )
+    return splitView(month, metric, grouped.captains, grouped.zones)
+  }
+
+  if (metric === 'payout_share') {
+    const [commissions, membership, programs, merch, tickets] = await Promise.all([
+      query(
+        `SELECT captain_id, COALESCE(SUM(amount), 0)::float AS value
+         FROM captain_commissions
+         WHERE status IN ('pending', 'approved', 'paid')
+           AND created_at >= $1::timestamp AND created_at < ($1::date + INTERVAL '1 month')
+         GROUP BY captain_id`,
+        [start]
+      ),
+      query(
+        `SELECT u.captain_id, COALESCE(SUM(m.amount), 0)::float AS value
+         FROM memberships m JOIN users u ON u.id = m.user_id
+         WHERE m.status = 'paid' AND m.price_type <> 'gift' AND m.paid_at IS NOT NULL
+           AND m.paid_at >= ($1::timestamp AT TIME ZONE 'Africa/Nairobi')
+           AND m.paid_at < (($1::date + INTERVAL '1 month') AT TIME ZONE 'Africa/Nairobi')
+         GROUP BY u.captain_id`,
+        [start]
+      ),
+      query(
+        `SELECT u.captain_id, COALESCE(SUM(s.amount), 0)::float AS value
+         FROM signups s LEFT JOIN users u ON u.id = s.user_id
+         WHERE s.payment_status = 'paid' AND COALESCE(s.amount, 0) > 0
+           AND s.created_at >= $1::timestamp AND s.created_at < ($1::date + INTERVAL '1 month')
+         GROUP BY u.captain_id`,
+        [start]
+      ),
+      query(
+        `SELECT u.captain_id, COALESCE(SUM(o.total_amount), 0)::float AS value
+         FROM orders o LEFT JOIN users u ON u.id = o.user_id
+         WHERE o.payment_status = 'paid'
+           AND o.created_at >= $1::timestamp AND o.created_at < ($1::date + INTERVAL '1 month')
+         GROUP BY u.captain_id`,
+        [start]
+      ),
+      query(
+        `SELECT t.referral_captain_id AS captain_id,
+                COALESCE(SUM(COALESCE(t.unit_price, ett.price, e.price, 0)), 0)::float AS value
+         FROM tickets t
+         JOIN events e ON e.id = t.event_id
+         LEFT JOIN event_ticket_types ett ON ett.id = t.ticket_type_id
+         WHERE t.payment_status = 'paid'
+           AND t.created_at >= $1::timestamp AND t.created_at < ($1::date + INTERVAL '1 month')
+         GROUP BY t.referral_captain_id`,
+        [start]
+      ),
+    ])
+    const revenue = new Map<string, number>()
+    const commission = new Map<string, number>()
+    const add = (map: Map<string, number>, id: unknown, amount: unknown) => {
+      const key = id == null ? 'none' : String(id)
+      map.set(key, (map.get(key) ?? 0) + num(amount))
+    }
+    commissions.rows.forEach((row) => add(commission, row.captain_id, row.value))
+    ;[membership, programs, merch, tickets].forEach((result) => {
+      result.rows.forEach((row) => add(revenue, row.captain_id, row.value))
+    })
+    const rows: Array<{ captainId: string | null; value: number }> = []
+    for (const [key, amount] of revenue) {
+      if (amount <= 0) continue
+      rows.push({
+        captainId: key === 'none' ? null : key,
+        value: Math.round(((commission.get(key) ?? 0) / amount) * 1000) / 10,
+      })
+    }
+    const grouped = groupCaptainRows(rows, names)
+    return splitView(month, metric, grouped.captains, grouped.zones)
+  }
+
+  if (metric === 'issues_solved_7d') {
+    const result = await query(
+      `SELECT captain_id,
+              COUNT(*)::int AS total,
+              COUNT(*) FILTER (WHERE solved_at IS NOT NULL AND solved_at <= created_at + INTERVAL '7 days')::int AS solved
+       FROM member_issues
+       WHERE kind = 'issue'
+         AND created_at >= $1::timestamp AND created_at < ($1::date + INTERVAL '1 month')
+       GROUP BY captain_id`,
+      [start]
+    )
+    const grouped = groupCaptainRows(
+      result.rows
+        .filter((row) => num(row.total) > 0)
+        .map((row) => ({
+          captainId: row.captain_id == null ? null : String(row.captain_id),
+          value: Math.round((num(row.solved) / num(row.total)) * 1000) / 10,
+        })),
+      names
+    )
+    return splitView(month, metric, grouped.captains, grouped.zones)
+  }
+
+  if (metric === 'captains_100plus' || metric === 'captain_avg_points' || metric === 'captain_warnings' || metric === 'captain_relegations') {
+    const settings = await getCaptainPointsSettings()
+    const closed = await monthClosed(month)
+    if ((metric === 'captain_warnings' || metric === 'captain_relegations') && !closed) {
+      return splitView(month, metric, [], [])
+    }
+    const result = closed
+      ? await query(
+          `SELECT captain_id, month_score, outcome FROM captain_month_results WHERE month = $1`,
+          [month]
+        )
+      : await query(
+          `SELECT c.user_id AS captain_id, COALESCE(SUM(l.points), 0)::int AS month_score, NULL AS outcome
+           FROM captains c
+           LEFT JOIN captain_points_ledger l ON l.captain_id = c.user_id AND l.month = $1
+           WHERE c.status = 'active'
+           GROUP BY c.user_id`,
+          [month]
+        )
+    const rows = result.rows.map((row) => {
+      const score = num(row.month_score)
+      let splitValue = score
+      if (metric === 'captains_100plus') splitValue = score >= settings.monthlySafeLine ? 1 : 0
+      if (metric === 'captain_warnings') splitValue = row.outcome === 'warning' ? 1 : 0
+      if (metric === 'captain_relegations') splitValue = row.outcome === 'relegated' ? 1 : 0
+      return { captainId: String(row.captain_id), value: splitValue }
+    })
+    const grouped = groupCaptainRows(rows, names)
+    return splitView(month, metric, grouped.captains, grouped.zones)
+  }
+
+  return null
+}
+
 export async function getKpiSplit(monthInput: unknown, metricInput: unknown): Promise<KpiSplitView> {
   const { parseKpiMonth } = await import('./kpiDashboard.js')
   const month = parseKpiMonth(monthInput)
@@ -920,7 +1306,7 @@ export async function getKpiSplit(monthInput: unknown, metricInput: unknown): Pr
 async function computeKpiSplit(month: string, metric: string): Promise<KpiSplitView> {
   const start = monthStart(month)
 
-  if (metric === 'ticket_sales' || metric === 'paid_event_trfc_keeps' || metric === 'scans') {
+  if (metric === 'paid_event_trfc_keeps' || metric === 'scans') {
     const events =
       metric === 'scans'
         ? await loadScans(month)
@@ -928,7 +1314,7 @@ async function computeKpiSplit(month: string, metric: string): Promise<KpiSplitV
             eventId: row.eventId,
             title: row.title,
             eventDate: row.eventDate,
-            scanned: metric === 'paid_event_trfc_keeps' ? num(row.profit) : num(row.ticketsSold),
+            scanned: num(row.profit),
           }))
     return {
       month,
@@ -937,6 +1323,9 @@ async function computeKpiSplit(month: string, metric: string): Promise<KpiSplitV
       zones: [],
     }
   }
+
+  const jsSplit = await computeJsSplit(month, metric)
+  if (jsSplit) return jsSplit
 
   const captainSql: Record<string, { sql: string; params: unknown[] }> = {
     new_free_signups: {
@@ -1103,6 +1492,92 @@ async function computeKpiSplit(month: string, metric: string): Promise<KpiSplitV
             WHERE u.role IN ('member', 'captain') AND u.deletion_requested_at IS NULL
               AND u.created_at < ($1::date + INTERVAL '1 month')
             GROUP BY u.captain_id, cu.name
+            ORDER BY name`,
+      params: [start],
+    },
+    membership_revenue: {
+      sql: `SELECT u.captain_id AS id, COALESCE(cu.name, 'No captain') AS name, COALESCE(SUM(m.amount), 0)::float AS value
+            FROM memberships m
+            JOIN users u ON u.id = m.user_id
+            LEFT JOIN users cu ON cu.id = u.captain_id
+            WHERE m.status = 'paid' AND m.price_type <> 'gift' AND m.paid_at IS NOT NULL
+              AND m.paid_at < (($1::date + INTERVAL '1 month') AT TIME ZONE 'Africa/Nairobi')
+            GROUP BY u.captain_id, cu.name
+            ORDER BY name`,
+      params: [start],
+    },
+    membership_revenue_month: {
+      sql: `SELECT u.captain_id AS id, COALESCE(cu.name, 'No captain') AS name, COALESCE(SUM(m.amount), 0)::float AS value
+            FROM memberships m
+            JOIN users u ON u.id = m.user_id
+            LEFT JOIN users cu ON cu.id = u.captain_id
+            WHERE m.status = 'paid' AND m.price_type <> 'gift' AND m.paid_at IS NOT NULL
+              AND m.paid_at >= ($1::timestamp AT TIME ZONE 'Africa/Nairobi')
+              AND m.paid_at < (($1::date + INTERVAL '1 month') AT TIME ZONE 'Africa/Nairobi')
+            GROUP BY u.captain_id, cu.name
+            ORDER BY name`,
+      params: [start],
+    },
+    testimonials: {
+      sql: `SELECT u.captain_id AS id, COALESCE(cu.name, 'No captain') AS name, COUNT(*)::int AS value
+            FROM testimonials t
+            LEFT JOIN users u ON u.id = t.user_id
+            LEFT JOIN users cu ON cu.id = u.captain_id
+            WHERE t.created_at >= $1::timestamp AND t.created_at < ($1::date + INTERVAL '1 month')
+            GROUP BY u.captain_id, cu.name
+            ORDER BY name`,
+      params: [start],
+    },
+    event_feedback: {
+      sql: `SELECT u.captain_id AS id, COALESCE(cu.name, 'No captain') AS name, COUNT(*)::int AS value
+            FROM event_replies r
+            JOIN users u ON u.id = r.user_id
+            LEFT JOIN users cu ON cu.id = u.captain_id
+            WHERE r.kind = 'feedback'
+              AND r.created_at >= $1::timestamp AND r.created_at < ($1::date + INTERVAL '1 month')
+            GROUP BY u.captain_id, cu.name
+            ORDER BY name`,
+      params: [start],
+    },
+    removals_month: {
+      sql: `SELECT u.captain_id AS id, COALESCE(cu.name, 'No captain') AS name, COUNT(*)::int AS value
+            FROM member_care_state cs
+            JOIN users u ON u.id = cs.member_id
+            LEFT JOIN users cu ON cu.id = u.captain_id
+            WHERE cs.removed_at >= ($1::timestamp AT TIME ZONE 'Africa/Nairobi')
+              AND cs.removed_at < (($1::date + INTERVAL '1 month') AT TIME ZONE 'Africa/Nairobi')
+            GROUP BY u.captain_id, cu.name
+            ORDER BY name`,
+      params: [start],
+    },
+    meetings_attended: {
+      sql: `SELECT a.captain_id AS id, COALESCE(cu.name, 'No captain') AS name, COUNT(*)::int AS value
+            FROM captain_meeting_attendance a
+            JOIN captain_meetings m ON m.id = a.meeting_id
+            LEFT JOIN users cu ON cu.id = a.captain_id
+            WHERE a.status = 'present'
+              AND m.meeting_at >= ($1::timestamp AT TIME ZONE 'Africa/Nairobi')
+              AND m.meeting_at < (($1::date + INTERVAL '1 month') AT TIME ZONE 'Africa/Nairobi')
+            GROUP BY a.captain_id, cu.name
+            ORDER BY name`,
+      params: [start],
+    },
+    reports_sent: {
+      sql: `SELECT r.captain_id AS id, COALESCE(cu.name, 'No captain') AS name, COUNT(*)::int AS value
+            FROM captain_reports r
+            LEFT JOIN users cu ON cu.id = r.captain_id
+            WHERE r.period_key LIKE $1 AND r.status IN ('on_time', 'late')
+            GROUP BY r.captain_id, cu.name
+            ORDER BY name`,
+      params: [`${month}-%`],
+    },
+    ticket_sales: {
+      sql: `SELECT t.referral_captain_id AS id, COALESCE(cu.name, 'No captain') AS name, COUNT(*)::int AS value
+            FROM tickets t
+            LEFT JOIN users cu ON cu.id = t.referral_captain_id
+            WHERE t.payment_status = 'paid'
+              AND t.created_at >= $1::timestamp AND t.created_at < ($1::date + INTERVAL '1 month')
+            GROUP BY t.referral_captain_id, cu.name
             ORDER BY name`,
       params: [start],
     },
@@ -1276,44 +1751,137 @@ async function computeKpiSplit(month: string, metric: string): Promise<KpiSplitV
             ORDER BY name`,
       params: [start],
     },
+    cancellations: {
+      sql: `SELECT ${MEMBER_ZONE} AS id, COALESCE(r.name, 'No zone') AS name, COUNT(*)::int AS value
+            FROM memberships m
+            JOIN users u ON u.id = m.user_id
+            LEFT JOIN captains cap ON cap.user_id = u.captain_id
+            LEFT JOIN regions r ON r.id = ${MEMBER_ZONE}
+            WHERE m.cancelled_at IS NOT NULL
+              AND m.cancelled_at >= ($1::timestamp AT TIME ZONE 'Africa/Nairobi')
+              AND m.cancelled_at < (($1::date + INTERVAL '1 month') AT TIME ZONE 'Africa/Nairobi')
+            GROUP BY ${MEMBER_ZONE}, r.name
+            ORDER BY name`,
+      params: [start],
+    },
+    membership_revenue: {
+      sql: `SELECT ${MEMBER_ZONE} AS id, COALESCE(r.name, 'No zone') AS name, COALESCE(SUM(m.amount), 0)::float AS value
+            FROM memberships m
+            JOIN users u ON u.id = m.user_id
+            LEFT JOIN captains cap ON cap.user_id = u.captain_id
+            LEFT JOIN regions r ON r.id = ${MEMBER_ZONE}
+            WHERE m.status = 'paid' AND m.price_type <> 'gift' AND m.paid_at IS NOT NULL
+              AND m.paid_at < (($1::date + INTERVAL '1 month') AT TIME ZONE 'Africa/Nairobi')
+            GROUP BY ${MEMBER_ZONE}, r.name
+            ORDER BY name`,
+      params: [start],
+    },
+    membership_revenue_month: {
+      sql: `SELECT ${MEMBER_ZONE} AS id, COALESCE(r.name, 'No zone') AS name, COALESCE(SUM(m.amount), 0)::float AS value
+            FROM memberships m
+            JOIN users u ON u.id = m.user_id
+            LEFT JOIN captains cap ON cap.user_id = u.captain_id
+            LEFT JOIN regions r ON r.id = ${MEMBER_ZONE}
+            WHERE m.status = 'paid' AND m.price_type <> 'gift' AND m.paid_at IS NOT NULL
+              AND m.paid_at >= ($1::timestamp AT TIME ZONE 'Africa/Nairobi')
+              AND m.paid_at < (($1::date + INTERVAL '1 month') AT TIME ZONE 'Africa/Nairobi')
+            GROUP BY ${MEMBER_ZONE}, r.name
+            ORDER BY name`,
+      params: [start],
+    },
+    testimonials: {
+      sql: `SELECT ${MEMBER_ZONE} AS id, COALESCE(r.name, 'No zone') AS name, COUNT(*)::int AS value
+            FROM testimonials t
+            LEFT JOIN users u ON u.id = t.user_id
+            LEFT JOIN captains cap ON cap.user_id = u.captain_id
+            LEFT JOIN regions r ON r.id = ${MEMBER_ZONE}
+            WHERE t.created_at >= $1::timestamp AND t.created_at < ($1::date + INTERVAL '1 month')
+            GROUP BY ${MEMBER_ZONE}, r.name
+            ORDER BY name`,
+      params: [start],
+    },
+    event_feedback: {
+      sql: `SELECT ${MEMBER_ZONE} AS id, COALESCE(r.name, 'No zone') AS name, COUNT(*)::int AS value
+            FROM event_replies er
+            JOIN users u ON u.id = er.user_id
+            LEFT JOIN captains cap ON cap.user_id = u.captain_id
+            LEFT JOIN regions r ON r.id = ${MEMBER_ZONE}
+            WHERE er.kind = 'feedback'
+              AND er.created_at >= $1::timestamp AND er.created_at < ($1::date + INTERVAL '1 month')
+            GROUP BY ${MEMBER_ZONE}, r.name
+            ORDER BY name`,
+      params: [start],
+    },
+    removals_month: {
+      sql: `SELECT ${MEMBER_ZONE} AS id, COALESCE(r.name, 'No zone') AS name, COUNT(*)::int AS value
+            FROM member_care_state cs
+            JOIN users u ON u.id = cs.member_id
+            LEFT JOIN captains cap ON cap.user_id = u.captain_id
+            LEFT JOIN regions r ON r.id = ${MEMBER_ZONE}
+            WHERE cs.removed_at >= ($1::timestamp AT TIME ZONE 'Africa/Nairobi')
+              AND cs.removed_at < (($1::date + INTERVAL '1 month') AT TIME ZONE 'Africa/Nairobi')
+            GROUP BY ${MEMBER_ZONE}, r.name
+            ORDER BY name`,
+      params: [start],
+    },
+    meetings_attended: {
+      sql: `SELECT cap.region_id AS id, COALESCE(r.name, 'No zone') AS name, COUNT(*)::int AS value
+            FROM captain_meeting_attendance a
+            JOIN captain_meetings m ON m.id = a.meeting_id
+            LEFT JOIN captains cap ON cap.user_id = a.captain_id
+            LEFT JOIN regions r ON r.id = cap.region_id
+            WHERE a.status = 'present'
+              AND m.meeting_at >= ($1::timestamp AT TIME ZONE 'Africa/Nairobi')
+              AND m.meeting_at < (($1::date + INTERVAL '1 month') AT TIME ZONE 'Africa/Nairobi')
+            GROUP BY cap.region_id, r.name
+            ORDER BY name`,
+      params: [start],
+    },
+    reports_sent: {
+      sql: `SELECT cap.region_id AS id, COALESCE(r.name, 'No zone') AS name, COUNT(*)::int AS value
+            FROM captain_reports cr
+            LEFT JOIN captains cap ON cap.user_id = cr.captain_id
+            LEFT JOIN regions r ON r.id = cap.region_id
+            WHERE cr.period_key LIKE $1 AND cr.status IN ('on_time', 'late')
+            GROUP BY cap.region_id, r.name
+            ORDER BY name`,
+      params: [`${month}-%`],
+    },
+    ticket_sales: {
+      sql: `SELECT cap.region_id AS id, COALESCE(r.name, 'No zone') AS name, COUNT(*)::int AS value
+            FROM tickets t
+            LEFT JOIN captains cap ON cap.user_id = t.referral_captain_id
+            LEFT JOIN regions r ON r.id = cap.region_id
+            WHERE t.payment_status = 'paid'
+              AND t.created_at >= $1::timestamp AND t.created_at < ($1::date + INTERVAL '1 month')
+            GROUP BY cap.region_id, r.name
+            ORDER BY name`,
+      params: [start],
+    },
   }
 
-  const fallbackCaptain = {
-    sql: `SELECT u.captain_id AS id, COALESCE(cu.name, 'No captain') AS name, COUNT(*)::int AS value
-          FROM users u
-          LEFT JOIN users cu ON cu.id = u.captain_id
-          WHERE u.role = 'member' AND u.deletion_requested_at IS NULL
-          GROUP BY u.captain_id, cu.name
-          ORDER BY name`,
-    params: [] as unknown[],
+  const captainQuery = captainSql[metric]
+  const zoneQuery = zoneSql[metric]
+  if (!captainQuery || !zoneQuery) {
+    return { month, metric, captains: [], zones: [] }
   }
-  const fallbackZone = {
-    sql: `SELECT ${MEMBER_ZONE} AS id, COALESCE(r.name, 'No zone') AS name, COUNT(*)::int AS value
-          FROM users u
-          LEFT JOIN captains cap ON cap.user_id = u.captain_id
-          LEFT JOIN regions r ON r.id = ${MEMBER_ZONE}
-          WHERE u.role = 'member' AND u.deletion_requested_at IS NULL
-          GROUP BY ${MEMBER_ZONE}, r.name
-          ORDER BY name`,
-    params: [] as unknown[],
-  }
-
-  const captainQuery = captainSql[metric] ?? fallbackCaptain
-  const zoneQuery = zoneSql[metric] ?? fallbackZone
-  const [captains, zones] = await Promise.all([
+  const [captains, zones, names] = await Promise.all([
     query(captainQuery.sql, captainQuery.params),
     query(zoneQuery.sql, zoneQuery.params),
+    captainNameMap(),
   ])
 
   return {
     month,
     metric,
     captains: splitBucket(
-      captains.rows.map((row) => ({
-        id: row.id == null ? null : String(row.id),
-        name: String(row.name || 'No captain'),
-        value: num(row.value),
-      })),
+      captains.rows
+        .filter((row) => row.id == null || names.has(String(row.id)))
+        .map((row) => ({
+          id: row.id == null ? null : String(row.id),
+          name: row.id == null ? 'No captain' : names.get(String(row.id))?.name || String(row.name || 'No captain'),
+          value: num(row.value),
+        })),
       'No captain'
     ),
     zones: splitBucket(

@@ -147,6 +147,9 @@ function mockKpiDb(opts: {
     if (sql.includes('FROM captains c') && sql.includes('LEFT JOIN captain_whatsapp_group_sizes')) {
       return { rows: [{ user_id: CAPTAIN, name: 'Amina', headcount: 100 }] }
     }
+    if (sql.includes('r.name AS zone') && sql.includes('FROM captains c')) {
+      return { rows: [{ user_id: CAPTAIN, name: 'Amina', region_id: null, zone: null }] }
+    }
     if (sql.includes("FROM captains WHERE status = 'active'")) {
       return { rows: [{ user_id: CAPTAIN }] }
     }
@@ -360,6 +363,87 @@ describe('KPI splits and writes', () => {
     expect(split.captains[0].name).toBe('No captain')
   })
 
+  it('splits WhatsApp share from each captain group size, not current member counts', async () => {
+    const sql: string[] = []
+    vi.mocked(query).mockImplementation(async (text: string) => {
+      const statement = String(text)
+      sql.push(statement)
+      if (statement.includes('FROM kpi_month_closes')) return { rows: [] }
+      if (statement.includes('r.name AS zone') && statement.includes('FROM captains c')) {
+        return { rows: [{ user_id: CAPTAIN, name: 'Amina', region_id: 'west', zone: 'Westlands' }] }
+      }
+      if (statement.includes('captain_whatsapp_group_sizes') && statement.includes('COUNT(m.id)')) {
+        return { rows: [{ captain_id: CAPTAIN, value: 40 }] }
+      }
+      return { rows: [] }
+    })
+    const split = await getKpiSplit('2026-12', 'whatsapp_share')
+    expect(sql.some((text) => text.includes('COUNT(*)') && text.includes("role = 'member'") && !text.includes('captain_whatsapp_group_sizes'))).toBe(false)
+    expect(split.captains).toEqual([{ id: CAPTAIN, name: 'Amina', value: 40 }])
+    expect(split.zones[0]).toMatchObject({ name: 'Westlands', value: 40 })
+  })
+
+  it('splits meetings from attendance records', async () => {
+    const sql: string[] = []
+    mockKpiDb({ splitCaptains: [{ id: CAPTAIN, name: 'Amina', value: 2 }] })
+    vi.mocked(query).mockImplementation(async (text: string, params?: unknown[]) => {
+      const statement = String(text)
+      sql.push(statement)
+      if (statement.includes('FROM kpi_month_closes')) return { rows: [] }
+      if (statement.includes('r.name AS zone') && statement.includes('FROM captains c')) {
+        return { rows: [{ user_id: CAPTAIN, name: 'Amina', region_id: null, zone: null }] }
+      }
+      if (statement.includes('captain_meeting_attendance') && statement.includes("COALESCE(cu.name, 'No captain')")) {
+        return { rows: [{ id: CAPTAIN, name: 'Amina', value: 2 }] }
+      }
+      if (statement.includes('captain_meeting_attendance') && statement.includes("COALESCE(r.name, 'No zone')")) {
+        return { rows: [{ id: null, name: 'No zone', value: 2 }] }
+      }
+      return { rows: [] }
+    })
+    const split = await getKpiSplit('2026-12', 'meetings_attended')
+    expect(sql.some((text) => text.includes('captain_meeting_attendance'))).toBe(true)
+    expect(sql.some((text) => text.includes("role = 'member'") && text.includes('COUNT(*)') && !text.includes('captain_meeting_attendance'))).toBe(false)
+    expect(split.captains[0]).toMatchObject({ id: CAPTAIN, name: 'Amina', value: 2 })
+  })
+
+  it('splits ticket sales by referral captain', async () => {
+    const sql: string[] = []
+    vi.mocked(query).mockImplementation(async (text: string) => {
+      const statement = String(text)
+      sql.push(statement)
+      if (statement.includes('FROM kpi_month_closes')) return { rows: [] }
+      if (statement.includes('r.name AS zone') && statement.includes('FROM captains c')) {
+        return { rows: [{ user_id: CAPTAIN, name: 'Amina', region_id: null, zone: null }] }
+      }
+      if (statement.includes('t.referral_captain_id') && statement.includes("COALESCE(cu.name, 'No captain')")) {
+        return {
+          rows: [
+            { id: CAPTAIN, name: 'Amina', value: 6 },
+            { id: null, name: 'No captain', value: 3 },
+            { id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', name: 'Inactive', value: 8 },
+          ],
+        }
+      }
+      if (statement.includes('t.referral_captain_id') && statement.includes("COALESCE(r.name, 'No zone')")) {
+        return { rows: [{ id: null, name: 'No zone', value: 9 }] }
+      }
+      return { rows: [] }
+    })
+    const split = await getKpiSplit('2026-12', 'ticket_sales')
+    expect(sql.some((text) => text.includes('t.referral_captain_id'))).toBe(true)
+    expect(split.captains.map((row) => row.name)).toEqual(['Amina', 'No captain'])
+    expect(split.captains.find((row) => row.name === 'No captain')?.value).toBe(3)
+    expect(split.captains.some((row) => row.name === 'Inactive')).toBe(false)
+  })
+
+  it('returns an empty captain split for club-only ad spend', async () => {
+    mockKpiDb()
+    const split = await getKpiSplit('2026-12', 'ad_spend')
+    expect(split.captains).toEqual([])
+    expect(split.zones).toEqual([])
+  })
+
   it('logs target and ad spend writes', async () => {
     const changes: string[] = []
     mockKpiDb({ changes })
@@ -469,6 +553,26 @@ describe('KPI close, snapshot, and Q1', () => {
     expect(changes).toContain('month_status')
     const view = await getKpiMonth('2026-12')
     expect(view.headlines.find((row) => row.key === 'new_free_signups')?.actual).toBe(10)
+  })
+
+  it('stores captain table and boards when the month closes', async () => {
+    const opts: {
+      kpiCloses?: Record<string, { status: string; snapshot?: unknown; closed_by?: string; closed_at?: Date; closed_by_name?: string }>
+    } = {}
+    mockKpiDb(opts)
+    await closeKpiMonth('2026-12', ADMIN, afterDecember)
+    const snapshot = opts.kpiCloses?.['2026-12']?.snapshot as {
+      view?: unknown
+      splits?: unknown
+      captains?: { captains?: Array<{ captainId: string | null; name: string }> }
+      captainBoards?: Record<string, { name?: string }>
+    }
+    expect(opts.kpiCloses?.['2026-12']?.status).toBe('closed')
+    expect(snapshot.view).toBeTruthy()
+    expect(snapshot.splits).toBeTruthy()
+    expect(snapshot.captains?.captains?.map((row) => row.name)).toEqual(['Amina', 'No captain'])
+    expect(snapshot.captainBoards?.['aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa']?.name).toBe('Amina')
+    expect(snapshot.captainBoards?.none?.name).toBe('No captain')
   })
 
   it('uses the closed previous-month snapshot for comparison', async () => {

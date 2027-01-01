@@ -7,6 +7,8 @@ import {
   closeKpiMonth,
   getCoachKpiMonth,
   getCoachKpiSplit,
+  getKpiCaptainBoard,
+  getKpiCaptainTable,
   getKpiMonth,
   getKpiSplit,
   reopenCoachKpiMonth,
@@ -18,6 +20,8 @@ import {
   type CoachKpiMonthView,
   type CoachKpiRow,
   type CoachKpiSplitView,
+  type KpiCaptainBoardView,
+  type KpiCaptainTableView,
   type KpiColour,
   type KpiMonthView,
   type KpiPaidEventRow,
@@ -120,18 +124,26 @@ function KpiCard({
 }: {
   row: KpiRow
   previousMonth: string | null
-  onOpen: (row: KpiRow) => void
+  onOpen?: (row: KpiRow) => void
 }) {
+  const body = (
+    <>
+      <p className="text-sm font-semibold">{row.label}</p>
+      <p className="mt-2 text-2xl font-bold">{formatValue(row, row.actual, row.noData)}</p>
+      <p className="mt-2 text-sm opacity-80">{previousText(row, previousMonth)}</p>
+      <p className="mt-1 text-xs opacity-80">{targetText(row)}</p>
+    </>
+  )
+  if (!onOpen) {
+    return <div className={`rounded-xl border p-4 text-left ${colourClass(row.colour)}`}>{body}</div>
+  }
   return (
     <button
       type="button"
       onClick={() => onOpen(row)}
       className={`rounded-xl border p-4 text-left ${colourClass(row.colour)}`}
     >
-      <p className="text-sm font-semibold">{row.label}</p>
-      <p className="mt-2 text-2xl font-bold">{formatValue(row, row.actual, row.noData)}</p>
-      <p className="mt-2 text-sm opacity-80">{previousText(row, previousMonth)}</p>
-      <p className="mt-1 text-xs opacity-80">{targetText(row)}</p>
+      {body}
     </button>
   )
 }
@@ -146,7 +158,7 @@ function MetricTable({
   title: string
   rows: Array<KpiRow | CoachKpiRow>
   previousMonth: string | null
-  onOpen: (row: KpiRow | CoachKpiRow) => void
+  onOpen?: (row: KpiRow | CoachKpiRow) => void
   exportName: string
 }) {
   return (
@@ -188,9 +200,13 @@ function MetricTable({
             {rows.map((row) => (
               <tr key={row.key} className="border-t border-gray-200 dark:border-gray-700">
                 <td className="px-3 py-2">
-                  <button type="button" className="font-semibold text-left" onClick={() => onOpen(row)}>
-                    {row.label}
-                  </button>
+                  {onOpen ? (
+                    <button type="button" className="font-semibold text-left" onClick={() => onOpen(row)}>
+                      {row.label}
+                    </button>
+                  ) : (
+                    <div className="font-semibold">{row.label}</div>
+                  )}
                   <div className="text-xs text-gray-500">{row.kind === 'stock' ? 'Month-end stock' : 'This month'}</div>
                 </td>
                 <td className={`px-3 py-2 ${row.colour ? colourClass(row.colour) : ''}`}>{formatValue(row, row.actual, row.noData)}</td>
@@ -209,6 +225,11 @@ export default function AdminKpiDashboard() {
   const [month, setMonth] = useState(nairobiMonthKey())
   const [tab, setTab] = useState<'captains' | 'coaches'>('captains')
   const [view, setView] = useState<KpiMonthView | null>(null)
+  const [captainTable, setCaptainTable] = useState<KpiCaptainTableView | null>(null)
+  const [captainTableError, setCaptainTableError] = useState('')
+  const [selectedCaptain, setSelectedCaptain] = useState<string | null>(null)
+  const [captainBoard, setCaptainBoard] = useState<KpiCaptainBoardView | null>(null)
+  const [captainBoardError, setCaptainBoardError] = useState('')
   const [coachView, setCoachView] = useState<CoachKpiMonthView | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -226,6 +247,8 @@ export default function AdminKpiDashboard() {
     setError('')
     if (tab === 'coaches') {
       setCoachSplit(null)
+      setSelectedCaptain(null)
+      setCaptainBoard(null)
       if (nextMonth < COACH_KPI_START_MONTH) {
         setCoachView(null)
         setLoading(false)
@@ -251,6 +274,16 @@ export default function AdminKpiDashboard() {
         .finally(() => setLoading(false))
       return
     }
+    setCaptainTable(null)
+    setCaptainTableError('')
+    getKpiCaptainTable(nextMonth)
+      .then((data) => {
+        setCaptainTable(data)
+      })
+      .catch((err: any) => {
+        setCaptainTable(null)
+        setCaptainTableError(err.response?.data?.error || 'Failed to load the captain KPI table')
+      })
     getKpiMonth(nextMonth)
       .then((data) => {
         setView(data)
@@ -280,6 +313,21 @@ export default function AdminKpiDashboard() {
   useEffect(() => {
     load(month)
   }, [month, tab])
+
+  useEffect(() => {
+    if (tab !== 'captains' || !selectedCaptain) {
+      setCaptainBoard(null)
+      setCaptainBoardError('')
+      return
+    }
+    setCaptainBoardError('')
+    getKpiCaptainBoard(month, selectedCaptain)
+      .then((data) => setCaptainBoard(data))
+      .catch((err: any) => {
+        setCaptainBoard(null)
+        setCaptainBoardError(err.response?.data?.error || 'Failed to load the captain KPI board')
+      })
+  }, [month, tab, selectedCaptain])
 
   const editableRows = useMemo(() => {
     if (!view) return []
@@ -482,7 +530,7 @@ export default function AdminKpiDashboard() {
         </section>
       )}
 
-      {tab === 'captains' && view?.close && (
+      {tab === 'captains' && !selectedCaptain && view?.close && (
         <section className="mb-6 rounded-xl border border-gray-200 p-4 dark:border-gray-700">
           <div className="flex flex-wrap items-center gap-3">
             <p className="text-sm font-semibold">
@@ -717,6 +765,102 @@ export default function AdminKpiDashboard() {
             )}
           </section>
         </div>
+      ) : tab === 'captains' && selectedCaptain ? (
+        <div className="space-y-8">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <button
+              type="button"
+              className="rounded-lg border border-gray-300 px-3 py-2 text-sm dark:border-gray-600"
+              onClick={() => {
+                setSelectedCaptain(null)
+                setCaptainBoard(null)
+                setCaptainBoardError('')
+              }}
+            >
+              Back to all captains
+            </button>
+            {captainBoard && (
+              <button
+                type="button"
+                className="inline-flex items-center gap-2 rounded-lg border border-gray-300 px-3 py-2 text-sm dark:border-gray-600"
+                onClick={() =>
+                  downloadCsv(`kpi-captain-${selectedCaptain}-${month}`, [
+                    ...captainBoard.headlines,
+                    ...captainBoard.stock,
+                    ...captainBoard.metrics,
+                    ...captainBoard.care,
+                    captainBoard.retention,
+                  ].map((row) => ({
+                    Metric: row.label,
+                    Actual: csvValue(row),
+                    Previous: row.previousNoData ? 'No data yet' : row.previousActual ?? '',
+                  })))
+                }
+              >
+                <Download size={16} /> CSV
+              </button>
+            )}
+          </div>
+          {view?.close?.status === 'closed' && captainBoard && !captainBoard.frozen && (
+            <p className="text-sm text-gray-600 dark:text-gray-300">
+              Captain rows stay live until a later close freeze.
+            </p>
+          )}
+          {captainBoardError ? (
+            <p className="text-sm text-red-700 dark:text-red-300">{captainBoardError}</p>
+          ) : !captainBoard ? (
+            <p className="text-sm text-gray-600 dark:text-gray-300">Loading captain board…</p>
+          ) : (
+            <>
+              <section className="rounded-xl border border-gray-200 p-4 dark:border-gray-700">
+                <h2 className="text-lg font-bold text-gray-900 dark:text-white">{captainBoard.name}</h2>
+                <p className="mt-1 text-sm text-gray-600 dark:text-gray-300">
+                  Zone: {captainBoard.zone ?? '—'} · Points:{' '}
+                  {captainBoard.points == null ? '—' : captainBoard.points} · 100 line:{' '}
+                  {captainBoard.reachedSafeLine == null ? '—' : captainBoard.reachedSafeLine ? 'Yes' : 'No'}
+                </p>
+                <p className="mt-1 text-sm text-gray-600 dark:text-gray-300">
+                  WhatsApp group size:{' '}
+                  {captainBoard.whatsappHeadcount == null ? 'No data yet' : captainBoard.whatsappHeadcount}
+                </p>
+              </section>
+              <section>
+                <h2 className="mb-3 text-lg font-bold text-gray-900 dark:text-white">This month</h2>
+                <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+                  {captainBoard.headlines.map((row) => (
+                    <KpiCard key={row.key} row={row} previousMonth={captainBoard.previousMonth} />
+                  ))}
+                </div>
+              </section>
+              <section>
+                <h2 className="mb-3 text-lg font-bold text-gray-900 dark:text-white">Month-end totals</h2>
+                <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+                  {captainBoard.stock.map((row) => (
+                    <KpiCard key={row.key} row={row} previousMonth={captainBoard.previousMonth} />
+                  ))}
+                </div>
+              </section>
+              <MetricTable
+                title="All metrics"
+                rows={captainBoard.metrics}
+                previousMonth={captainBoard.previousMonth}
+                exportName={`kpi-captain-metrics-${selectedCaptain}-${month}`}
+              />
+              <MetricTable
+                title="Care"
+                rows={captainBoard.care}
+                previousMonth={captainBoard.previousMonth}
+                exportName={`kpi-captain-care-${selectedCaptain}-${month}`}
+              />
+              <MetricTable
+                title="March retention"
+                rows={[captainBoard.retention]}
+                previousMonth={captainBoard.previousMonth}
+                exportName={`kpi-captain-retention-${selectedCaptain}-${month}`}
+              />
+            </>
+          )}
+        </div>
       ) : tab === 'captains' && view ? (
         <div className="space-y-8">
           {view.q1 && (
@@ -769,6 +913,89 @@ export default function AdminKpiDashboard() {
                 <KpiCard key={row.key} row={row} previousMonth={view.previousMonth} onOpen={openSplit} />
               ))}
             </div>
+          </section>
+
+          <section>
+            <div className="mb-3 flex items-center justify-between gap-3">
+              <h2 className="text-lg font-bold text-gray-900 dark:text-white">Each captain</h2>
+              <button
+                type="button"
+                className="inline-flex items-center gap-2 rounded-lg border border-gray-300 px-3 py-2 text-sm dark:border-gray-600"
+                disabled={!captainTable}
+                onClick={() =>
+                  captainTable &&
+                  downloadCsv(
+                    `kpi-captains-${month}`,
+                    captainTable.captains.map((row) => ({
+                      Captain: row.name,
+                      Zone: row.zone ?? '',
+                      Points: row.points ?? '',
+                      '100 line': row.reachedSafeLine == null ? '' : row.reachedSafeLine ? 'Yes' : 'No',
+                      'New free sign-ups': row.newFreeSignups,
+                      'New paid memberships': row.newPaidMemberships,
+                      'Saturdays 3+': row.saturday3Plus,
+                      'Program sales': row.programSalesKes,
+                      'Tickets sold': row.ticketsSold,
+                    }))
+                  )
+                }
+              >
+                <Download size={16} /> CSV
+              </button>
+            </div>
+            {view.close?.status === 'closed' && captainTable && !captainTable.frozen && (
+              <p className="mb-3 text-sm text-gray-600 dark:text-gray-300">
+                Captain rows stay live until a later close freeze.
+              </p>
+            )}
+            {captainTableError ? (
+              <p className="text-sm text-red-700 dark:text-red-300">{captainTableError}</p>
+            ) : !captainTable ? (
+              <p className="text-sm text-gray-600 dark:text-gray-300">Loading captain numbers…</p>
+            ) : (
+              <div className="overflow-x-auto rounded-xl border border-gray-200 dark:border-gray-700">
+                <table className="min-w-full text-sm">
+                  <thead className="bg-gray-50 text-left dark:bg-gray-900">
+                    <tr>
+                      <th className="px-3 py-2">Captain</th>
+                      <th className="px-3 py-2">Zone</th>
+                      <th className="px-3 py-2">Points</th>
+                      <th className="px-3 py-2">100 line</th>
+                      <th className="px-3 py-2">New free sign-ups</th>
+                      <th className="px-3 py-2">New paid memberships</th>
+                      <th className="px-3 py-2">Saturdays 3+</th>
+                      <th className="px-3 py-2">Program sales</th>
+                      <th className="px-3 py-2">Tickets sold</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {captainTable.captains.map((row) => (
+                      <tr key={row.captainId ?? 'none'} className="border-t border-gray-200 dark:border-gray-700">
+                        <td className="px-3 py-2 font-semibold">
+                          <button
+                            type="button"
+                            className="text-left font-semibold"
+                            onClick={() => setSelectedCaptain(row.captainId ?? 'none')}
+                          >
+                            {row.name}
+                          </button>
+                        </td>
+                        <td className="px-3 py-2">{row.zone ?? '—'}</td>
+                        <td className="px-3 py-2">{row.points == null ? '—' : row.points}</td>
+                        <td className="px-3 py-2">
+                          {row.reachedSafeLine == null ? '—' : row.reachedSafeLine ? 'Yes' : 'No'}
+                        </td>
+                        <td className="px-3 py-2">{row.newFreeSignups}</td>
+                        <td className="px-3 py-2">{row.newPaidMemberships}</td>
+                        <td className="px-3 py-2">{row.saturday3Plus}</td>
+                        <td className="px-3 py-2">KES {Math.round(row.programSalesKes).toLocaleString()}</td>
+                        <td className="px-3 py-2">{row.ticketsSold}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </section>
 
           <section>

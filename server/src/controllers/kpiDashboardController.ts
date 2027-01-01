@@ -12,6 +12,7 @@ import { closeKpiMonth, reopenKpiMonth } from '../utils/kpiPhase3.js'
 import { getCoachKpiMonth } from '../utils/coachKpiDashboard.js'
 import { getCoachKpiSplit, saveCoachKpiTargets } from '../utils/coachKpiPhase2.js'
 import { closeCoachKpiMonth, reopenCoachKpiMonth } from '../utils/coachKpiPhase3.js'
+import { getKpiCaptainBoard, getKpiCaptainTable } from '../utils/kpiCaptains.js'
 
 function sendError(res: Response, error: unknown, fallback: string) {
   if (error instanceof KpiDashboardError) {
@@ -26,6 +27,22 @@ export async function getKpiMonthHandler(req: Request, res: Response) {
     res.json(await getKpiMonth(req.query.month))
   } catch (error) {
     sendError(res, error, 'Failed to load the KPI dashboard')
+  }
+}
+
+export async function getKpiCaptainTableHandler(req: Request, res: Response) {
+  try {
+    res.json(await getKpiCaptainTable(req.query.month))
+  } catch (error) {
+    sendError(res, error, 'Failed to load the captain KPI table')
+  }
+}
+
+export async function getKpiCaptainBoardHandler(req: Request, res: Response) {
+  try {
+    res.json(await getKpiCaptainBoard(req.query.month, req.params.captainId))
+  } catch (error) {
+    sendError(res, error, 'Failed to load the captain KPI board')
   }
 }
 

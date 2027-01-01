@@ -111,6 +111,8 @@ import { authMiddleware, adminMiddleware } from '../middleware/auth.js'
 import * as planner from '../controllers/eventPlannerController.js'
 import {
   getKpiMonthHandler,
+  getKpiCaptainTableHandler,
+  getKpiCaptainBoardHandler,
   getCoachKpiMonthHandler,
   getCoachKpiSplitHandler,
   putCoachKpiTargetsHandler,
@@ -130,6 +132,8 @@ const router = Router()
 router.use(authMiddleware, adminMiddleware)
 
 router.get('/kpi', getKpiMonthHandler)
+router.get('/kpi/captains', getKpiCaptainTableHandler)
+router.get('/kpi/captains/:captainId', getKpiCaptainBoardHandler)
 router.get('/kpi/coaches', getCoachKpiMonthHandler)
 router.get('/kpi/coaches/split', getCoachKpiSplitHandler)
 router.put('/kpi/coaches/targets', putCoachKpiTargetsHandler)
